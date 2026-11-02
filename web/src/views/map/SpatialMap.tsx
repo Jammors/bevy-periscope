@@ -1,4 +1,5 @@
 import {
+  type FormEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -16,6 +17,7 @@ import {
   type Connection,
   type EntityId,
 } from '@/brp/world'
+import { ComponentPicker } from '@/components/ComponentPicker'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,6 +27,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { categoryColor, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
+import {
+  DEFAULT_SOURCE,
+  detectSources,
+  loadSource,
+  type PositionSource,
+  saveSource,
+} from '@/map/positionSource'
 import {
   AUTO_TYPE_LIMIT,
   bestPlane,
@@ -46,6 +55,7 @@ import {
   worldCoordinates,
   zoomAt,
 } from '@/map/spatial'
+import { type Registry, resolveComponent, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 
 const CANVAS_HEIGHT = 720
@@ -54,12 +64,25 @@ const ZOOM_STEP = 1.2
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
+const CUSTOM_SOURCE = 'custom'
+
+function sourceKey({ component, path }: PositionSource) {
+  return `${component}|${path}`
+}
+
+function sourceLabel(registry: Registry, { component, path }: PositionSource) {
+  const name = shortName(registry, component)
+  return path === '' ? name : `${name}.${path}`
+}
 
 export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
-  const load = useCallback(() => listSpatial(client), [client])
+  const [source, setSource] = useState(() => loadSource(connection.url))
+  const load = useCallback(() => listSpatial(client, source), [client, source])
   const spatial = useLoad(load)
-  useRefreshOnChange(spatial.reload, active, WATCHED_TYPES)
+  useRefreshOnChange(spatial.reload, active, [...WATCHED_TYPES, source.component])
+  const detect = useCallback(() => detectSources(client), [client])
+  const detected = useLoad(detect)
   const canvas = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
@@ -71,6 +94,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const [search, setSearch] = useState('')
   const [types, setTypes] = useState<TypeMap>()
   const [typesError, setTypesError] = useState<string>()
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customComponent, setCustomComponent] = useState('')
+  const [customPath, setCustomPath] = useState('')
+  const [customError, setCustomError] = useState<string>()
   const [selected, setSelected] = useState<EntityId>()
 
   const entities = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
@@ -87,12 +114,12 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
 
   const loadTypes = useCallback(async () => {
     try {
-      setTypes(await listEntityTypes(client, registry))
+      setTypes(await listEntityTypes(client, registry, source.component))
       setTypesError(undefined)
     } catch (caught) {
       setTypesError(caught instanceof Error ? caught.message : String(caught))
     }
-  }, [client, registry])
+  }, [client, registry, source.component])
 
   useEffect(() => {
     if (entityCount > 0 && entityCount <= AUTO_TYPE_LIMIT) {
@@ -132,6 +159,35 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   function handlePointerDown(event: PointerEvent) {
     event.currentTarget.setPointerCapture(event.pointerId)
     dragged.current = { ...pointerAt(event), moved: false }
+  }
+
+  function chooseSource(next: PositionSource) {
+    setSource(next)
+    saveSource(connection.url, next)
+    setPlane(undefined)
+    setViewOverride(undefined)
+    setTypes(undefined)
+    setSelected(undefined)
+    setCustomOpen(false)
+  }
+
+  function applyCustomSource(event: FormEvent) {
+    event.preventDefault()
+    const component = resolveComponent(registry, customComponent)
+    if (component) {
+      chooseSource({ component, path: customPath.trim() })
+    } else {
+      setCustomError(`Unknown component: ${customComponent || '(empty)'}`)
+    }
+  }
+
+  function handleSourceChange(value: string) {
+    if (value === CUSTOM_SOURCE) {
+      setCustomOpen(true)
+      return
+    }
+    const [component, path] = value.split('|')
+    chooseSource({ component, path })
   }
 
   function focusOn(entity: SpatialEntity) {
@@ -185,6 +241,9 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   }
 
   const hovered = hover && entities[hover.index]
+  const sources = [DEFAULT_SOURCE, source, ...(detected.data ?? [])].filter(
+    (option, i, all) => all.findIndex((other) => sourceKey(other) === sourceKey(option)) === i,
+  )
   const step = gridStep(view.scale)
   const coordinates = cursor && worldCoordinates(cursor, plane)
   const linked = entities.filter(({ parentKey }) => parentKey !== undefined).length
@@ -204,6 +263,18 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             />
             <Label htmlFor="spatial-links">Parent links</Label>
           </div>
+          <NativeSelect
+            aria-label="Position from"
+            value={customOpen ? CUSTOM_SOURCE : sourceKey(source)}
+            onChange={(event) => handleSourceChange(event.target.value)}
+          >
+            {sources.map((option) => (
+              <NativeSelectOption key={sourceKey(option)} value={sourceKey(option)}>
+                {sourceLabel(registry, option)}
+              </NativeSelectOption>
+            ))}
+            <NativeSelectOption value={CUSTOM_SOURCE}>Custom…</NativeSelectOption>
+          </NativeSelect>
           <NativeSelect
             aria-label="Plane"
             value={plane}
@@ -245,6 +316,37 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         },
       ]}
     >
+      {customOpen && (
+        <form
+          className="flex flex-wrap items-center gap-2 border-b px-5 py-3"
+          onSubmit={applyCustomSource}
+        >
+          <ComponentPicker
+            label="Position component"
+            className="min-w-48 flex-1"
+            registry={registry}
+            placeholder="Component"
+            value={customComponent}
+            onChange={setCustomComponent}
+            onPick={(type) => setCustomComponent(type.typePath)}
+          />
+          <Input
+            aria-label="Position field"
+            className="max-w-56 min-w-32 flex-1"
+            placeholder="Field, like location"
+            value={customPath}
+            onChange={(event) => setCustomPath(event.target.value)}
+          />
+          <Button type="submit" size="sm">
+            Use position
+          </Button>
+          {customError && (
+            <p role="alert" className="w-full text-xs text-destructive">
+              {customError}
+            </p>
+          )}
+        </form>
+      )}
       <div className="relative overflow-hidden" style={{ height: CANVAS_HEIGHT }}>
         <canvas
           ref={canvas}
@@ -262,10 +364,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         />
         {spatial.data && entities.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
-            <p className="font-semibold">No entities have a position</p>
+            <p className="font-semibold">No positions found</p>
             <p className="max-w-md text-sm text-text-secondary">
-              This view plots entities with a GlobalTransform. Add Transform to an entity to see it
-              here, and restart the app if you added one recently.
+              Nothing readable as a position in {sourceLabel(registry, source)}. Pick another source
+              above, or restart the app if you added positions recently.
             </p>
           </div>
         )}

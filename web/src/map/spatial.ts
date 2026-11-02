@@ -1,9 +1,10 @@
 import type { BrpClient } from '@/brp/client'
 import type { EntityId, QueryRow } from '@/brp/world'
 import { NAME_COMPONENT } from '@/brp/world'
+import { type PositionSource, readPoint, type Vector3 } from '@/map/positionSource'
+import { readField } from '@/query/model'
 import { componentTypes, isEngineCrate, type Registry, shortName } from '@/schema/registry'
 
-const GLOBAL_TRANSFORM = 'bevy_transform::components::global_transform::GlobalTransform'
 const CHILD_OF = 'bevy_ecs::hierarchy::ChildOf'
 
 export type Plane = 'xy' | 'xz'
@@ -13,7 +14,7 @@ export type SpatialEntity = {
   id: EntityId
   name?: string
   parentKey?: string
-  position: [number, number, number]
+  position: Vector3
 }
 
 export type Spatial = { entities: SpatialEntity[]; durationMs: number }
@@ -21,33 +22,24 @@ export type Spatial = { entities: SpatialEntity[]; durationMs: number }
 export type Point = { x: number; y: number }
 export type View = { scale: number; offsetX: number; offsetY: number }
 
-/** GlobalTransform is a 3x4 matrix, with the world position in its last three values. */
-export function readPosition(value: unknown): [number, number, number] | undefined {
-  if (!Array.isArray(value) || value.length !== 12) {
-    return undefined
-  }
-  const [x, y, z] = value.slice(9) as number[]
-  return [x, y, z]
-}
-
-export async function listSpatial(client: BrpClient): Promise<Spatial> {
+export async function listSpatial(client: BrpClient, source: PositionSource): Promise<Spatial> {
   const started = performance.now()
   const rows = await client.call<QueryRow[]>('world.query', {
-    data: { components: [GLOBAL_TRANSFORM], option: [NAME_COMPONENT, CHILD_OF] },
+    data: { components: [source.component], option: [NAME_COMPONENT, CHILD_OF] },
   })
   const durationMs = performance.now() - started
 
-  const entities = rows.flatMap(({ entity, components }): SpatialEntity[] => {
-    const position = readPosition(components[GLOBAL_TRANSFORM])
+  const entities = rows.flatMap((row): SpatialEntity[] => {
+    const position = readPoint(readField(row, source))
     if (!position) {
       return []
     }
-    const name = components[NAME_COMPONENT]
-    const parent = components[CHILD_OF]
+    const name = row.components[NAME_COMPONENT]
+    const parent = row.components[CHILD_OF]
     return [
       {
-        key: String(entity),
-        id: entity,
+        key: String(row.entity),
+        id: row.entity,
         position,
         ...(typeof name === 'string' && { name }),
         ...(parent !== undefined && { parentKey: String(parent) }),
@@ -231,13 +223,13 @@ export const OTHER_CATEGORY = 'Other'
 export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
 
 /** Reads which of the app's own components each entity has. */
-export async function listEntityTypes(client: BrpClient, registry: Registry) {
+export async function listEntityTypes(client: BrpClient, registry: Registry, component: string) {
   const own = componentTypes(registry)
     .map(({ typePath }) => typePath)
     .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
   const rows = await client.call<QueryRow[]>('world.query', {
     data: { has: own },
-    filter: { with: [GLOBAL_TRANSFORM] },
+    filter: { with: [component] },
   })
   return categorize(rows, registry)
 }

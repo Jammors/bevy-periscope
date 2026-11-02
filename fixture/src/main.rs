@@ -168,6 +168,30 @@ impl Default for ServerConfig {
     }
 }
 
+/// A position in a type from another crate, which has serde but no reflection.
+#[derive(Component, Reflect, Serialize, Deserialize, Clone, Default)]
+#[reflect(opaque, Component, Clone, Default, Serialize, Deserialize)]
+struct GeoPosition(geo_types::Point<f64>);
+
+/// The same, using a bare coordinate.
+#[derive(Component, Reflect, Serialize, Deserialize, Clone, Default)]
+#[reflect(opaque, Component, Clone, Default, Serialize, Deserialize)]
+struct GeoCoord(geo_types::Coord<f64>);
+
+/// A custom position, nested inside a component with other fields.
+#[derive(Reflect, Default)]
+struct Waypoint {
+    lat: f64,
+    lng: f64,
+}
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct Site {
+    label: String,
+    location: Waypoint,
+}
+
 /// A resource the world knows about but doesn't hold, so Periscope can add it.
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
@@ -268,6 +292,17 @@ fn spawn_entities(mut commands: Commands, count: u32) {
             Position(Vec3::new(i as f32, 0.0, 0.0)),
             unit_transform(i),
         ));
+        let (lon, lat) = (-3.0 + f64::from(i % 10) * 0.5, 51.0 + f64::from(i / 10) * 0.25);
+        entity.insert(GeoPosition(geo_types::Point::new(lon, lat)));
+        if i % 2 == 0 {
+            entity.insert(GeoCoord(geo_types::Coord { x: lon, y: lat }));
+        }
+        if i % 4 == 0 {
+            entity.insert(Site {
+                label: format!("Site {i}"),
+                location: Waypoint { lat, lng: lon },
+            });
+        }
         if i % 100 == 0 {
             leader = Some(entity.id());
             squad_leader = None;

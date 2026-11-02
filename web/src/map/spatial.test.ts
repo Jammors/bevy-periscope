@@ -11,7 +11,6 @@ import {
   OTHER_CATEGORY,
   placeLabels,
   project,
-  readPosition,
   searchEntities,
   toScreen,
   toWorld,
@@ -21,17 +20,6 @@ import {
 } from './spatial'
 
 const entity = (position: [number, number, number]): SpatialEntity => ({ key: '1', id: 1, position })
-
-describe('readPosition', () => {
-  test('takes the last three values of the matrix', () => {
-    expect(readPosition([1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 8, 9])).toEqual([7, 8, 9])
-  })
-
-  test('rejects anything else', () => {
-    expect(readPosition([1, 2, 3])).toBeUndefined()
-    expect(readPosition(undefined)).toBeUndefined()
-  })
-})
 
 describe('planes', () => {
   test('uses XY for a flat 2D world', () => {

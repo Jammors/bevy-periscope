@@ -104,7 +104,7 @@ test('the spatial map finds the fixture world', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
 
   await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
-  await expect(page.getByText('No entities have a position')).toHaveCount(0)
+  await expect(page.getByText('No positions found')).toHaveCount(0)
 })
 
 /** Answers every world query with no rows, like an app with nothing to show. */
@@ -132,7 +132,7 @@ test('explains an empty spatial map', async ({ page }) => {
   await emptyWorld(page)
   await page.getByRole('button', { name: 'Spatial' }).click()
 
-  await expect(page.getByText('No entities have a position')).toBeVisible()
+  await expect(page.getByText('No positions found')).toBeVisible()
 })
 
 test('shows a scale that changes with zoom', async ({ page }) => {
@@ -248,4 +248,71 @@ test('leaves the map alone when an unrelated value changes', async ({ page }) =>
   await page.waitForTimeout(300)
 
   expect(queries).toBe(0)
+})
+
+test('finds position components automatically', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  const source = page.getByLabel('Position from')
+
+  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
+  await expect(source.getByRole('option', { name: 'GeoCoord', exact: true })).toBeAttached()
+  await expect(source.getByRole('option', { name: 'Site.location' })).toBeAttached()
+  await expect(source.getByRole('option', { name: 'Transform.translation' })).toBeAttached()
+  await expect(source.getByRole('option', { name: 'Transform.scale' })).toHaveCount(0)
+})
+
+test('plots a geo Point from another crate', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  const source = page.getByLabel('Position from')
+  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
+
+  await source.selectOption({ label: 'GeoPosition' })
+
+  await expect(page.getByText('100 entities plotted')).toBeVisible()
+  await expect(page.getByLabel('Plane')).toHaveValue('xy')
+})
+
+test('plots a nested custom position', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  const source = page.getByLabel('Position from')
+  await expect(source.getByRole('option', { name: 'Site.location' })).toBeAttached()
+
+  await source.selectOption({ label: 'Site.location' })
+
+  await expect(page.getByText('25 entities plotted')).toBeVisible()
+})
+
+test('uses a custom position by hand', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await page.getByLabel('Position from').selectOption({ label: 'Custom…' })
+
+  await page.getByLabel('Position component').fill('Site')
+  await page.getByLabel('Position field').fill('location')
+  await page.getByRole('button', { name: 'Use position' }).click()
+
+  await expect(page.getByText('25 entities plotted')).toBeVisible()
+})
+
+test('explains a source with no positions', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await page.getByLabel('Position from').selectOption({ label: 'Custom…' })
+
+  await page.getByLabel('Position component').fill('Health')
+  await page.getByRole('button', { name: 'Use position' }).click()
+
+  await expect(page.getByText('No positions found')).toBeVisible()
+})
+
+test('remembers the position source', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  const source = page.getByLabel('Position from')
+  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
+  await source.selectOption({ label: 'GeoPosition' })
+  await expect(page.getByText('100 entities plotted')).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByRole('button', { name: 'Spatial' }).click()
+
+  await expect(page.getByText('100 entities plotted')).toBeVisible()
 })
