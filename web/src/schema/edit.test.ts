@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  defaultValue,
   editableFields,
   encodeVariant,
   expectedVariants,
@@ -191,6 +192,25 @@ describe('enum fields', () => {
     expect(editableFields(registry, 'core::option::Option<u32>', 5)).toMatchObject([
       { kind: 'json' },
     ])
+  })
+})
+
+describe('defaultValue', () => {
+  test('fills structs from their field types', () => {
+    expect(defaultValue(registry, 'Health')).toEqual({ current: 0, max: 0 })
+    expect(defaultValue(registry, 'Nested')).toEqual({
+      health: { current: 0, max: 0 },
+      active: false,
+    })
+  })
+
+  test('uses the first variant of an enum, and empty lists', () => {
+    expect(defaultValue(registry, 'Faction')).toBe('Neutral')
+    expect(defaultValue(registry, 'Inventory')).toEqual({ items: [] })
+  })
+
+  test('is null for an unknown type', () => {
+    expect(defaultValue(registry, 'Unknown')).toBeNull()
   })
 })
 

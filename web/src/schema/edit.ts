@@ -49,7 +49,18 @@ function defaultFor(registry: Registry, ref: TypeRef | undefined, depth = 0): un
   if (type.kind === 'TupleStruct' && type.prefixItems?.length === 1) {
     return defaultFor(registry, type.prefixItems[0], depth + 1)
   }
+  if (type.kind === 'List') return []
+  if (type.kind === 'Map') return {}
+  if (type.kind === 'Enum' && type.oneOf?.[0]) {
+    const { name, template } = toVariant(registry, type.oneOf[0])
+    return encodeVariant(name, template)
+  }
   return null
+}
+
+/** A starting value for a new component or resource, built from its schema. */
+export function defaultValue(registry: Registry, typePath: string) {
+  return defaultFor(registry, { type: { $ref: `#/$defs/${typePath}` } })
 }
 
 function defaultForFields(registry: Registry, properties: Record<string, TypeRef>, depth: number) {

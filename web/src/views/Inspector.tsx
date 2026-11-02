@@ -1,6 +1,18 @@
 import { useCallback, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { describeReadError, entityLabel, inspectEntity, type Connection, type EntityId } from '@/brp/world'
+import {
+  describeReadError,
+  despawnEntity,
+  displayValue,
+  entityLabel,
+  insertComponent,
+  inspectEntity,
+  removeComponent,
+  type Connection,
+  type EntityId,
+} from '@/brp/world'
+import { AddValueForm } from '@/components/AddValueForm'
+import { ConfirmButton } from '@/components/ConfirmButton'
 import { Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
@@ -10,7 +22,15 @@ import { Input } from '@/components/ui/input'
 import { valuePreview } from '@/lib/preview'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
-import { isEngineCrate, kindLabel, matchesName, shortName } from '@/schema/registry'
+import { defaultValue } from '@/schema/edit'
+import {
+  componentTypes,
+  isEngineCrate,
+  kindLabel,
+  matchesName,
+  resolveComponent,
+  shortName,
+} from '@/schema/registry'
 
 /** Above this many components, the inspector offers a filter. */
 const FILTER_THRESHOLD = 6
@@ -18,7 +38,13 @@ const FILTER_THRESHOLD = 6
 // Rows must not shrink, or a long list squashes them instead of scrolling.
 const ROW_CLASS = 'shrink-0 gap-0 rounded-none border-b bg-transparent py-0 ring-0'
 
-type InspectorProps = { connection: Connection; entity: EntityId }
+type InspectorProps = {
+  connection: Connection
+  entity: EntityId
+  /** Called when components are added or removed, or the entity is gone. */
+  onChanged?: () => void
+  onDespawned?: () => void
+}
 
 type ComponentRowProps = {
   connection: Connection
@@ -28,10 +54,11 @@ type ComponentRowProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved: () => void
+  onRemoved: () => void
 }
 
 function ComponentRow(props: ComponentRowProps) {
-  const { connection, entity, typePath, value, open, onOpenChange, onSaved } = props
+  const { connection, entity, typePath, value, open, onOpenChange, onSaved, onRemoved } = props
   const { client, registry } = connection
   const name = shortName(registry, typePath)
 
@@ -52,7 +79,7 @@ function ComponentRow(props: ComponentRowProps) {
           </CardTitle>
           {!open && (
             <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
-              {valuePreview(value)}
+              {valuePreview(displayValue(typePath, value))}
             </span>
           )}
         </CollapsibleTrigger>
@@ -66,7 +93,15 @@ function ComponentRow(props: ComponentRowProps) {
               typePath={typePath}
               name={name}
               value={value}
+              display={displayValue(typePath, value)}
               onSaved={onSaved}
+            />
+            <ConfirmButton
+              label={`Remove ${name}`}
+              title={`Remove ${name}?`}
+              description={`This removes ${name} from ${entityLabel(entity)} in the running app, and its value is lost.`}
+              onConfirm={() => removeComponent(client, entity, typePath)}
+              onDone={onRemoved}
             />
           </CardContent>
         </CollapsibleContent>
@@ -79,7 +114,7 @@ function isEngineType(typePath: string) {
   return isEngineCrate(typePath.split('::')[0])
 }
 
-export function Inspector({ connection, entity }: InspectorProps) {
+export function Inspector({ connection, entity, onChanged, onDespawned }: InspectorProps) {
   const { client, registry } = connection
   const load = useCallback(() => inspectEntity(client, entity), [client, entity])
   const details = useLoad(load)
@@ -124,6 +159,11 @@ export function Inspector({ connection, entity }: InspectorProps) {
     setOpen(allOpen ? new Set() : new Set(visible.map(([typePath]) => typePath)))
   }
 
+  function refresh() {
+    details.reload()
+    onChanged?.()
+  }
+
   function rows(list: [string, unknown][]) {
     return list.map(([typePath, value]) => (
       <ComponentRow
@@ -135,6 +175,7 @@ export function Inspector({ connection, entity }: InspectorProps) {
         open={open.has(typePath)}
         onOpenChange={(isOpen) => setRowOpen(typePath, isOpen)}
         onSaved={details.reload}
+        onRemoved={refresh}
       />
     ))
   }
@@ -150,6 +191,13 @@ export function Inspector({ connection, entity }: InspectorProps) {
             </span>
           </p>
           <div className="flex items-center gap-1">
+            <ConfirmButton
+              label="Despawn"
+              title={`Despawn ${entityLabel(entity)}?`}
+              description="This removes the entity and its children from the running app. It can't be undone."
+              onConfirm={() => despawnEntity(client, entity)}
+              onDone={() => onDespawned?.()}
+            />
             <Button variant="ghost" size="sm" onClick={toggleAll}>
               {allOpen ? 'Collapse all' : 'Expand all'}
             </Button>
@@ -193,6 +241,16 @@ export function Inspector({ connection, entity }: InspectorProps) {
       {visible.length + unreadable.length === 0 && (
         <p className="p-5 text-sm text-text-secondary">No components match this filter.</p>
       )}
+      <div className="shrink-0 px-5 py-4">
+        <AddValueForm
+          label="Add component"
+          options={componentTypes(registry)}
+          resolve={(text) => resolveComponent(registry, text)}
+          template={(typePath) => defaultValue(registry, typePath)}
+          onAdd={(typePath, value) => insertComponent(client, entity, typePath, value)}
+          onAdded={refresh}
+        />
+      </div>
     </div>
   )
 }

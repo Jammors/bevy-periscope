@@ -142,7 +142,15 @@ export function HierarchyMap({ connection, switcher }: MapViewProps) {
         selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
-          <Inspector connection={connection} entity={selected} />
+          <Inspector
+            connection={connection}
+            entity={selected}
+            onChanged={hierarchy.reload}
+            onDespawned={() => {
+              setSelected(undefined)
+              hierarchy.reload()
+            }}
+          />
         )
       }
       stats={[
@@ -161,7 +169,7 @@ export function HierarchyMap({ connection, switcher }: MapViewProps) {
           </p>
         </div>
       ) : (
-        <div className="h-160 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6">
+        <div className="h-180 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6">
           <div className="relative" style={{ width: layout.width, height: layout.height }}>
             <svg
               aria-hidden="true"

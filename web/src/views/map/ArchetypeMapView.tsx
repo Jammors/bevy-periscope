@@ -58,7 +58,15 @@ export function ArchetypeMapView({ connection, switcher }: MapViewProps) {
       }
       aside={
         selected ? (
-          <Inspector connection={connection} entity={selected.entity} />
+          <Inspector
+            connection={connection}
+            entity={selected.entity}
+            onChanged={map.reload}
+            onDespawned={() => {
+              setSelected(undefined)
+              map.reload()
+            }}
+          />
         ) : (
           <p className="p-5 text-sm text-text-secondary">
             Select an archetype to inspect an entity from it.
@@ -75,7 +83,7 @@ export function ArchetypeMapView({ connection, switcher }: MapViewProps) {
         },
       ]}
     >
-      <div className="flex max-h-160 flex-wrap content-start gap-2 overflow-auto p-4">
+      <div className="flex h-180 flex-wrap content-start gap-2 overflow-auto p-4">
         {data?.archetypes.map((archetype) => {
           const list = chips(archetype)
           return (

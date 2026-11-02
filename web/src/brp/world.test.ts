@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
 import {
   connect,
+  describeAddError,
   describeReadError,
+  displayValue,
   entityLabel,
   inspectEntity,
   listEntities,
   listHierarchy,
   listResources,
+  loadResources,
   writeValue,
 } from './world'
 
@@ -124,6 +127,59 @@ describe('listResources', () => {
     })
 
     expect(await listResources(client)).toEqual([{ typePath: 'game::Opaque', error: message }])
+  })
+})
+
+describe('loadResources', () => {
+  test('separates absent resources, so they can be added', async () => {
+    const client = fakeClient({
+      call: { 'world.list_resources': ['game::Present', 'game::Absent'] },
+      callAll: [
+        { ok: true, value: { value: 3 } },
+        { ok: false, error: new BrpError(-23501, 'Resource not registered: `game::Absent`') },
+      ],
+    })
+
+    expect(await loadResources(client)).toEqual({
+      entries: [{ typePath: 'game::Present', value: 3 }],
+      absent: ['game::Absent'],
+    })
+  })
+})
+
+describe('resource detection', () => {
+  test('treats a removed resource as absent', async () => {
+    const message = 'Resource `game::Weather` not present in the world'
+    const client = fakeClient({
+      call: { 'world.list_resources': ['game::Weather'] },
+      callAll: [{ ok: false, error: new BrpError(-23502, message) }],
+    })
+
+    expect(await loadResources(client)).toEqual({ entries: [], absent: ['game::Weather'] })
+  })
+})
+
+describe('describeAddError', () => {
+  test('explains a resource the world has never seen', () => {
+    expect(describeAddError('Resource is not registered: `a::B`')).toContain('never used')
+  })
+
+  test('leaves other messages alone', () => {
+    expect(describeAddError('invalid type')).toBe('invalid type')
+  })
+})
+
+describe('displayValue', () => {
+  test('shows entity references as Bevy prints them', () => {
+    expect(displayValue('bevy_ecs::hierarchy::ChildOf', 4294967258)).toBe('37v0')
+    expect(displayValue('bevy_ecs::hierarchy::Children', [4294967258, 4294967295])).toEqual([
+      '37v0',
+      '0v0',
+    ])
+  })
+
+  test('leaves other values alone', () => {
+    expect(displayValue('game::Health', 5)).toBe(5)
   })
 })
 

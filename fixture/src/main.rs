@@ -168,6 +168,20 @@ impl Default for ServerConfig {
     }
 }
 
+/// A resource the world knows about but doesn't hold, so Periscope can add it.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct Weather {
+    wind: f32,
+}
+
+/// A reflected resource the world has never seen, which BRP can't add.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct Season {
+    day: u32,
+}
+
 /// An opaque resource with no serde support.
 #[derive(Resource, Reflect, Clone, Default)]
 #[reflect(opaque, Resource, Clone, Default)]
@@ -222,8 +236,10 @@ fn main() {
         .init_resource::<FrameStats>()
         .init_resource::<ServerConfig>()
         .init_resource::<NativeContext>()
+        .init_resource::<Weather>()
         .add_systems(Startup, move |commands: Commands| spawn_entities(commands, entity_count))
         .add_systems(Startup, spawn_scene)
+        .add_systems(Startup, |mut commands: Commands| commands.remove_resource::<Weather>())
         .add_systems(
             Update,
             (

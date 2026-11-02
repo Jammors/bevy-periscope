@@ -55,7 +55,7 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
           <div className="flex flex-col gap-2 p-5">
             <p className="text-sm font-semibold">Set up your app</p>
             <p className="text-[13px] text-text-secondary">Your Bevy app needs these headers:</p>
-            <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs/[18px]">
+            <pre className="rounded-md bg-muted p-3 font-mono text-xs/[18px] break-all whitespace-pre-wrap">
               {SETUP_SNIPPET}
             </pre>
           </div>

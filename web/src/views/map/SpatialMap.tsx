@@ -30,7 +30,7 @@ import {
 } from '@/map/spatial'
 import { Inspector } from '@/views/Inspector'
 
-const CANVAS_HEIGHT = 640
+const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
 
 type MapViewProps = { connection: Connection; switcher: ReactNode }
@@ -222,7 +222,15 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
         selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Click a point to inspect it.</p>
         ) : (
-          <Inspector connection={connection} entity={selected} />
+          <Inspector
+            connection={connection}
+            entity={selected}
+            onChanged={spatial.reload}
+            onDespawned={() => {
+              setSelected(undefined)
+              spatial.reload()
+            }}
+          />
         )
       }
       stats={[

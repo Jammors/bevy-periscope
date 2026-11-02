@@ -129,3 +129,73 @@ test('edits a resource with renamed fields as a whole', async ({ page }) => {
   await page.getByRole('button', { name: 'Stop editing ServerConfig' }).click()
   await expect(config).toContainText('0.0.0.0')
 })
+
+test('spawns an entity, changes its components and despawns it', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await page.getByRole('button', { name: 'Spawn entity' }).click()
+  await expect(page.getByRole('button', { name: 'Despawn' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Name details' })).toContainText('New entity')
+
+  await page.getByLabel('Add component', { exact: true }).fill('Session')
+  await page.getByLabel('Add component value').fill('{"id": 77}')
+  await page.getByRole('button', { name: 'Add component' }).click()
+  const session = page.getByRole('button', { name: 'Session details' })
+  await expect(session).toContainText('id 77')
+
+  await session.click()
+  await page.getByRole('button', { name: 'Remove Session' }).click()
+  await expect(page.getByRole('alertdialog')).toContainText('Remove Session?')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove Session' }).click()
+  await expect(session).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Despawn' }).click()
+  await expect(page.getByRole('alertdialog')).toContainText("It can't be undone")
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Despawn' }).click()
+  await expect(page.getByText('Select an entity to inspect it.').filter({ visible: true })).toBeVisible()
+})
+
+test('cancelling a despawn keeps the entity', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await page.getByRole('button', { name: 'Spawn entity' }).click()
+  await page.getByRole('button', { name: 'Despawn' }).click()
+
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Name details' })).toBeVisible()
+})
+
+test('shows an app error when adding a bad component', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await page.getByRole('button', { name: 'Spawn entity' }).click()
+
+  await page.getByLabel('Add component', { exact: true }).fill('Session')
+  await page.getByLabel('Add component value').fill('{"id": "not a number"}')
+  await page.getByRole('button', { name: 'Add component' }).click()
+
+  await expect(page.getByRole('alert').filter({ visible: true })).toContainText('invalid')
+})
+
+test('adds and removes a resource', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+
+  await page.getByLabel('Add resource', { exact: true }).fill('Weather')
+  await page.getByLabel('Add resource value').fill('{"wind": 3.5}')
+  await page.getByRole('button', { name: 'Add resource' }).click()
+  const weather = card(page, 'Weather')
+  await expect(weather).toContainText('3.5')
+
+  await weather.getByRole('button', { name: 'Remove Weather' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove Weather' }).click()
+
+  await expect(weather).toHaveCount(0)
+})
+
+test('explains why a resource the app never used cannot be added', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+
+  await page.getByLabel('Add resource', { exact: true }).fill('Season')
+  await page.getByRole('button', { name: 'Add resource' }).click()
+
+  await expect(page.getByRole('alert').filter({ visible: true })).toContainText('never used')
+})

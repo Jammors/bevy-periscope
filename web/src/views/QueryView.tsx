@@ -84,7 +84,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
             selected === undefined ? (
               <p className="p-5 text-sm text-text-secondary">Select a row to inspect it.</p>
             ) : (
-              <Inspector connection={connection} entity={selected} />
+              <Inspector
+                connection={connection}
+                entity={selected}
+                onChanged={() => setRun((count) => count + 1)}
+                onDespawned={() => {
+                  setSelected(undefined)
+                  setRun((count) => count + 1)
+                }}
+              />
             )
           }
           stats={[

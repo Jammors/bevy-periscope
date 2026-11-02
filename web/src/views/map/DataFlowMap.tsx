@@ -173,7 +173,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </p>
         </div>
       ) : (
-        <div className="h-160 overflow-auto p-6">
+        <div className="h-180 overflow-auto p-6">
           <div className="mb-3 flex gap-5 text-xs text-text-secondary">
             <span className="flex items-center gap-2">
               <svg width="24" height="4" aria-hidden="true">

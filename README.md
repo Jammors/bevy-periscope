@@ -4,7 +4,7 @@ A locally hosted web tool for viewing, querying and editing the components and r
 
 Periscope is a static web app that talks directly to your app through the [Bevy Remote Protocol](https://docs.rs/bevy_remote) (BRP). It has no backend, and your app doesn't depend on Periscope.
 
-**Status:** early development. You can connect to an app, browse its entities and resources, inspect component values, and run live queries. Editing isn't built yet.
+**Status:** early development. You can connect to an app, map how its entities and systems relate, query it live, and edit its components and resources.
 
 ## Query performance
 

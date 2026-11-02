@@ -1,6 +1,16 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { describeReadError, listResources, type Connection, type ResourceEntry } from '@/brp/world'
+import {
+  describeAddError,
+  describeReadError,
+  insertResource,
+  loadResources,
+  removeResource,
+  type Connection,
+  type ResourceEntry,
+} from '@/brp/world'
+import { AddValueForm } from '@/components/AddValueForm'
+import { ConfirmButton } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
@@ -8,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { useLoad } from '@/lib/useLoad'
+import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
 import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/registry'
 
@@ -55,6 +66,13 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
                   {describeReadError(resource.error)}
                 </p>
               )}
+              <ConfirmButton
+                label={`Remove ${shortName(registry, resource.typePath)}`}
+                title={`Remove ${shortName(registry, resource.typePath)}?`}
+                description="This removes the resource from the running app. Systems that need it may stop working or panic."
+                onConfirm={() => removeResource(client, resource.typePath)}
+                onDone={onSaved}
+              />
             </CardContent>
           </Card>
         ))}
@@ -65,13 +83,13 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
 
 export function Resources({ connection }: { connection: Connection }) {
   const { client, registry } = connection
-  const load = useCallback(() => listResources(client), [client])
+  const load = useCallback(() => loadResources(client), [client])
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
 
   const sorted = useMemo(
     () =>
-      (resources.data ?? []).toSorted((a, b) =>
+      (resources.data?.entries ?? []).toSorted((a, b) =>
         shortName(registry, a.typePath).localeCompare(shortName(registry, b.typePath)),
       ),
     [resources.data, registry],
@@ -87,6 +105,7 @@ export function Resources({ connection }: { connection: Connection }) {
     )
   }
 
+  const absent = resources.data?.absent ?? []
   const unreadable = sorted.filter((resource) => resource.error !== undefined).length
 
   return (
@@ -133,6 +152,24 @@ export function Resources({ connection }: { connection: Connection }) {
             onSaved={resources.reload}
           />
         ))}
+        {absent.length > 0 && (
+          <div className="max-w-md pt-2">
+            <AddValueForm
+              label="Add resource"
+              options={absent.map((typePath) => ({
+                typePath,
+                shortPath: shortName(registry, typePath),
+              }))}
+              resolve={(text) =>
+                absent.find((path) => path === text || shortName(registry, path) === text)
+              }
+              template={(typePath) => defaultValue(registry, typePath)}
+              onAdd={(typePath, value) => insertResource(client, typePath, value)}
+              onAdded={resources.reload}
+              describeError={describeAddError}
+            />
+          </div>
+        )}
       </div>
     </Console>
   )

@@ -13,17 +13,19 @@ type EditableValueProps = {
   typePath: string
   name: string
   value: unknown
+  /** What to show when reading, if that differs from the raw value being edited. */
+  display?: unknown
   onSaved: () => void
 }
 
 /** Shows a value, with a button to edit it. Immutable components stay read-only. */
-export function EditableValue({ name, ...editor }: EditableValueProps) {
+export function EditableValue({ name, display, ...editor }: EditableValueProps) {
   const [editing, setEditing] = useState(false)
   const immutable = editor.registry[editor.typePath]?.componentInfo?.mutable === false
 
   return (
     <div className="flex flex-col gap-3">
-      {editing ? <ValueEditor {...editor} /> : <ValueView value={editor.value} />}
+      {editing ? <ValueEditor {...editor} /> : <ValueView value={display ?? editor.value} />}
       {!immutable && (
         <div>
           <Button

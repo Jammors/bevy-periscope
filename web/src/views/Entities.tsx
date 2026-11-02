@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { entityLabel, type EntityId, listEntities, type Connection } from '@/brp/world'
+import { entityLabel, type EntityId, listEntities, spawnEntity, type Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Pager } from '@/components/Pager'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,11 @@ export function Entities({ connection }: { connection: Connection }) {
     )
   }
 
+  async function spawn() {
+    setSelected(await spawnEntity(client, 'New entity'))
+    entities.reload()
+  }
+
   const all = entities.data ?? []
   const { rows, page, pageCount } = paginate(all, requestedPage)
   const named = all.filter(({ name }) => name !== undefined).length
@@ -35,6 +40,9 @@ export function Entities({ connection }: { connection: Connection }) {
           <p className="flex-1 text-[13px] text-text-secondary">
             {entities.status === 'loading' ? 'Loading…' : `${all.length} entities`}
           </p>
+          <Button variant="outline" size="sm" onClick={spawn}>
+            Spawn entity
+          </Button>
           <Button variant="outline" size="sm" onClick={entities.reload}>
             Refresh
           </Button>
@@ -44,7 +52,15 @@ export function Entities({ connection }: { connection: Connection }) {
         selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
-          <Inspector connection={connection} entity={selected} />
+          <Inspector
+            connection={connection}
+            entity={selected}
+            onChanged={entities.reload}
+            onDespawned={() => {
+              setSelected(undefined)
+              entities.reload()
+            }}
+          />
         )
       }
       stats={[
