@@ -180,7 +180,7 @@ export function placeLabels(
   for (const { index, name, screen } of order) {
     const box = {
       index,
-      x: screen.x + 8,
+      x: screen.x + 11,
       y: screen.y - LABEL_HEIGHT / 2,
       width: name.length * LABEL_CHAR_WIDTH,
       height: LABEL_HEIGHT,

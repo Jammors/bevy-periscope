@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { Button } from '@/components/ui/button'
 import { ArchetypeMapView } from '@/views/map/ArchetypeMapView'
@@ -6,10 +6,16 @@ import { DataFlowMap } from '@/views/map/DataFlowMap'
 import { HierarchyMap } from '@/views/map/HierarchyMap'
 import { SpatialMap } from '@/views/map/SpatialMap'
 
+// MapLibre and its world outlines are large, so they only load if this mode is opened.
+const GlobeMap = lazy(() =>
+  import('@/views/map/GlobeMap').then(({ GlobeMap }) => ({ default: GlobeMap })),
+)
+
 const MODES = [
   { id: 'hierarchy', label: 'Hierarchy', View: HierarchyMap },
   { id: 'archetypes', label: 'Archetypes', View: ArchetypeMapView },
   { id: 'spatial', label: 'Spatial', View: SpatialMap },
+  { id: 'globe', label: 'Globe', View: GlobeMap },
   { id: 'dataflow', label: 'Data flow', View: DataFlowMap, requires: 'schedule.graph' },
 ]
 
@@ -42,7 +48,9 @@ export function MapView({ connection, active }: MapViewProps) {
 
   return modes.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
-      <View connection={connection} switcher={switcher} active={active && id === mode} />
+      <Suspense fallback={<p className="text-sm text-text-secondary">Loading…</p>}>
+        <View connection={connection} switcher={switcher} active={active && id === mode} />
+      </Suspense>
     </div>
   ))
 }

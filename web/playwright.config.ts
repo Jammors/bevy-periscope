@@ -5,6 +5,22 @@ const ci = Boolean(process.env.CI)
 export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: 'http://localhost:5173' },
+  projects: [
+    { name: 'app', testIgnore: /globe\.spec/ },
+    {
+      // CI has no GPU, and the globe needs WebGL, so Chromium draws it in software.
+      // That uses so much CPU that other tests time out, so this runs alone, last,
+      // and without the pulse animation.
+      name: 'globe',
+      testMatch: /globe\.spec/,
+      dependencies: ['app'],
+      workers: 1,
+      use: {
+        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+        contextOptions: { reducedMotion: 'reduce' },
+      },
+    },
+  ],
   webServer: [
     { command: 'bun run dev', url: 'http://localhost:5173', reuseExistingServer: true },
     {
