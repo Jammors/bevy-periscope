@@ -12,6 +12,7 @@ fixture:
   image: rust:1.99
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo
+    CARGO_PROFILE_DEV_DEBUG: "0"
   cache:
     key:
       files:
@@ -24,4 +25,35 @@ fixture:
     - apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev pkg-config
     - cd fixture
   script:
-    - cargo check --locked
+    # The browser tests use few entities, so skip the dependency optimization.
+    - cargo build --locked --config 'profile.dev.package."*".opt-level=0'
+  artifacts:
+    paths:
+      - fixture/target/debug/periscope_fixture
+    expire_in: 1 day
+
+e2e:
+  image: oven/bun:1.3
+  needs:
+    - fixture
+  before_script:
+    - cd web
+    - bun install --frozen-lockfile
+    - bunx playwright install --with-deps chromium
+  script:
+    - bun run build
+    # Playwright reuses these. Vite never reported ready when Playwright started it.
+    - |
+      bun run preview > /tmp/preview.log 2>&1 &
+      ../fixture/target/debug/periscope_fixture > /tmp/fixture.log 2>&1 &
+      for url in http://localhost:5173 http://127.0.0.1:15702; do
+        timeout 120 sh -c "until bun -e 'await fetch(\"$url\")' 2>/dev/null; do sleep 1; done" ||
+          { cat /tmp/preview.log /tmp/fixture.log; exit 1; }
+      done
+      echo "Servers ready after ${SECONDS}s"
+    - bun run test:e2e
+  artifacts:
+    when: on_failure
+    paths:
+      - web/test-results/
+    expire_in: 1 week
