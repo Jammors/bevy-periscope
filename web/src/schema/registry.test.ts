@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { componentTypes, groupByCrate, matchesName, type Registry, resolveComponent, shortName } from './registry'
+import { canSerialize, componentTypes, groupByCrate, matchesName, type Registry, resolveComponent, shortName } from './registry'
 
 function type(typePath: string, shortPath: string, reflectTypes: string[]) {
   return { typePath, shortPath, kind: 'Struct', reflectTypes }
@@ -78,6 +78,61 @@ describe('groupByCrate', () => {
 
   test('falls back to the type path for unregistered types', () => {
     expect(groupByCrate({}, [{ typePath: 'other::Thing' }])[0].crate).toBe('other')
+  })
+})
+
+describe('canSerialize', () => {
+  const ref = (typePath: string) => ({ type: { $ref: `#/$defs/${typePath}` } })
+  const value = (typePath: string, reflectTypes: string[]) => ({
+    typePath,
+    shortPath: typePath,
+    kind: 'Value',
+    reflectTypes,
+  })
+  const object = (typePath: string, fields: object) => ({
+    typePath,
+    shortPath: typePath,
+    kind: 'Struct',
+    ...fields,
+  })
+  const serdeRegistry: Registry = {
+    f32: value('f32', ['Serialize']),
+    Opaque: value('Opaque', ['Component']),
+    Plain: object('Plain', { properties: { a: ref('f32') } }),
+    Serde: object('Serde', { reflectTypes: ['Serialize'], properties: { a: ref('Opaque') } }),
+    Holder: object('Holder', { properties: { a: ref('f32'), b: ref('Opaque') } }),
+    Nested: object('Nested', { items: ref('Holder') }),
+    Loop: object('Loop', { properties: { next: ref('Loop'), a: ref('f32') } }),
+    Maybe: { ...object('Maybe', { oneOf: [ref('Opaque')] }), kind: 'Enum' },
+    HoldsMaybe: object('HoldsMaybe', { properties: { a: ref('Maybe') } }),
+  }
+
+  test('accepts serde types and structs of them', () => {
+    expect(canSerialize(serdeRegistry, 'f32')).toBe(true)
+    expect(canSerialize(serdeRegistry, 'Plain')).toBe(true)
+  })
+
+  test('trusts a type with its own serde support over its fields', () => {
+    expect(canSerialize(serdeRegistry, 'Serde')).toBe(true)
+  })
+
+  test('rejects opaque types without serde and anything holding one', () => {
+    expect(canSerialize(serdeRegistry, 'Opaque')).toBe(false)
+    expect(canSerialize(serdeRegistry, 'Holder')).toBe(false)
+    expect(canSerialize(serdeRegistry, 'Nested')).toBe(false)
+  })
+
+  test('handles types that refer to themselves', () => {
+    expect(canSerialize(serdeRegistry, 'Loop')).toBe(true)
+  })
+
+  test('assumes an enum is readable, since it depends on the active variant', () => {
+    expect(canSerialize(serdeRegistry, 'Maybe')).toBe(true)
+    expect(canSerialize(serdeRegistry, 'HoldsMaybe')).toBe(true)
+  })
+
+  test('assumes an unregistered type is readable', () => {
+    expect(canSerialize(serdeRegistry, 'Unknown')).toBe(true)
   })
 })
 

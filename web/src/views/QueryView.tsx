@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Query } from '@/query/model'
 import { useQueryResults } from '@/query/useQueryResults'
-import { shortName } from '@/schema/registry'
+import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
 
@@ -108,7 +108,12 @@ export function QueryView({ connection, active }: QueryViewProps) {
                     <TableCell className="font-mono text-xs">{entityLabel(row.entity)}</TableCell>
                     {query.columns.map((typePath) => (
                       <TableCell key={typePath} className="font-mono text-xs">
-                        {cellText(row.components[typePath])}
+                        {row.components[typePath] === undefined &&
+                        !canSerialize(registry, typePath) ? (
+                          <span className="font-sans text-muted-foreground">Can't be read</span>
+                        ) : (
+                          cellText(row.components[typePath])
+                        )}
                       </TableCell>
                     ))}
                     {query.has.map((typePath) => (

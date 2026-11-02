@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query, type Sort, type ValueFilter } from '@/query/model'
-import { componentTypes, type Registry, resolveComponent, shortName } from '@/schema/registry'
+import { canSerialize, componentTypes, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
 const LIVE_OPTIONS = [
   { label: 'Live: off', intervalMs: 0 },
@@ -127,6 +127,9 @@ function resolveDrafts(registry: Registry, query: Query) {
     const component = resolveComponent(registry, field.component)
     if (!component) {
       throw new Error(`Unknown component: ${field.component || '(empty)'}`)
+    }
+    if (!canSerialize(registry, component)) {
+      throw new Error(`${field.component} has no serde support, so its values can't be read.`)
     }
     return { ...field, component }
   }

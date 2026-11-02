@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
-import { connect, entityLabel, inspectEntity, listEntities, listResources } from './world'
+import { connect, describeReadError, entityLabel, inspectEntity, listEntities, listResources } from './world'
 
 type Handlers = {
   call?: Record<string, unknown>
@@ -69,7 +69,7 @@ describe('listResources', () => {
       call: { 'world.list_resources': ['game::Present', 'game::Absent'] },
       callAll: [
         { ok: true, value: { value: 3 } },
-        { ok: false, error: new BrpError(-23501, 'Resource not registered') },
+        { ok: false, error: new BrpError(-23501, 'Resource not registered: `game::Absent`') },
       ],
     })
 
@@ -85,6 +85,28 @@ describe('listResources', () => {
     expect(await listResources(client)).toEqual([
       { typePath: 'game::Broken', error: 'Cannot serialize' },
     ])
+  })
+
+  test('keeps an unserializable resource that shares the absent error code', async () => {
+    const message = 'type `game::Opaque` did not register the `ReflectSerialize` type data'
+    const client = fakeClient({
+      call: { 'world.list_resources': ['game::Opaque'] },
+      callAll: [{ ok: false, error: new BrpError(-23501, message) }],
+    })
+
+    expect(await listResources(client)).toEqual([{ typePath: 'game::Opaque', error: message }])
+  })
+})
+
+describe('describeReadError', () => {
+  test('explains a missing serde implementation', () => {
+    const message = 'type `a::B` did not register the `ReflectSerialize` or `Other` type data'
+
+    expect(describeReadError(message)).toContain('no serde support')
+  })
+
+  test('leaves other messages alone', () => {
+    expect(describeReadError('Component `a::B` not present')).toBe('Component `a::B` not present')
   })
 })
 

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { listResources, type Connection, type ResourceEntry } from '@/brp/world'
+import { describeReadError, listResources, type Connection, type ResourceEntry } from '@/brp/world'
 import { ValueView } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -40,7 +40,9 @@ function CrateSection({ group, registry, searching }: CrateSectionProps) {
               {resource.error === undefined ? (
                 <ValueView value={resource.value} />
               ) : (
-                <p className="text-xs break-all text-muted-foreground">{resource.error}</p>
+                <p className="text-xs break-all text-muted-foreground" title={resource.error}>
+                  {describeReadError(resource.error)}
+                </p>
               )}
             </CardContent>
           </Card>

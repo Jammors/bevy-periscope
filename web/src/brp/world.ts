@@ -3,8 +3,14 @@ import type { Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 
-/** BRP's error for a resource type that is registered but absent from the world. */
-const RESOURCE_NOT_PRESENT = -23501
+/**
+ * BRP reports a registered resource that is absent from the world like this. Its
+ * error code is shared with other resource errors, so only the message tells them apart.
+ */
+const RESOURCE_NOT_PRESENT = /^Resource not registered/
+
+/** BRP's message for a type that reflection can see but serde can't handle. */
+const NOT_SERIALIZABLE = /did not register the `Reflect(Serialize|Deserialize)/
 
 const INDEX_BITS = 32n
 const INDEX_MASK = (1n << INDEX_BITS) - 1n
@@ -77,10 +83,15 @@ export async function listResources(client: BrpClient): Promise<ResourceEntry[]>
     if (result.ok) {
       return [{ typePath, value: result.value.value }]
     }
-    return result.error.code === RESOURCE_NOT_PRESENT
+    return RESOURCE_NOT_PRESENT.test(result.error.message)
       ? []
       : [{ typePath, error: result.error.message }]
   })
+}
+
+/** Turns BRP's message for a value it couldn't read into something readable. */
+export function describeReadError(message: string) {
+  return NOT_SERIALIZABLE.test(message) ? "Can't be read: this type has no serde support." : message
 }
 
 /** Formats an entity the way Bevy prints it, such as `37v0`. */
