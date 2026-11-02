@@ -3,13 +3,49 @@ export type SchemaType = {
   shortPath: string
   typePath: string
   kind: string
+  crateName?: string
   reflectTypes?: string[]
 }
 
 export type Registry = Record<string, SchemaType | undefined>
 
+export type CrateGroup<T> = { crate: string; engine: boolean; items: T[] }
+
 export function shortName(registry: Registry, typePath: string) {
   return registry[typePath]?.shortPath ?? typePath
+}
+
+/** Case-insensitive search of a type's short name and full path. */
+export function matchesName(registry: Registry, typePath: string, search: string) {
+  const text = search.trim().toLowerCase()
+  return (
+    typePath.toLowerCase().includes(text) ||
+    shortName(registry, typePath).toLowerCase().includes(text)
+  )
+}
+
+/**
+ * Whether a crate looks like part of Bevy. BRP doesn't report who owns a type,
+ * so third-party plugins named `bevy_*` also count as engine crates.
+ */
+function isEngineCrate(crate: string) {
+  return crate === 'bevy' || crate.startsWith('bevy_')
+}
+
+/** Groups items by the crate defining them, with non-engine crates first. */
+export function groupByCrate<T extends { typePath: string }>(registry: Registry, items: T[]) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const crate = registry[item.typePath]?.crateName ?? item.typePath.split('::')[0]
+    groups.set(crate, [...(groups.get(crate) ?? []), item])
+  }
+  return [...groups]
+    .map(([crate, grouped]): CrateGroup<T> => ({
+      crate,
+      engine: isEngineCrate(crate),
+      items: grouped,
+    }))
+    .toSorted((a, b) => Number(a.engine) - Number(b.engine) || a.crate.localeCompare(b.crate))
 }
 
 /** Registered component types, sorted by short name. Resources also reflect as components. */
