@@ -7,10 +7,10 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:5173' },
   webServer: [
     {
-      // Vite only binds one of IPv4 and IPv6 for localhost, which a CI container
-      // may not reach. Binding all interfaces is CI only, as it exposes the server.
-      command: ci ? 'bun run dev --host' : 'bun run dev',
-      url: ci ? 'http://127.0.0.1:5173' : 'http://localhost:5173',
+      // A cold Vite dev server never reports ready on GitLab's small runners, so
+      // CI tests the production build, which the job has already built.
+      command: ci ? 'bun run preview' : 'bun run dev',
+      url: 'http://localhost:5173',
       reuseExistingServer: true,
       stdout: 'pipe',
     },
