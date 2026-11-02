@@ -6,8 +6,7 @@ test('connects to a Bevy app from the browser', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Connect' }).click()
 
-  await expect(page.getByText('Connected')).toBeVisible()
-  await expect(page.getByText(/\d+ resources/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
 test('explains how to fix a failed connection', async ({ page }) => {

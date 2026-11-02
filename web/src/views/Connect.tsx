@@ -1,22 +1,18 @@
 import { type FormEvent, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { BrpError, type Connection, connect, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
+import { BrpError, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
+import { connect, type Connection } from '@/brp/world'
 
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'connecting' }
-  | { kind: 'connected'; connection: Connection }
-  | { kind: 'failed'; message: string }
+type Status = { kind: 'idle' } | { kind: 'connecting' } | { kind: 'failed'; message: string }
 
 const SETUP_SNIPPET = `RemoteHttpPlugin::default()
     .with_header("Access-Control-Allow-Origin", "${window.location.origin}")
     .with_header("Access-Control-Allow-Headers", "Content-Type")`
 
-export function Connect() {
+export function Connect({ onConnected }: { onConnected: (connection: Connection) => void }) {
   const [url, setUrl] = useState(DEFAULT_BRP_URL)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
 
@@ -24,8 +20,7 @@ export function Connect() {
     event.preventDefault()
     setStatus({ kind: 'connecting' })
     try {
-      const connection = await connect(createBrpClient(url))
-      setStatus({ kind: 'connected', connection })
+      onConnected(await connect(createBrpClient(url), url))
     } catch (error) {
       const message =
         error instanceof BrpError
@@ -54,16 +49,6 @@ export function Connect() {
           </form>
         </CardContent>
       </Card>
-
-      {status.kind === 'connected' && (
-        <Card>
-          <CardContent className="flex flex-wrap gap-2">
-            <Badge>Connected</Badge>
-            <Badge variant="secondary">{status.connection.methods.size} methods</Badge>
-            <Badge variant="secondary">{status.connection.resources.length} resources</Badge>
-          </CardContent>
-        </Card>
-      )}
 
       {status.kind === 'failed' && (
         <Card>
