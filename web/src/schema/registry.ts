@@ -1,15 +1,42 @@
-/** One entry from `registry.schema`. Milestone 4 will read more of its fields. */
+/** One entry from `registry.schema`. */
 export type SchemaType = {
   shortPath: string
   typePath: string
   kind: string
+  /** The JSON type, such as `uint` for a primitive. */
+  type?: string
   crateName?: string
   reflectTypes?: string[]
+  properties?: Record<string, TypeRef>
+  prefixItems?: TypeRef[]
+  /** The element type of a list. */
+  items?: TypeRef
+  /** The value type of a map. */
+  valueType?: TypeRef
+  oneOf?: VariantSchema[]
+  componentInfo?: { mutable?: boolean }
 }
+
+/** One enum variant. Unit variants have no `kind`. */
+export type VariantSchema = {
+  shortPath: string
+  kind?: string
+  properties?: Record<string, TypeRef>
+  prefixItems?: TypeRef[]
+}
+
+/** A reference to another type, like `{ type: { $ref: '#/$defs/f32' } }`. */
+export type TypeRef = { type?: { $ref?: string } }
 
 export type Registry = Record<string, SchemaType | undefined>
 
 export type CrateGroup<T> = { crate: string; engine: boolean; items: T[] }
+
+/** A short uppercase tag for a type's kind, such as `STRUCT`. */
+export function kindLabel(registry: Registry, typePath: string) {
+  const kind = registry[typePath]?.kind ?? 'Unknown'
+  return (kind === 'TupleStruct' ? 'Tuple' : kind).toUpperCase()
+}
 
 export function shortName(registry: Registry, typePath: string) {
   return registry[typePath]?.shortPath ?? typePath
@@ -28,7 +55,7 @@ export function matchesName(registry: Registry, typePath: string, search: string
  * Whether a crate looks like part of Bevy. BRP doesn't report who owns a type,
  * so third-party plugins named `bevy_*` also count as engine crates.
  */
-function isEngineCrate(crate: string) {
+export function isEngineCrate(crate: string) {
   return crate === 'bevy' || crate.startsWith('bevy_')
 }
 
@@ -84,6 +111,25 @@ export function componentTypes(registry: Registry) {
       return reflected.includes('Component') && !reflected.includes('Resource')
     })
     .toSorted((a, b) => a.shortPath.localeCompare(b.shortPath))
+}
+
+const PICKER_LIMIT = 60
+
+/** Component types matching a search, by crate with the app's own first, within a limit. */
+export function pickerGroups(registry: Registry, search: string) {
+  const matches = componentTypes(registry).filter(({ typePath }) =>
+    matchesName(registry, typePath, search),
+  )
+  const groups: CrateGroup<SchemaType>[] = []
+  let room = PICKER_LIMIT
+  for (const group of groupByCrate(registry, matches)) {
+    const items = group.items.slice(0, room)
+    if (items.length > 0) {
+      groups.push({ ...group, items })
+      room -= items.length
+    }
+  }
+  return { groups, hidden: matches.length - (PICKER_LIMIT - room) }
 }
 
 /** Finds a component by its full path, or by a short name that only one type uses. */

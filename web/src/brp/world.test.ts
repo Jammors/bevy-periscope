@@ -1,6 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
-import { connect, describeReadError, entityLabel, inspectEntity, listEntities, listResources } from './world'
+import {
+  connect,
+  describeAddError,
+  describeReadError,
+  displayValue,
+  entityLabel,
+  inspectEntity,
+  listEntities,
+  listHierarchy,
+  listResources,
+  loadResources,
+  writeValue,
+} from './world'
 
 type Handlers = {
   call?: Record<string, unknown>
@@ -16,6 +28,7 @@ function fakeClient({ call = {}, callAll = [] }: Handlers): BrpClient & { params
       return call[method] as T
     },
     callAll: async <T,>() => callAll as CallResult<T>[],
+    watch: async () => {},
   }
 }
 
@@ -48,6 +61,26 @@ describe('listEntities', () => {
     })
 
     expect(await listEntities(client)).toEqual([{ id: 1, name: 'Unit 0' }, { id: 2 }])
+  })
+})
+
+describe('listHierarchy', () => {
+  test('merges parents and children without repeating an entity', async () => {
+    const CHILD_OF = 'bevy_ecs::hierarchy::ChildOf'
+    const NAME = 'bevy_ecs::name::Name'
+    const middle = { entity: 2, components: { [NAME]: 'Mid', [CHILD_OF]: 1 } }
+    const results = [
+      [middle, { entity: 3, components: { [CHILD_OF]: 2 } }],
+      [{ entity: 1, components: { [NAME]: 'Top' } }, middle],
+    ]
+    const client = fakeClient({})
+    client.call = async <T,>() => results.shift() as T
+
+    expect(await listHierarchy(client)).toEqual([
+      { id: 2, name: 'Mid', parent: 1 },
+      { id: 3, parent: 2 },
+      { id: 1, name: 'Top' },
+    ])
   })
 })
 
@@ -95,6 +128,101 @@ describe('listResources', () => {
     })
 
     expect(await listResources(client)).toEqual([{ typePath: 'game::Opaque', error: message }])
+  })
+})
+
+describe('loadResources', () => {
+  test('separates absent resources, so they can be added', async () => {
+    const client = fakeClient({
+      call: { 'world.list_resources': ['game::Present', 'game::Absent'] },
+      callAll: [
+        { ok: true, value: { value: 3 } },
+        { ok: false, error: new BrpError(-23501, 'Resource not registered: `game::Absent`') },
+      ],
+    })
+
+    expect(await loadResources(client)).toEqual({
+      entries: [{ typePath: 'game::Present', value: 3 }],
+      absent: ['game::Absent'],
+    })
+  })
+})
+
+describe('resource detection', () => {
+  test('treats a removed resource as absent', async () => {
+    const message = 'Resource `game::Weather` not present in the world'
+    const client = fakeClient({
+      call: { 'world.list_resources': ['game::Weather'] },
+      callAll: [{ ok: false, error: new BrpError(-23502, message) }],
+    })
+
+    expect(await loadResources(client)).toEqual({ entries: [], absent: ['game::Weather'] })
+  })
+})
+
+describe('describeAddError', () => {
+  test('explains a resource the world has never seen', () => {
+    expect(describeAddError('Resource is not registered: `a::B`')).toContain('never used')
+  })
+
+  test('leaves other messages alone', () => {
+    expect(describeAddError('invalid type')).toBe('invalid type')
+  })
+})
+
+describe('displayValue', () => {
+  test('shows entity references as Bevy prints them', () => {
+    expect(displayValue('bevy_ecs::hierarchy::ChildOf', 4294967258)).toBe('37v0')
+    expect(displayValue('bevy_ecs::hierarchy::Children', [4294967258, 4294967295])).toEqual([
+      '37v0',
+      '0v0',
+    ])
+  })
+
+  test('leaves other values alone', () => {
+    expect(displayValue('game::Health', 5)).toBe(5)
+  })
+})
+
+describe('writeValue', () => {
+  function recordingClient() {
+    const calls: unknown[][] = []
+    const client = fakeClient({})
+    const call = async <T,>(method: string, params?: unknown) => {
+      calls.push([method, params])
+      return undefined as T
+    }
+    return { client: { ...client, call }, calls }
+  }
+
+  test('writes a component field', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { entity: 1, component: 'a::B' }, '.c', 2)
+
+    expect(calls[0]).toEqual([
+      'world.mutate_components',
+      { entity: 1, component: 'a::B', path: '.c', value: 2 },
+    ])
+  })
+
+  test('replaces an immutable component, because mutating one crashes the app', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { entity: 1, component: 'a::B', immutable: true }, '', 2)
+
+    expect(calls[0]).toEqual([
+      'world.insert_components',
+      { entity: 1, components: { 'a::B': 2 } },
+    ])
+  })
+
+  test('writes a resource field', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { resource: 'a::B' }, '', 2)
+
+    expect(calls[0]).toEqual(['world.mutate_resources', { resource: 'a::B', path: '', value: 2 }])
   })
 })
 

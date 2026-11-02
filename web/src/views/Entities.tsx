@@ -1,16 +1,29 @@
 import { useCallback, useState } from 'react'
-import { entityLabel, type EntityId, listEntities, type Connection } from '@/brp/world'
+import {
+  entityLabel,
+  type EntityId,
+  listEntities,
+  NAME_COMPONENT,
+  spawnEntity,
+  type Connection,
+} from '@/brp/world'
+import { Console } from '@/components/Console'
 import { Pager } from '@/components/Pager'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
 import { useLoad } from '@/lib/useLoad'
+import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
-export function Entities({ connection }: { connection: Connection }) {
+const WATCHED_TYPES = [NAME_COMPONENT]
+
+export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
   const load = useCallback(() => listEntities(client), [client])
   const entities = useLoad(load)
+  const notifyChange = useNotifyWorldChange()
+  useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
 
@@ -22,51 +35,76 @@ export function Entities({ connection }: { connection: Connection }) {
     )
   }
 
+  async function spawn() {
+    setSelected(await spawnEntity(client, 'New entity'))
+    notifyChange(ANY_TYPE)
+  }
+
   const all = entities.data ?? []
   const { rows, page, pageCount } = paginate(all, requestedPage)
+  const named = all.filter(({ name }) => name !== undefined).length
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <section className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
+    <Console
+      header={
+        <>
+          <span className="text-[15px] font-semibold">World</span>
+          <p className="flex-1 text-[13px] text-text-secondary">
             {entities.status === 'loading' ? 'Loading…' : `${all.length} entities`}
           </p>
+          {connection.methods.has('world.spawn_entity') && (
+            <Button variant="outline" size="sm" onClick={spawn}>
+              Spawn entity
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={entities.reload}>
             Refresh
           </Button>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Entity</TableHead>
-              <TableHead>Name</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map(({ id, name }) => (
-              <TableRow
-                key={String(id)}
-                data-state={id === selected ? 'selected' : undefined}
-                className="cursor-pointer"
-                onClick={() => setSelected(id)}
-              >
-                <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
-                <TableCell>{name ?? <span className="text-muted-foreground">Unnamed</span>}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <Pager page={page} pageCount={pageCount} onPageChange={setPage} />
-      </section>
-
-      <section className="min-w-0">
-        {selected === undefined ? (
-          <p className="text-sm text-muted-foreground">Select an entity to inspect it.</p>
+        </>
+      }
+      aside={
+        selected === undefined ? (
+          <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
-          <Inspector connection={connection} entity={selected} />
-        )}
-      </section>
-    </div>
+          <Inspector
+            active={active}
+            connection={connection}
+            entity={selected}
+            onDespawned={() => setSelected(undefined)}
+          />
+        )
+      }
+      stats={[
+        { label: 'Entities', value: all.length },
+        { label: 'Named', value: named },
+        { label: 'Unnamed', value: all.length - named, note: 'often Bevy internals' },
+        { label: 'BRP methods', value: connection.methods.size },
+      ]}
+    >
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Entity</TableHead>
+            <TableHead>Name</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ id, name }) => (
+            <TableRow
+              key={String(id)}
+              data-state={id === selected ? 'selected' : undefined}
+              className="cursor-pointer"
+              onClick={() => setSelected(id)}
+            >
+              <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
+              <TableCell>{name ?? <span className="text-text-tertiary">Unnamed</span>}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="p-3">
+        <Pager page={page} pageCount={pageCount} onPageChange={setPage} />
+      </div>
+    </Console>
   )
 }

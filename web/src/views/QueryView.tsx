@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { stringifyJson } from '@/brp/json'
 import { entityLabel, type Connection, type EntityId } from '@/brp/world'
+import { Console, Pill } from '@/components/Console'
 import { Pager } from '@/components/Pager'
-import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Query } from '@/query/model'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
@@ -41,6 +42,9 @@ export function QueryView({ connection, active }: QueryViewProps) {
     run,
   })
 
+  const refresh = useCallback(() => setRun((count) => count + 1), [])
+  useRefreshOnChange(refresh, active)
+
   function runQuery(next: Query) {
     setQuery(next)
     setPage(0)
@@ -51,16 +55,19 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <CardContent>
+      <Console
+        overflowVisible
+        header={<span className="text-[15px] font-semibold">Build a query</span>}
+      >
+        <div className="p-5">
           <QueryBuilder
             connection={connection}
             intervalMs={intervalMs}
             onIntervalChange={setIntervalMs}
             onRun={runQuery}
           />
-        </CardContent>
-      </Card>
+        </div>
+      </Console>
 
       {error && (
         <p role="alert" className="text-sm break-all text-destructive">
@@ -69,19 +76,50 @@ export function QueryView({ connection, active }: QueryViewProps) {
       )}
 
       {query && results && (
-        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-          <section className="flex min-w-0 flex-col gap-3">
-            <p className="text-sm text-muted-foreground">
-              {results.total} matches in {Math.round(results.durationMs)}ms
-              {loading && ' · Refreshing…'}
-            </p>
-            {slowed && (
-              <p className="text-sm text-muted-foreground">
-                Refreshing every {(results.pollDelayMs! / 1000).toFixed(1)}s, because this query
-                stalls the app while it runs.
+        <Console
+          header={
+            <>
+              <span className="text-[15px] font-semibold">Results</span>
+              {intervalMs > 0 && active && <Pill live>LIVE</Pill>}
+              <p className="flex-1 text-[13px] text-text-secondary">
+                {results.total} matches in {Math.round(results.durationMs)}ms
+                {loading && ' · Refreshing…'}
               </p>
-            )}
-            <Table>
+            </>
+          }
+          aside={
+            selected === undefined ? (
+              <p className="p-5 text-sm text-text-secondary">Select a row to inspect it.</p>
+            ) : (
+              <Inspector
+                active={active}
+                connection={connection}
+                entity={selected}
+                onDespawned={() => setSelected(undefined)}
+              />
+            )
+          }
+          stats={[
+            { label: 'Matches', value: results.total },
+            { label: 'Query time', value: `${Math.round(results.durationMs)}ms` },
+            {
+              label: 'Live refresh',
+              value:
+                results.pollDelayMs === undefined
+                  ? 'Off'
+                  : `${(results.pollDelayMs / 1000).toFixed(1)}s`,
+              note: slowed ? 'slowed to protect the app' : undefined,
+              alert: true,
+            },
+          ]}
+        >
+          {slowed && (
+            <p className="m-4 rounded-md bg-warning-subtle p-3 text-[13px] text-foreground">
+              Refreshing every {(results.pollDelayMs! / 1000).toFixed(1)}s, because this query
+              stalls the app while it runs.
+            </p>
+          )}
+          <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Entity</TableHead>
@@ -123,17 +161,10 @@ export function QueryView({ connection, active }: QueryViewProps) {
                 ))}
               </TableBody>
             </Table>
-            <Pager page={results.page} pageCount={results.pageCount} onPageChange={setPage} />
-          </section>
-
-          <section className="min-w-0">
-            {selected === undefined ? (
-              <p className="text-sm text-muted-foreground">Select a row to inspect it.</p>
-            ) : (
-              <Inspector connection={connection} entity={selected} />
-            )}
-          </section>
-        </div>
+          <div className="p-3">
+  <Pager page={results.page} pageCount={results.pageCount} onPageChange={setPage} />
+          </div>
+        </Console>
       )}
     </div>
   )

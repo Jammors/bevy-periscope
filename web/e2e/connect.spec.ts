@@ -7,6 +7,7 @@ test('connects to a Bevy app from the browser', async ({ page }) => {
   await page.getByRole('button', { name: 'Connect' }).click()
 
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('explains how to fix a failed connection', async ({ page }) => {

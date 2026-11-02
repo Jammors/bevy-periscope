@@ -15,10 +15,14 @@ use bevy::{
         RemotePlugin,
         http::{DEFAULT_PORT, RemoteHttpPlugin},
     },
+    transform::TransformPlugin,
 };
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_ENTITY_COUNT: u32 = 100;
+const DUNGEON_DEPTH: u32 = 8;
+const SWARM_SIZE: u32 = 120;
+const SCOUT_PERIOD_TICKS: u64 = 300;
 const PERISCOPE_ORIGIN: &str = "http://localhost:5173";
 
 #[derive(Component, Reflect, Default)]
@@ -48,6 +52,7 @@ enum Faction {
 struct Inventory {
     items: Vec<String>,
     gold: u32,
+    locked: bool,
     stats: HashMap<String, i32>,
 }
 
@@ -69,6 +74,36 @@ struct Loadout {
     #[serde(skip)]
     cooldown_ticks: u32,
 }
+
+/// What a scene entity is, so the map's nodes have something to inspect.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+enum Structure {
+    #[default]
+    Base,
+    Building {
+        floors: u8,
+    },
+    Room,
+    Vehicle,
+    Weapon {
+        calibre: f32,
+    },
+    Drone,
+    Scout,
+}
+
+/// Tracks the scout that comes and goes, so the hierarchy changes while running.
+#[derive(Resource)]
+struct Patrol {
+    base: Entity,
+    scout: Option<Entity>,
+}
+
+/// Mirrors `Loadout::cooldown_ticks`, which serde skips, so BRP can observe it.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct CooldownReadout(u32);
 
 /// An enum whose variants and fields are renamed by serde.
 #[derive(Component, Reflect, Serialize, Deserialize, Default)]
@@ -133,6 +168,46 @@ impl Default for ServerConfig {
     }
 }
 
+/// An immutable position in a type from another crate, which has serde but no
+/// reflection. Being immutable, it can only be replaced, never changed in place.
+#[derive(Component, Reflect, Serialize, Deserialize, Clone, Default)]
+#[component(immutable)]
+#[reflect(opaque, Component, Clone, Default, Serialize, Deserialize)]
+struct GeoPosition(geo_types::Point<f64>);
+
+/// The same, using a bare coordinate.
+#[derive(Component, Reflect, Serialize, Deserialize, Clone, Default)]
+#[reflect(opaque, Component, Clone, Default, Serialize, Deserialize)]
+struct GeoCoord(geo_types::Coord<f64>);
+
+/// A custom position, nested inside a component with other fields.
+#[derive(Reflect, Default)]
+struct Waypoint {
+    lat: f64,
+    lng: f64,
+}
+
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct Site {
+    label: String,
+    location: Waypoint,
+}
+
+/// A resource the world knows about but doesn't hold, so Periscope can add it.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct Weather {
+    wind: f32,
+}
+
+/// A reflected resource the world has never seen, which BRP can't add.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct Season {
+    day: u32,
+}
+
 /// An opaque resource with no serde support.
 #[derive(Resource, Reflect, Clone, Default)]
 #[reflect(opaque, Resource, Clone, Default)]
@@ -174,6 +249,7 @@ fn main() {
 
     App::new()
         .add_plugins(MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))))
+        .add_plugins(TransformPlugin)
         .add_plugins(RemotePlugin::default())
         .add_plugins(
             RemoteHttpPlugin::default()
@@ -186,12 +262,28 @@ fn main() {
         .init_resource::<FrameStats>()
         .init_resource::<ServerConfig>()
         .init_resource::<NativeContext>()
+        .init_resource::<Weather>()
         .add_systems(Startup, move |commands: Commands| spawn_entities(commands, entity_count))
-        .add_systems(Update, (advance_clock, drift_positions, track_frame_time))
+        .add_systems(Startup, spawn_scene)
+        .add_systems(Startup, |mut commands: Commands| commands.remove_resource::<Weather>())
+        .add_systems(
+            Update,
+            (
+                advance_clock,
+                drift_positions,
+                track_frame_time,
+                mirror_cooldowns,
+                rotate_scout,
+            ),
+        )
         .run();
 }
 
+/// Units form a three-level hierarchy: every hundredth unit leads the ninety-nine
+/// after it, through a squad leader at each ten.
 fn spawn_entities(mut commands: Commands, count: u32) {
+    let mut leader = None;
+    let mut squad_leader = None;
     for i in 0..count {
         let mut entity = commands.spawn((
             Name::new(format!("Unit {i}")),
@@ -199,8 +291,29 @@ fn spawn_entities(mut commands: Commands, count: u32) {
                 current: (i % 100 + 1) as f32,
                 max: 100.0,
             },
-            Position(Vec3::new(i as f32, 0.0, 0.0)),
+            Position(unit_transform(i).translation),
+            unit_transform(i),
         ));
+        let (lon, lat) = (-3.0 + f64::from(i % 10) * 0.5, 51.0 + f64::from(i / 10) * 0.25);
+        entity.insert(GeoPosition(geo_types::Point::new(lon, lat)));
+        if i % 2 == 0 {
+            entity.insert(GeoCoord(geo_types::Coord { x: lon, y: lat }));
+        }
+        if i % 4 == 0 {
+            entity.insert(Site {
+                label: format!("Site {i}"),
+                location: Waypoint { lat, lng: lon },
+            });
+        }
+        if i % 100 == 0 {
+            leader = Some(entity.id());
+            squad_leader = None;
+        } else if i % 10 == 0 {
+            entity.insert(ChildOf(leader.expect("unit 0 leads")));
+            squad_leader = Some(entity.id());
+        } else {
+            entity.insert(ChildOf(squad_leader.or(leader).expect("unit 0 leads")));
+        }
         match i % 3 {
             0 => entity.insert(Faction::Neutral),
             1 => entity.insert(Faction::Player { team: (i % 4) as u8 }),
@@ -210,6 +323,7 @@ fn spawn_entities(mut commands: Commands, count: u32) {
             entity.insert(Inventory {
                 items: vec!["Sword".into(), "Potion".into()],
                 gold: i,
+                locked: false,
                 stats: HashMap::from([("strength".into(), 10)]),
             });
         }
@@ -224,6 +338,7 @@ fn spawn_entities(mut commands: Commands, count: u32) {
                     armor_rating: 2.5,
                     cooldown_ticks: 3,
                 },
+                CooldownReadout(3),
                 match i % 3 {
                     0 => Stance::OnGuard,
                     1 => Stance::Attacking { target_id: i },
@@ -248,9 +363,160 @@ fn spawn_entities(mut commands: Commands, count: u32) {
     }
 }
 
+/// A scene of different hierarchy shapes for Periscope's map to show.
+fn spawn_scene(mut commands: Commands) {
+    let base = commands
+        .spawn((
+            Name::new("Base"),
+            Structure::Base,
+            Transform::from_xyz(-400.0, 300.0, 0.0),
+        ))
+        .with_children(|base| {
+            base.spawn((
+                Name::new("Barracks"),
+                Structure::Building { floors: 2 },
+                Transform::from_xyz(-120.0, 80.0, 0.0),
+            ))
+                .with_children(|barracks| {
+                    barracks.spawn((
+                        Name::new("Bunk Room"),
+                        Structure::Room,
+                        Transform::from_xyz(-40.0, 30.0, 0.0),
+                    ));
+                    barracks.spawn((
+                        Name::new("Mess Hall"),
+                        Structure::Room,
+                        Transform::from_xyz(40.0, 30.0, 0.0),
+                    ));
+                });
+            base.spawn((
+                Name::new("Armory"),
+                Structure::Building { floors: 1 },
+                Transform::from_xyz(120.0, 80.0, 0.0),
+            ))
+                .with_children(|armory| {
+                    armory.spawn((
+                        Name::new("Vault"),
+                        Structure::Room,
+                        Transform::from_xyz(0.0, 40.0, 0.0),
+                    ));
+                });
+            base.spawn((
+                Name::new("Workshop"),
+                Structure::Building { floors: 1 },
+                Transform::from_xyz(0.0, -100.0, 0.0),
+            ));
+        })
+        .id();
+    commands.insert_resource(Patrol { base, scout: None });
+
+    commands
+        .spawn((
+            Name::new("Convoy"),
+            Structure::Base,
+            Transform::from_xyz(400.0, 300.0, 0.0),
+        ))
+        .with_children(|convoy| {
+            for i in 1..=3 {
+                convoy
+                    .spawn((
+                        Name::new(format!("Truck {i}")),
+                        Structure::Vehicle,
+                        Transform::from_xyz(i as f32 * 110.0 - 220.0, 0.0, 0.0),
+                    ))
+                    .with_children(|truck| {
+                        truck
+                            .spawn((
+                                Name::new("Turret"),
+                                Structure::Weapon { calibre: 12.7 },
+                                Transform::from_xyz(0.0, 36.0, 0.0),
+                            ))
+                            .with_children(|turret| {
+                                turret.spawn((
+                                    Name::new("Barrel"),
+                                    Structure::Weapon { calibre: 12.7 },
+                                    Transform::from_xyz(0.0, 24.0, 0.0),
+                                ));
+                            });
+                    });
+            }
+        });
+
+    let mut level = commands
+        .spawn((Name::new("Dungeon Level 1"), Structure::Room))
+        .id();
+    for depth in 2..=DUNGEON_DEPTH {
+        level = commands
+            .spawn((
+                Name::new(format!("Dungeon Level {depth}")),
+                Structure::Room,
+                ChildOf(level),
+            ))
+            .id();
+    }
+
+    commands
+        .spawn((
+            Name::new("Drone Swarm"),
+            Structure::Base,
+            Transform::from_xyz(0.0, -500.0, 0.0),
+        ))
+        .with_children(|swarm| {
+            for i in 1..=SWARM_SIZE {
+                let angle = i as f32 * 0.21;
+                let offset = Vec3::new(angle.cos(), angle.sin(), 0.0) * 120.0;
+                swarm.spawn((
+                    Name::new(format!("Drone {i}")),
+                    Structure::Drone,
+                    Transform::from_translation(offset),
+                ));
+            }
+        });
+
+    commands.spawn(Structure::Vehicle).with_children(|cargo| {
+        cargo.spawn(Structure::Room);
+        cargo.spawn(Structure::Room);
+    });
+}
+
+/// Alternates between sending a scout out and bringing it home.
+fn rotate_scout(mut commands: Commands, clock: Res<GameClock>, mut patrol: ResMut<Patrol>) {
+    if clock.tick == 0 || !clock.tick.is_multiple_of(SCOUT_PERIOD_TICKS) {
+        return;
+    }
+    patrol.scout = match patrol.scout.take() {
+        Some(scout) => {
+            commands.entity(scout).despawn();
+            None
+        }
+        None => {
+            let scout = (
+                Name::new("Scout"),
+                Structure::Scout,
+                ChildOf(patrol.base),
+                Transform::from_xyz(0.0, 200.0, 0.0),
+            );
+            Some(commands.spawn(scout).id())
+        }
+    };
+}
+
+/// Places units in a loose spiral, so spatial views have a shape to show.
+fn unit_transform(i: u32) -> Transform {
+    let angle = i as f32 * 0.5;
+    let radius = 40.0 + i as f32 * 4.0;
+    Transform::from_xyz(angle.cos() * radius, angle.sin() * radius, 0.0)
+}
+
 fn advance_clock(mut clock: ResMut<GameClock>) {
     if !clock.paused {
         clock.tick += 1;
+    }
+}
+
+fn mirror_cooldowns(mut readouts: Query<(&Loadout, &mut CooldownReadout)>) {
+    for (loadout, mut readout) in &mut readouts {
+        readout.0 = loadout.cooldown_ticks;
     }
 }
 
@@ -264,11 +530,18 @@ fn track_frame_time(mut stats: ResMut<FrameStats>, mut previous: Local<Option<In
 }
 
 /// Keeps values changing so live views have something to show.
-fn drift_positions(clock: Res<GameClock>, mut positions: Query<&mut Position>) {
+fn drift_positions(
+    clock: Res<GameClock>,
+    mut positions: Query<(&mut Position, Option<&mut Transform>)>,
+) {
     if clock.paused {
         return;
     }
-    for mut position in &mut positions {
-        position.0.y = (clock.tick as f32 * 0.05).sin();
+    let step = (clock.tick as f32 * 0.05).sin() * 0.5;
+    for (mut position, transform) in &mut positions {
+        position.0.y += step;
+        if let Some(mut transform) = transform {
+            transform.translation.y += step;
+        }
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canSerialize, componentTypes, groupByCrate, matchesName, type Registry, resolveComponent, shortName } from './registry'
+import { canSerialize, componentTypes, groupByCrate, kindLabel, pickerGroups, matchesName, type Registry, resolveComponent, shortName } from './registry'
 
 function type(typePath: string, shortPath: string, reflectTypes: string[]) {
   return { typePath, shortPath, kind: 'Struct', reflectTypes }
@@ -12,6 +12,12 @@ const registry: Registry = {
   'a::Tag': type('a::Tag', 'Tag', ['Component']),
   'b::Tag': type('b::Tag', 'Tag', ['Component']),
 }
+
+test('kindLabel shortens tuple structs and handles unknown types', () => {
+  expect(kindLabel(registry, 'game::Health')).toBe('STRUCT')
+  expect(kindLabel({ a: { typePath: 'a', shortPath: 'a', kind: 'TupleStruct' } }, 'a')).toBe('TUPLE')
+  expect(kindLabel(registry, 'game::Unknown')).toBe('UNKNOWN')
+})
 
 test('shortName falls back to the full path', () => {
   expect(shortName(registry, 'game::Health')).toBe('Health')
@@ -133,6 +139,44 @@ describe('canSerialize', () => {
 
   test('assumes an unregistered type is readable', () => {
     expect(canSerialize(serdeRegistry, 'Unknown')).toBe(true)
+  })
+})
+
+describe('pickerGroups', () => {
+  const entry = (typePath: string, crateName: string) => ({
+    ...type(typePath, typePath.split('::')[1], ['Component']),
+    crateName,
+  })
+  const crates: Registry = {
+    'bevy_a::Thing': entry('bevy_a::Thing', 'bevy_a'),
+    'game::Health': entry('game::Health', 'game'),
+    'game::Boss': entry('game::Boss', 'game'),
+  }
+
+  test('lists the app first, with each crate sorted by name', () => {
+    const { groups } = pickerGroups(crates, '')
+
+    expect(groups.map(({ crate }) => crate)).toEqual(['game', 'bevy_a'])
+    expect(groups[0].items.map(({ shortPath }) => shortPath)).toEqual(['Boss', 'Health'])
+  })
+
+  test('filters by name and by crate', () => {
+    expect(pickerGroups(crates, 'hea').groups[0].items).toHaveLength(1)
+    expect(pickerGroups(crates, 'bevy_a').groups.map(({ crate }) => crate)).toEqual(['bevy_a'])
+  })
+
+  test('drops empty crates', () => {
+    expect(pickerGroups(crates, 'nothing')).toEqual({ groups: [], hidden: 0 })
+  })
+
+  test('caps a long list and says how many are hidden', () => {
+    const many: Registry = Object.fromEntries(
+      Array.from({ length: 70 }, (_, i) => [`game::C${i}`, entry(`game::C${i}`, 'game')]),
+    )
+    const { groups, hidden } = pickerGroups(many, '')
+
+    expect(groups[0].items).toHaveLength(60)
+    expect(hidden).toBe(10)
   })
 })
 

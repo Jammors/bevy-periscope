@@ -1,0 +1,111 @@
+import { expect, type Page, test } from '@playwright/test'
+
+const BRP_URL = 'http://127.0.0.1:15702'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+})
+
+async function inspect(page: Page, component: string) {
+  await page.getByRole('tab', { name: 'Query' }).click()
+  const input = page.getByLabel('With', { exact: true })
+  await input.fill(component)
+  await input.press('Enter')
+  await page.getByRole('button', { name: 'Run query' }).click()
+  await page.getByRole('row').nth(1).click()
+}
+
+test('follows a changing component while it is on screen', async ({ page }) => {
+  await inspect(page, 'Position')
+  const position = page.getByRole('button', { name: 'Position details', exact: true })
+  await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
+
+  const before = await position.textContent()
+  await expect(position).not.toHaveText(before ?? '')
+})
+
+test('fits the inspector header in a narrow panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await inspect(page, 'Position')
+  await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
+
+  const header = page.locator('.sticky').filter({ visible: true }).filter({ hasText: 'Inspector' })
+  const panel = await header.boundingBox()
+  const refresh = await header.getByRole('button', { name: 'Refresh' }).boundingBox()
+  expect((refresh?.x ?? 0) + (refresh?.width ?? 0)).toBeLessThanOrEqual((panel?.x ?? 0) + (panel?.width ?? 0))
+})
+
+test('keeps a draft while the value changes underneath it', async ({ page }) => {
+  await inspect(page, 'Position')
+  await page.getByRole('button', { name: 'Position details', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit Position', exact: true }).click()
+  const draft = page.getByRole('textbox', { name: 'Value' }).filter({ visible: true })
+
+  // Starts out following the app, until the user types.
+  const before = await draft.inputValue()
+  await expect(draft).not.toHaveValue(before)
+
+  await draft.fill('[1, 2, 3]')
+  await page.waitForTimeout(400)
+  await expect(draft).toHaveValue('[1, 2, 3]')
+})
+
+test('reconnects by itself when the app comes back', async ({ page }) => {
+  await inspect(page, 'Position')
+  await page.route(`${BRP_URL}/**`, (route) => route.abort())
+
+  await expect(page.getByRole('status')).toContainText('Lost contact')
+  await expect(page.getByText('RECONNECTING')).toBeVisible()
+  await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeHidden()
+
+  await page.unroute(`${BRP_URL}/**`)
+
+  await expect(page.getByRole('status')).toBeHidden()
+  await expect(page.getByText('CONNECTED')).toBeVisible()
+  await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Position details', exact: true })).toBeVisible()
+})
+
+test('hides what the app does not offer', async ({ page }) => {
+  const missing = [
+    'world.mutate_components',
+    'world.mutate_resources',
+    'world.remove_components',
+    'world.remove_resources',
+    'world.insert_components',
+    'world.insert_resources',
+    'world.despawn_entity',
+    'world.spawn_entity',
+    'world.get_components+watch',
+    'schedule.graph',
+  ]
+  await page.route(`${BRP_URL}/**`, async (route) => {
+    const response = await route.fetch()
+    if (route.request().postDataJSON()?.method !== 'rpc.discover') {
+      return route.fulfill({ response })
+    }
+    const body = await response.json()
+    body.result.methods = body.result.methods.filter(
+      ({ name }: { name: string }) => !missing.includes(name),
+    )
+    return route.fulfill({ response, json: body })
+  })
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await page.getByRole('button', { name: 'Connect' }).click()
+
+  await expect(page.getByRole('button', { name: 'Hierarchy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Data flow' })).toBeHidden()
+
+  await inspect(page, 'Health')
+  await page.getByRole('button', { name: 'Health details' }).filter({ visible: true }).click()
+  await expect(page.getByText('current').filter({ visible: true })).toBeVisible()
+  await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Edit Health' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Remove Health', exact: true })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Despawn' })).toBeHidden()
+
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await expect(page.getByRole('button', { name: 'Spawn entity' })).toBeHidden()
+})
