@@ -6,6 +6,9 @@ import countries from 'world-atlas/countries-50m.json'
 export const ENTITY_SOURCE = 'entities'
 export const ENTITY_LAYER = 'entities'
 export const SELECTED_LAYER = 'selected'
+export const LINK_SOURCE = 'links'
+export const LINK_LAYER = 'links'
+export const PULSE_LAYER = 'pulse'
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const NOTHING_SELECTED = ''
@@ -31,6 +34,7 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         data: mesh(world, world.objects.countries, (a, b) => a !== b),
       },
       [ENTITY_SOURCE]: { type: 'geojson', data: EMPTY },
+      [LINK_SOURCE]: { type: 'geojson', data: EMPTY },
     },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': color('--muted') } },
@@ -42,10 +46,27 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         paint: { 'line-color': color('--ps-border-control'), 'line-width': 0.5, 'line-opacity': 0.6 },
       },
       {
+        id: LINK_LAYER,
+        type: 'line',
+        source: LINK_SOURCE,
+        paint: { 'line-color': color('--ps-border-control'), 'line-width': 1, 'line-opacity': 0.5 },
+      },
+      {
+        id: PULSE_LAYER,
+        type: 'circle',
+        source: ENTITY_SOURCE,
+        paint: {
+          'circle-opacity': 0,
+          'circle-stroke-color': ['get', 'color'],
+          'circle-stroke-width': 1,
+          'circle-stroke-opacity': 0,
+        },
+      },
+      {
         id: ENTITY_LAYER,
         type: 'circle',
         source: ENTITY_SOURCE,
-        paint: { 'circle-color': color('--ps-category-1'), 'circle-radius': 7 },
+        paint: { 'circle-color': ['get', 'color'], 'circle-radius': 7 },
       },
       {
         id: SELECTED_LAYER,
@@ -53,8 +74,8 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         source: ENTITY_SOURCE,
         filter: selectedFilter(),
         paint: {
-          'circle-color': 'transparent',
-          'circle-radius': 11,
+          'circle-color': color('--background'),
+          'circle-radius': 7,
           'circle-stroke-color': color('--primary'),
           'circle-stroke-width': 2,
         },

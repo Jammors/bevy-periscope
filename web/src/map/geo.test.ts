@@ -41,11 +41,38 @@ describe('plotEntities', () => {
     const plot = plotEntities([entity('bad', 500, 0), entity('a', 1, 2), entity('b', 3, 4)])
 
     expect(plot.collection.features.map((feature) => feature.properties)).toEqual([
-      { key: 'a', index: 0 },
-      { key: 'b', index: 1 },
+      { key: 'a', index: 0, color: '' },
+      { key: 'b', index: 1, color: '' },
     ])
     expect(plot.collection.features[1].geometry.coordinates).toEqual([3, 4])
   })
+})
+
+describe('parent links', () => {
+  const child = (key: string, x: number, parentKey: string) => ({ ...entity(key, x, 0), parentKey })
+
+  test('joins each entity to its parent', () => {
+    const { links } = plotEntities([entity('a', 1, 0), child('b', 2, 'a')])
+
+    expect(links.features.map(({ geometry }) => geometry.coordinates)).toEqual([
+      [
+        [2, 0],
+        [1, 0],
+      ],
+    ])
+  })
+
+  test('skips a parent that is not on the map', () => {
+    const { links } = plotEntities([entity('far', 500, 0), child('b', 2, 'far'), child('c', 3, 'gone')])
+
+    expect(links.features).toEqual([])
+  })
+})
+
+test('colours each feature', () => {
+  const plot = plotEntities([entity('a', 1, 2)], false, (key) => `colour of ${key}`)
+
+  expect(plot.collection.features[0].properties).toMatchObject({ color: 'colour of a' })
 })
 
 describe('pickGeoSource', () => {

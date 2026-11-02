@@ -6,6 +6,11 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('tab', { name: 'Map' }).click()
 })
 
+// The app polls, so a mocked request can still be running when a test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 async function openGlobe(page: Page) {
   await page.getByRole('button', { name: 'Globe' }).click()
   await expect(page.getByTestId('globe')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 })
@@ -62,4 +67,46 @@ test('counts positions that are not coordinates instead of plotting them', async
 
   await expect(page.getByText('No coordinates found')).toBeVisible()
   await expect(page.getByText('outside valid coordinates')).toBeVisible()
+})
+
+test('finds an entity on the globe and opens it', async ({ page }) => {
+  await openGlobe(page)
+
+  await page.getByLabel('Find an entity').filter({ visible: true }).fill('Unit 5')
+  await page.getByLabel('Find an entity').filter({ visible: true }).press('Enter')
+
+  await expect(page.getByRole('button', { name: 'GeoPosition details' }).filter({ visible: true })).toBeVisible()
+})
+
+test('colours the globe by type', async ({ page }) => {
+  await openGlobe(page)
+
+  const legend = page.getByTestId('legend-swatch').filter({ visible: true })
+  await expect(legend.first()).toBeVisible()
+})
+
+test('names a point on the globe when hovering it', async ({ page }) => {
+  await onePlaceOnly(page, [10, 20])
+  await openGlobe(page)
+  await page.getByRole('button', { name: 'Fit' }).filter({ visible: true }).click()
+  const globe = page.getByTestId('globe')
+  const box = await globe.boundingBox()
+
+  await expect(async () => {
+    await globe.hover({ position: { x: (box?.width ?? 0) / 2 + 1, y: (box?.height ?? 0) / 2 } })
+    await expect(page.getByRole('tooltip')).toBeVisible({ timeout: 500 })
+    await globe.hover({ position: { x: 5, y: 5 } })
+  }).toPass({ timeout: 10_000 })
+})
+
+test('keeps the Globe usable with a custom source', async ({ page }) => {
+  await openGlobe(page)
+
+  await page.getByLabel('Coordinates from').selectOption({ label: 'Custom…' })
+  await page.getByLabel('Position component').filter({ visible: true }).fill('Site')
+  await page.getByLabel('Position field').filter({ visible: true }).fill('location')
+  await page.getByRole('button', { name: 'Use position' }).filter({ visible: true }).click()
+
+  await expect(page.getByLabel('Coordinates from')).toHaveValue(/Site\|location$/)
+  await expect(page.getByText(/^[1-9]\d* entities on the globe$/)).toBeVisible()
 })

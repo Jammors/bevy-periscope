@@ -7,11 +7,22 @@ import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
+import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { pickGeoSource, plotBounds, plotEntities } from '@/map/geo'
-import { ENTITY_LAYER, ENTITY_SOURCE, globeStyle, SELECTED_LAYER, selectedFilter } from '@/map/globeStyle'
+import { nodeColor, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpatial'
+import { pickGeoSource, plotBounds, plotEntities, type PlottedEntity } from '@/map/geo'
+import {
+  ENTITY_LAYER,
+  ENTITY_SOURCE,
+  globeStyle,
+  LINK_LAYER,
+  LINK_SOURCE,
+  PULSE_LAYER,
+  SELECTED_LAYER,
+  selectedFilter,
+} from '@/map/globeStyle'
 import {
   detectSources,
   loadGlobeSource,
@@ -20,15 +31,27 @@ import {
   sourceKey,
   sourceLabel,
 } from '@/map/positionSource'
-import { listSpatial } from '@/map/spatial'
+import { listSpatial, type SpatialEntity } from '@/map/spatial'
+import { useEntityTypes } from '@/map/useEntityTypes'
 import { Inspector } from '@/views/Inspector'
+import {
+  CustomSourceForm,
+  EntitySearch,
+  LiveSelect,
+  MapTooltip,
+  SourceSelect,
+  TypeLegend,
+} from '@/views/map/mapControls'
 
 const MAP_HEIGHT = 720
 const FIT_PADDING = 48
 /** Keeps a few close points from zooming in past the bundled outlines' detail. */
 const MAX_FIT_ZOOM = 5
-/** How far from a click, in pixels, still counts as clicking a point. */
-const CLICK_RADIUS = 10
+/** How close to a point, in pixels, still counts as being on it. */
+const HIT_RADIUS = 10
+/** Flying to a search result zooms in at least this far. */
+const FOCUS_ZOOM = 4
+const FLY_MS = 800
 
 setWorkerUrl(workerUrl)
 
@@ -49,17 +72,44 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   useRefreshOnChange(spatial.reload, active, source && [source.component])
   const [swapped, setSwapped] = useState(false)
   const [selected, setSelected] = useState<EntityId>()
+  const [hover, setHover] = useState<string>()
+  const [showLinks, setShowLinks] = useState(true)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [width, setWidth] = useState(0)
   const [map, setMap] = useState<MapLibre>()
   const [mapError, setMapError] = useState<string>()
   const container = useRef<HTMLDivElement>(null)
 
-  const plot = useMemo(
-    () => plotEntities(spatial.data?.entities ?? [], swapped),
-    [spatial.data, swapped],
+  const total = spatial.data?.entities.length ?? 0
+  const { types, error: typesError, load: loadTypes } = useEntityTypes(
+    connection,
+    source?.component,
+    total,
   )
+  const plot = useMemo(() => {
+    const colors = new Map<string, string>()
+    // MapLibre can't read CSS variables, so each distinct colour is resolved once.
+    const resolve = (name: string) => {
+      if (!colors.has(name)) {
+        const style = getComputedStyle(document.documentElement)
+        colors.set(name, style.getPropertyValue(name).trim())
+      }
+      return colors.get(name) ?? ''
+    }
+    return plotEntities(spatial.data?.entities ?? [], swapped, (key) =>
+      resolve(nodeColor(types, key)),
+    )
+  }, [spatial.data, swapped, types])
   const plotted = useRef(plot)
   const framed = useRef<string>(undefined)
   const framing = source && `${sourceKey(source)}|${swapped}`
+
+  const live = useLive({
+    count: total,
+    loadMs: spatial.data?.durationMs,
+    running: active && spatial.status === 'ready',
+    onTick: spatial.reload,
+  })
 
   const fit = useCallback(() => {
     const bounds = plotBounds(plotted.current.entities)
@@ -95,19 +145,28 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       return
     }
     created.on('load', () => setMap(created))
-    created.on('click', ({ point: { x, y } }) => {
+    const entityAt = ({ x, y }: { x: number; y: number }): PlottedEntity | undefined => {
       const [hit] = created.queryRenderedFeatures(
         [
-          [x - CLICK_RADIUS, y - CLICK_RADIUS],
-          [x + CLICK_RADIUS, y + CLICK_RADIUS],
+          [x - HIT_RADIUS, y - HIT_RADIUS],
+          [x + HIT_RADIUS, y + HIT_RADIUS],
         ],
         { layers: [ENTITY_LAYER] },
       )
-      const entity = hit && plotted.current.entities[hit.properties.index as number]
-      setSelected(entity?.id)
+      return hit && plotted.current.entities[hit.properties.index as number]
+    }
+    created.on('click', ({ point }) => setSelected(entityAt(point)?.id))
+    created.on('mousemove', ({ point }) => {
+      const entity = entityAt(point)
+      created.getCanvas().style.cursor = entity ? 'pointer' : ''
+      setHover(entity?.key)
     })
+    created.on('mouseout', () => setHover(undefined))
     // MapLibre only follows the window, and tabs resize this without touching it.
-    const observer = new ResizeObserver(() => created.resize())
+    const observer = new ResizeObserver(() => {
+      created.resize()
+      setWidth(element.clientWidth)
+    })
     observer.observe(element)
     return () => {
       observer.disconnect()
@@ -119,6 +178,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   useEffect(() => {
     plotted.current = plot
     map?.getSource<GeoJSONSource>(ENTITY_SOURCE)?.setData(plot.collection)
+    map?.getSource<GeoJSONSource>(LINK_SOURCE)?.setData(plot.links)
     if (plot.entities.length > 0 && framed.current !== framing) {
       framed.current = framing
       fit()
@@ -126,14 +186,41 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   }, [fit, framing, map, plot])
 
   const selectedKey = selected === undefined ? undefined : String(selected)
+  const everyNodePulses = plot.entities.length <= PULSE_LIMIT
   useEffect(() => {
     map?.setFilter(SELECTED_LAYER, selectedFilter(selectedKey))
-  }, [map, selectedKey])
+    map?.setFilter(PULSE_LAYER, everyNodePulses ? null : selectedFilter(selectedKey))
+    map?.setPaintProperty(PULSE_LAYER, 'circle-stroke-color', [
+      'case',
+      selectedFilter(selectedKey),
+      getComputedStyle(map.getContainer()).getPropertyValue('--primary').trim(),
+      ['get', 'color'],
+    ])
+  }, [everyNodePulses, map, selectedKey])
+
+  useEffect(() => {
+    map?.setLayoutProperty(LINK_LAYER, 'visibility', showLinks ? 'visible' : 'none')
+  }, [map, showLinks])
+
+  usePulse(active && map !== undefined, ({ spread, opacity }) => {
+    map?.setPaintProperty(PULSE_LAYER, 'circle-radius', RING_START + spread * RING_GROWTH)
+    map?.setPaintProperty(PULSE_LAYER, 'circle-stroke-opacity', opacity)
+  })
 
   function chooseSource(next: PositionSource) {
     setChosen(next)
     saveGlobeSource(connection.url, next)
     setSelected(undefined)
+    setCustomOpen(false)
+  }
+
+  function focusOn({ key }: SpatialEntity) {
+    const entity = plot.entities.find((candidate) => candidate.key === key)
+    if (entity && map) {
+      const zoom = Math.max(map.getZoom(), FOCUS_ZOOM)
+      map.flyTo({ center: entity.lngLat, zoom, duration: FLY_MS })
+      setSelected(entity.id)
+    }
   }
 
   if (spatial.status === 'failed') {
@@ -144,10 +231,8 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     )
   }
 
-  const sources = [...(source ? [source] : []), ...(detected.data ?? [])].filter(
-    (option, i, all) => all.findIndex((other) => sourceKey(other) === sourceKey(option)) === i,
-  )
   const count = plot.entities.length
+  const hovered = hover === undefined ? undefined : plot.entities.find(({ key }) => key === hover)
 
   return (
     <Console
@@ -168,20 +253,24 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             />
             <Label htmlFor="globe-swap">Swap lat and lng</Label>
           </div>
-          <NativeSelect
-            aria-label="Coordinates from"
-            value={source ? sourceKey(source) : ''}
-            onChange={(event) => {
-              const [component, path] = event.target.value.split('|')
-              chooseSource({ component, path })
-            }}
-          >
-            {sources.map((option) => (
-              <NativeSelectOption key={sourceKey(option)} value={sourceKey(option)}>
-                {sourceLabel(registry, option)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="globe-links"
+              checked={showLinks}
+              onCheckedChange={(checked) => setShowLinks(checked)}
+            />
+            <Label htmlFor="globe-links">Parent links</Label>
+          </div>
+          <SourceSelect
+            connection={connection}
+            label="Coordinates from"
+            value={source}
+            options={[...(source ? [source] : []), ...(detected.data ?? [])]}
+            customOpen={customOpen}
+            onChoose={chooseSource}
+            onCustom={() => setCustomOpen(true)}
+          />
+          <LiveSelect value={live.intervalMs} onChange={live.choose} />
           <Button variant="outline" size="sm" onClick={fit}>
             Fit
           </Button>
@@ -213,11 +302,12 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
         {
           label: 'Load time',
           value: spatial.data ? `${Math.round(spatial.data.durationMs)}ms` : '–',
-          note: 'can pause the app',
+          note: live.slowed ? 'live slowed to protect the app' : 'can pause the app',
           alert: true,
         },
       ]}
     >
+      {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
       <div className="relative overflow-hidden" style={{ height: MAP_HEIGHT }}>
         <div
           ref={container}
@@ -243,6 +333,17 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
               </p>
             </div>
           </div>
+        )}
+        <EntitySearch entities={plot.entities} onPick={focusOn} />
+        <TypeLegend types={types} error={typesError} count={total} onLoad={loadTypes} />
+        {hovered && map && (
+          <MapTooltip
+            at={map.project(hovered.lngLat)}
+            mapWidth={width}
+            name={hovered.name}
+            id={hovered.id}
+            type={types?.labels.get(hovered.key)}
+          />
         )}
       </div>
     </Console>

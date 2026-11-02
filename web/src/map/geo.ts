@@ -1,4 +1,3 @@
-import type { EntityId } from '@/brp/world'
 import { type DetectedSource, DEFAULT_SOURCE, type PositionSource, type Vector3 } from '@/map/positionSource'
 import type { SpatialEntity } from '@/map/spatial'
 
@@ -24,13 +23,14 @@ const MAX_LATITUDE = 90
 
 export type LngLat = [number, number]
 
-export type PlottedEntity = { key: string; id: EntityId; lngLat: LngLat }
+export type PlottedEntity = SpatialEntity & { lngLat: LngLat }
 
 export type GeoPlot = {
   entities: PlottedEntity[]
   /** How many had a position that can't be a coordinate. */
   skipped: number
   collection: GeoJSON.FeatureCollection<GeoJSON.Point>
+  links: GeoJSON.FeatureCollection<GeoJSON.LineString>
 }
 
 /** Reads a position as a coordinate, or nothing if it can't be one. Sources give x as longitude. */
@@ -39,10 +39,35 @@ export function toLngLat([x, y]: Vector3, swapped = false): LngLat | undefined {
   return Math.abs(lng) <= MAX_LONGITUDE && Math.abs(lat) <= MAX_LATITUDE ? [lng, lat] : undefined
 }
 
-export function plotEntities(entities: SpatialEntity[], swapped = false): GeoPlot {
-  const plotted = entities.flatMap(({ key, id, position }): PlottedEntity[] => {
-    const lngLat = toLngLat(position, swapped)
-    return lngLat ? [{ key, id, lngLat }] : []
+/** Lines from each entity to its parent, for those with both on the map. */
+function parentLinks(plotted: PlottedEntity[]): GeoPlot['links'] {
+  const byKey = new Map(plotted.map(({ key, lngLat }) => [key, lngLat]))
+  return {
+    type: 'FeatureCollection',
+    features: plotted.flatMap(({ parentKey, lngLat }) => {
+      const parent = parentKey === undefined ? undefined : byKey.get(parentKey)
+      return parent
+        ? [
+            {
+              type: 'Feature',
+              geometry: { type: 'LineString', coordinates: [lngLat, parent] },
+              properties: {},
+            },
+          ]
+        : []
+    }),
+  }
+}
+
+/** `colorOf` gives each entity's colour as text MapLibre can read, like a hex value. */
+export function plotEntities(
+  entities: SpatialEntity[],
+  swapped = false,
+  colorOf: (key: string) => string = () => '',
+): GeoPlot {
+  const plotted = entities.flatMap((entity): PlottedEntity[] => {
+    const lngLat = toLngLat(entity.position, swapped)
+    return lngLat ? [{ ...entity, lngLat }] : []
   })
   return {
     entities: plotted,
@@ -52,9 +77,10 @@ export function plotEntities(entities: SpatialEntity[], swapped = false): GeoPlo
       features: plotted.map(({ key, lngLat }, index) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: lngLat },
-        properties: { key, index },
+        properties: { key, index, color: colorOf(key) },
       })),
     },
+    links: parentLinks(plotted),
   }
 }
 
