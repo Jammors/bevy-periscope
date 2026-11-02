@@ -1,13 +1,16 @@
 import type { BrpClient } from '@/brp/client'
 import type { Registry } from '@/schema/registry'
 
-const NAME_COMPONENT = 'bevy_ecs::name::Name'
+export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 
 /** BRP's error for a resource type that is registered but absent from the world. */
 const RESOURCE_NOT_PRESENT = -23501
 
-const INDEX_BITS = 2 ** 32
-const MAX_INDEX = INDEX_BITS - 1
+const INDEX_BITS = 32n
+const INDEX_MASK = (1n << INDEX_BITS) - 1n
+
+/** Entity IDs are u64s, so very high generations arrive as bigints. */
+export type EntityId = number | bigint
 
 export type Connection = {
   client: BrpClient
@@ -16,7 +19,7 @@ export type Connection = {
   registry: Registry
 }
 
-export type EntitySummary = { id: number; name?: string }
+export type EntitySummary = { id: EntityId; name?: string }
 
 export type EntityDetails = {
   components: Record<string, unknown>
@@ -28,9 +31,13 @@ export type ResourceEntry = { typePath: string } & (
   | { error: string }
 )
 
-type Discovery = { methods: { name: string }[] }
+export type QueryRow = {
+  entity: EntityId
+  components: Record<string, unknown>
+  has?: Record<string, boolean>
+}
 
-type QueryRow = { entity: number; components: Record<string, unknown> }
+type Discovery = { methods: { name: string }[] }
 
 /** Confirms a BRP server is reachable and loads what it supports. */
 export async function connect(client: BrpClient, url: string): Promise<Connection> {
@@ -52,7 +59,7 @@ export async function listEntities(client: BrpClient): Promise<EntitySummary[]> 
   })
 }
 
-export async function inspectEntity(client: BrpClient, entity: number): Promise<EntityDetails> {
+export async function inspectEntity(client: BrpClient, entity: EntityId): Promise<EntityDetails> {
   const components = await client.call<string[]>('world.list_components', { entity })
   return client.call<EntityDetails>('world.get_components', { entity, components })
 }
@@ -60,7 +67,7 @@ export async function inspectEntity(client: BrpClient, entity: number): Promise<
 /** `world.list_resources` reports registered types, so this keeps only those in the world. */
 export async function listResources(client: BrpClient): Promise<ResourceEntry[]> {
   const typePaths = await client.call<string[]>('world.list_resources')
-  const results = await client.batch<{ value: unknown }>(
+  const results = await client.callAll<{ value: unknown }>(
     'world.get_resources',
     typePaths.map((resource) => ({ resource })),
   )
@@ -77,8 +84,8 @@ export async function listResources(client: BrpClient): Promise<ResourceEntry[]>
 }
 
 /** Formats an entity the way Bevy prints it, such as `37v0`. */
-export function entityLabel(id: number) {
-  const index = MAX_INDEX - id % INDEX_BITS
-  const generation = Math.floor(id / INDEX_BITS)
-  return `${index}v${generation}`
+export function entityLabel(id: EntityId) {
+  const bits = BigInt(id)
+  const index = INDEX_MASK - (bits & INDEX_MASK)
+  return `${index}v${bits >> INDEX_BITS}`
 }

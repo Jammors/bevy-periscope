@@ -1,4 +1,7 @@
-const REQUEST_TIMEOUT_MS = 5000
+import { parseJson, stringifyJson } from '@/brp/json'
+
+/** Long enough for a large query on a slow app, since a dead server fails at once. */
+const REQUEST_TIMEOUT_MS = 30_000
 
 export const DEFAULT_BRP_URL = 'http://127.0.0.1:15702'
 
@@ -13,61 +16,54 @@ export class BrpError extends Error {
   }
 }
 
-type RpcError = { code: number; message: string }
+type RpcResponse<T> =
+  | { result: T; error?: undefined }
+  | { error: { code: number; message: string } }
 
-type RpcResponse<T> = { id?: number } & ({ result: T; error?: undefined } | { error: RpcError })
-
-export type BatchResult<T> = { ok: true; value: T } | { ok: false; error: BrpError }
+export type CallResult<T> = { ok: true; value: T } | { ok: false; error: BrpError }
 
 export type BrpClient = {
   call<T>(method: string, params?: unknown): Promise<T>
-  /** Calls one method once per params value. Results match the order of `paramsList`. */
-  batch<T>(method: string, paramsList: unknown[]): Promise<BatchResult<T>[]>
+  /**
+   * Calls one method once per params value, with results in the same order.
+   * These are separate requests because BRP runs a JSON-RPC batch one item per frame.
+   */
+  callAll<T>(method: string, paramsList: unknown[]): Promise<CallResult<T>[]>
 }
 
 export function createBrpClient(url: string, fetchFn: typeof fetch = fetch): BrpClient {
   let nextId = 1
 
-  function toRequest(method: string, params: unknown) {
-    return { jsonrpc: '2.0', id: nextId++, method, params }
-  }
-
-  async function post(body: unknown) {
+  async function call<T>(method: string, params?: unknown) {
     const response = await fetchFn(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: stringifyJson({ jsonrpc: '2.0', id: nextId++, method, params }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-    return response.json()
+    const body = parseJson(await response.text()) as RpcResponse<T>
+    if (body.error) {
+      throw new BrpError(body.error.code, body.error.message)
+    }
+    return body.result
   }
 
   return {
-    async call<T>(method: string, params?: unknown) {
-      const body = (await post(toRequest(method, params))) as RpcResponse<T>
-      if (body.error) {
-        throw new BrpError(body.error.code, body.error.message)
-      }
-      return body.result
-    },
+    call,
 
-    async batch<T>(method: string, paramsList: unknown[]) {
-      if (paramsList.length === 0) {
-        return []
-      }
-      const requests = paramsList.map((params) => toRequest(method, params))
-      const responses = (await post(requests)) as RpcResponse<T>[]
-      const byId = new Map(responses.map((response) => [response.id, response]))
-
-      return requests.map((request): BatchResult<T> => {
-        const response = byId.get(request.id)
-        if (!response) {
-          return { ok: false, error: new BrpError(0, `No response for ${method}`) }
-        }
-        return response.error
-          ? { ok: false, error: new BrpError(response.error.code, response.error.message) }
-          : { ok: true, value: response.result }
-      })
+    callAll<T>(method: string, paramsList: unknown[]) {
+      return Promise.all(
+        paramsList.map(async (params): Promise<CallResult<T>> => {
+          try {
+            return { ok: true, value: await call<T>(method, params) }
+          } catch (error) {
+            if (error instanceof BrpError) {
+              return { ok: false, error }
+            }
+            throw error
+          }
+        }),
+      )
     },
   }
 }

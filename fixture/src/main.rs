@@ -3,7 +3,10 @@
 //!
 //! Usage: `cargo run -- [entity_count] [port]`
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -59,6 +62,15 @@ struct GameClock {
     paused: bool,
 }
 
+/// Frame times, for measuring how much BRP requests stall the app. Set `max_ms`
+/// to 0 over BRP to start a new measurement.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct FrameStats {
+    last_ms: f32,
+    max_ms: f32,
+}
+
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
 enum Difficulty {
@@ -88,8 +100,9 @@ fn main() {
         )
         .init_resource::<GameClock>()
         .init_resource::<Difficulty>()
+        .init_resource::<FrameStats>()
         .add_systems(Startup, move |commands: Commands| spawn_entities(commands, entity_count))
-        .add_systems(Update, (advance_clock, drift_positions))
+        .add_systems(Update, (advance_clock, drift_positions, track_frame_time))
         .run();
 }
 
@@ -125,6 +138,15 @@ fn advance_clock(mut clock: ResMut<GameClock>) {
     if !clock.paused {
         clock.tick += 1;
     }
+}
+
+fn track_frame_time(mut stats: ResMut<FrameStats>, mut previous: Local<Option<Instant>>) {
+    let now = Instant::now();
+    if let Some(previous) = *previous {
+        stats.last_ms = (now - previous).as_secs_f32() * 1000.0;
+        stats.max_ms = stats.max_ms.max(stats.last_ms);
+    }
+    *previous = Some(now);
 }
 
 /// Keeps values changing so live views have something to show.

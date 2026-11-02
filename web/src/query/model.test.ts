@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'bun:test'
+import type { QueryRow } from '@/brp/world'
+import { EMPTY_QUERY, matchesFilter, needsAllValues, type Operator, readField, sortRows } from './model'
+
+const HEALTH = 'game::Health'
+const FACTION = 'game::Faction'
+const POSITION = 'game::Position'
+
+function row(entity: number, components: Record<string, unknown>): QueryRow {
+  return { entity, components }
+}
+
+const unit = row(1, {
+  [HEALTH]: { current: 10, max: 100 },
+  [FACTION]: { Enemy: 'Goblins' },
+  [POSITION]: [1, 2, 3],
+  'game::Label': 'Boss',
+  'game::Serial': 9007199254740993n,
+})
+
+function matches(component: string, path: string, operator: Operator, value: string) {
+  return matchesFilter(unit, { component, path, operator, value })
+}
+
+describe('readField', () => {
+  test('reads nested fields, array indexes and whole values', () => {
+    expect(readField(unit, { component: HEALTH, path: 'current' })).toBe(10)
+    expect(readField(unit, { component: POSITION, path: '1' })).toBe(2)
+    expect(readField(unit, { component: 'game::Label', path: '' })).toBe('Boss')
+  })
+
+  test('is undefined for a missing path or component', () => {
+    expect(readField(unit, { component: HEALTH, path: 'current.deep' })).toBeUndefined()
+    expect(readField(unit, { component: 'game::Other', path: '' })).toBeUndefined()
+  })
+})
+
+describe('matchesFilter', () => {
+  test('compares numbers numerically', () => {
+    expect(matches(HEALTH, 'current', '<', '9')).toBe(false)
+    expect(matches(HEALTH, 'current', '<', '100')).toBe(true)
+    expect(matches(HEALTH, 'current', '>=', '10')).toBe(true)
+    expect(matches(HEALTH, 'current', '=', '10.0')).toBe(true)
+    expect(matches(HEALTH, 'current', '!=', '10')).toBe(false)
+  })
+
+  test('compares text and matches case-insensitively with contains', () => {
+    expect(matches('game::Label', '', '=', 'Boss')).toBe(true)
+    expect(matches('game::Label', '', 'contains', 'bos')).toBe(true)
+  })
+
+  test('searches inside whole structured values', () => {
+    expect(matches(FACTION, '', 'contains', 'goblins')).toBe(true)
+  })
+
+  test('handles bigint values', () => {
+    expect(matches('game::Serial', '', '>', '5')).toBe(true)
+  })
+
+  test('never matches a row without the field', () => {
+    expect(matches('game::Other', '', '!=', 'x')).toBe(false)
+  })
+})
+
+describe('sortRows', () => {
+  const rows = [
+    row(1, { [HEALTH]: { current: 5 } }),
+    row(2, {}),
+    row(3, { [HEALTH]: { current: 50 } }),
+  ]
+  const field = { component: HEALTH, path: 'current' }
+
+  test('sorts ascending and descending', () => {
+    const ids = (descending: boolean) =>
+      sortRows(rows, { ...field, descending }).map((sorted) => sorted.entity)
+
+    expect(ids(false)).toEqual([1, 3, 2])
+    expect(ids(true)).toEqual([3, 1, 2])
+  })
+})
+
+describe('needsAllValues', () => {
+  test('is false unless filtering or sorting on values', () => {
+    expect(needsAllValues({ ...EMPTY_QUERY, columns: [HEALTH], with: [HEALTH] })).toBe(false)
+  })
+
+  test('is true with a filter or sort', () => {
+    const filter = { component: HEALTH, path: '', operator: '=' as const, value: '1' }
+
+    expect(needsAllValues({ ...EMPTY_QUERY, filters: [filter] })).toBe(true)
+    expect(
+      needsAllValues({ ...EMPTY_QUERY, sort: { component: HEALTH, path: '', descending: true } }),
+    ).toBe(true)
+  })
+})
