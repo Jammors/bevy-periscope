@@ -7,6 +7,11 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText(/^\d+ entities in \d+ trees?$/)).toBeVisible()
 })
 
+// The app polls, so a mocked request can still be running when a test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 const node = (page: Page, name: string) => page.getByRole('button', { name, exact: false })
 
 test('shows the hierarchy, opening roots by default', async ({ page }) => {

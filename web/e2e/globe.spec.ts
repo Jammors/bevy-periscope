@@ -6,6 +6,11 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('tab', { name: 'Map' }).click()
 })
 
+// The app polls, so a mocked request can still be running when a test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 async function openGlobe(page: Page) {
   await page.getByRole('button', { name: 'Globe' }).click()
   await expect(page.getByTestId('globe')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 })

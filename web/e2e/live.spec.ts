@@ -8,6 +8,11 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
+// The app polls, so a mocked request can still be running when a test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 async function inspect(page: Page, component: string) {
   await page.getByRole('tab', { name: 'Query' }).click()
   const input = page.getByLabel('With', { exact: true })
