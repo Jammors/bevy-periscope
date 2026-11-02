@@ -48,6 +48,34 @@ export function groupByCrate<T extends { typePath: string }>(registry: Registry,
     .toSorted((a, b) => Number(a.engine) - Number(b.engine) || a.crate.localeCompare(b.crate))
 }
 
+function referencedTypes(schema: unknown): string[] {
+  if (typeof schema !== 'object' || schema === null) {
+    return []
+  }
+  return Object.entries(schema).flatMap(([key, value]) =>
+    key === '$ref' && typeof value === 'string'
+      ? [value.replace('#/$defs/', '')]
+      : referencedTypes(value),
+  )
+}
+
+/**
+ * Whether BRP can read a type's values. One unserializable field makes the whole
+ * type unreadable, and `world.query` only shows this by leaving the value out.
+ * An enum depends on its active variant, such as `None`, so it is assumed readable.
+ */
+export function canSerialize(registry: Registry, typePath: string, seen = new Set<string>()): boolean {
+  const type = registry[typePath]
+  if (!type || type.kind === 'Enum' || type.reflectTypes?.includes('Serialize') || seen.has(typePath)) {
+    return true
+  }
+  if (type.kind === 'Value') {
+    return false
+  }
+  seen.add(typePath)
+  return referencedTypes(type).every((reference) => canSerialize(registry, reference, seen))
+}
+
 /** Registered component types, sorted by short name. Resources also reflect as components. */
 export function componentTypes(registry: Registry) {
   return Object.values(registry)

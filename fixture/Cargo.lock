@@ -3808,6 +3808,7 @@ name = "periscope_fixture"
 version = "0.0.0"
 dependencies = [
  "bevy",
+ "serde",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { entityLabel, inspectEntity, type Connection, type EntityId } from '@/brp/world'
+import { describeReadError, entityLabel, inspectEntity, type Connection, type EntityId } from '@/brp/world'
 import { ValueView } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -46,9 +46,16 @@ export function Inspector({ connection, entity }: InspectorProps) {
           </Card>
         ))}
       {Object.entries(errors).map(([typePath, error]) => (
-        <p key={typePath} className="text-xs break-all text-muted-foreground" title={typePath}>
-          {shortName(registry, typePath)}: {error.message}
-        </p>
+        <Card key={typePath} size="sm">
+          <CardHeader>
+            <CardTitle title={typePath}>{shortName(registry, typePath)}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs break-all text-muted-foreground" title={error.message}>
+              {describeReadError(error.message)}
+            </p>
+          </CardContent>
+        </Card>
       ))}
     </div>
   )
