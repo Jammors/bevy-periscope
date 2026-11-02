@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { BrpError, connect, createBrpClient } from './client'
+import { BrpError, createBrpClient } from './client'
 
 type Request = { id: number; method: string; params?: unknown }
 
@@ -49,17 +49,44 @@ describe('createBrpClient', () => {
   })
 })
 
-describe('connect', () => {
-  test('reports methods and resources', async () => {
-    const { fetchFn } = fakeFetch(({ method }) =>
-      method === 'rpc.discover'
-        ? { result: { methods: [{ name: 'world.query' }] } }
-        : { result: ['game::Clock'] },
-    )
+describe('batch', () => {
+  function respondWith(order: (ids: number[]) => number[]) {
+    return (async (_url: string, init: RequestInit) => {
+      const requests = JSON.parse(init.body as string) as { id: number; params: number }[]
+      const params = new Map(requests.map((request) => [request.id, request.params]))
+      return Response.json(
+        order(requests.map((request) => request.id)).map((id) => {
+          const value = params.get(id)!
+          return value < 0
+            ? { id, error: { code: 7, message: 'negative' } }
+            : { id, result: value * 2 }
+        }),
+      )
+    }) as unknown as typeof fetch
+  }
 
-    const connection = await connect(createBrpClient('http://brp', fetchFn))
+  test('reports each result separately', async () => {
+    const client = createBrpClient('http://brp', respondWith((ids) => ids))
 
-    expect(connection.methods.has('world.query')).toBe(true)
-    expect(connection.resources).toEqual(['game::Clock'])
+    const [first, second] = await client.batch<number>('a', [1, -1])
+
+    expect(first).toEqual({ ok: true, value: 2 })
+    expect(second).toMatchObject({ ok: false, error: { code: 7 } })
+  })
+
+  test('matches results to requests when responses are reordered', async () => {
+    const client = createBrpClient('http://brp', respondWith((ids) => ids.toReversed()))
+
+    expect(await client.batch<number>('a', [1, 2])).toEqual([
+      { ok: true, value: 2 },
+      { ok: true, value: 4 },
+    ])
+  })
+
+  test('sends nothing for an empty list', async () => {
+    const { fetchFn, requests } = fakeFetch(() => ({ result: null }))
+
+    expect(await createBrpClient('http://brp', fetchFn).batch('a', [])).toEqual([])
+    expect(requests).toHaveLength(0)
   })
 })
