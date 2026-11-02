@@ -6,7 +6,10 @@ export default defineConfig({
   webServer: [
     { command: 'bun run dev', url: 'http://localhost:5173', reuseExistingServer: true },
     {
-      command: 'cargo run --manifest-path ../fixture/Cargo.toml',
+      // In CI, the fixture job has already built this binary.
+      command: process.env.CI
+        ? '../fixture/target/debug/periscope_fixture'
+        : 'cargo run --manifest-path ../fixture/Cargo.toml',
       port: 15702,
       reuseExistingServer: true,
       timeout: 600_000,
