@@ -42,6 +42,15 @@ e2e:
     - bunx playwright install --with-deps chromium
   script:
     - bun run build
+    # Playwright reuses these. Vite never reported ready when Playwright started it.
+    - |
+      bun run preview > /tmp/preview.log 2>&1 &
+      ../fixture/target/debug/periscope_fixture > /tmp/fixture.log 2>&1 &
+      for url in http://localhost:5173 http://127.0.0.1:15702; do
+        timeout 120 sh -c "until bun -e 'await fetch(\"$url\")' 2>/dev/null; do sleep 1; done" ||
+          { cat /tmp/preview.log /tmp/fixture.log; exit 1; }
+      done
+      echo "Servers ready after ${SECONDS}s"
     - bun run test:e2e
   artifacts:
     when: on_failure
