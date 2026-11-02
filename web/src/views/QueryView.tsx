@@ -51,7 +51,10 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Console header={<span className="text-[15px] font-semibold">Build a query</span>}>
+      <Console
+        overflowVisible
+        header={<span className="text-[15px] font-semibold">Build a query</span>}
+      >
         <div className="p-5">
           <QueryBuilder
             connection={connection}

@@ -23,13 +23,20 @@ type ConsoleProps = {
   header: ReactNode
   aside?: ReactNode
   stats?: Stat[]
+  /** Lets menus inside extend past the frame, which would otherwise clip them. */
+  overflowVisible?: boolean
   children: ReactNode
 }
 
 /** The main instrument frame: a header, content, optional side rail and a stat strip. */
-export function Console({ header, aside, stats, children }: ConsoleProps) {
+export function Console({ header, aside, stats, overflowVisible, children }: ConsoleProps) {
   return (
-    <section className="overflow-hidden rounded-2xl border bg-card">
+    <section
+      className={cn(
+        'rounded-2xl border bg-card',
+        overflowVisible ? 'relative z-20' : 'overflow-hidden',
+      )}
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
       <div className="flex flex-wrap">
         <div className="min-w-0 flex-[999_1_640px]">{children}</div>

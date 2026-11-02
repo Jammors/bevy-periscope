@@ -109,6 +109,25 @@ export function componentTypes(registry: Registry) {
     .toSorted((a, b) => a.shortPath.localeCompare(b.shortPath))
 }
 
+const PICKER_LIMIT = 60
+
+/** Component types matching a search, by crate with the app's own first, within a limit. */
+export function pickerGroups(registry: Registry, search: string) {
+  const matches = componentTypes(registry).filter(({ typePath }) =>
+    matchesName(registry, typePath, search),
+  )
+  const groups: CrateGroup<SchemaType>[] = []
+  let room = PICKER_LIMIT
+  for (const group of groupByCrate(registry, matches)) {
+    const items = group.items.slice(0, room)
+    if (items.length > 0) {
+      groups.push({ ...group, items })
+      room -= items.length
+    }
+  }
+  return { groups, hidden: matches.length - (PICKER_LIMIT - room) }
+}
+
 /** Finds a component by its full path, or by a short name that only one type uses. */
 export function resolveComponent(registry: Registry, name: string) {
   const matches = componentTypes(registry).filter(

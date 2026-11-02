@@ -105,3 +105,57 @@ test('rejects an unknown component', async ({ page }) => {
 
   await expect(page.getByRole('alert')).toContainText('Unknown component: Nope')
 })
+
+test('groups the picker by crate, with the app first', async ({ page }) => {
+  await page.getByLabel('Columns', { exact: true }).focus()
+
+  const groups = page.getByRole('listbox').getByRole('group')
+  await expect(groups.first()).toHaveAttribute('aria-label', 'periscope_fixture')
+  await expect(page.getByRole('option', { name: 'Health', exact: true })).toBeVisible()
+})
+
+test('picks a component from the list with the mouse', async ({ page }) => {
+  await page.getByLabel('With', { exact: true }).fill('Bos')
+  await page.getByRole('option', { name: 'Boss', exact: true }).click()
+
+  await expect(page.getByRole('button', { name: 'Remove Boss from With' })).toBeVisible()
+  await expect(page.getByLabel('With', { exact: true })).toHaveValue('')
+})
+
+test('picks a component with the keyboard', async ({ page }) => {
+  const input = page.getByLabel('Has', { exact: true })
+  await input.fill('Inven')
+  await input.press('ArrowDown')
+  await input.press('Enter')
+
+  await expect(page.getByRole('button', { name: 'Remove Inventory from Has' })).toBeVisible()
+})
+
+test('closes the picker with Escape', async ({ page }) => {
+  const input = page.getByLabel('Columns', { exact: true })
+  await input.focus()
+  await expect(page.getByRole('listbox')).toBeVisible()
+
+  await input.press('Escape')
+
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+})
+
+test('picks a filter component into its field', async ({ page }) => {
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  await page.getByLabel('Filter component').fill('Heal')
+  await page.getByRole('option', { name: 'Health', exact: true }).click()
+
+  await expect(page.getByLabel('Filter component')).toHaveValue('Health')
+})
+
+test('shows the picker above the results below it', async ({ page }) => {
+  await add(page, 'With', 'Boss')
+  await run(page)
+  await expect(page.getByText(/^2 matches/)).toBeVisible()
+
+  await page.getByLabel('Columns', { exact: true }).focus()
+
+  await page.getByRole('option', { name: 'Stance', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove Stance from Columns' })).toBeVisible()
+})

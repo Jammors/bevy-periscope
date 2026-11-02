@@ -1,13 +1,14 @@
-import { type FormEvent, type KeyboardEvent, useId, useMemo, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { X } from 'lucide-react'
 import type { Connection } from '@/brp/world'
+import { ComponentPicker } from '@/components/ComponentPicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query, type Sort, type ValueFilter } from '@/query/model'
-import { canSerialize, componentTypes, type Registry, resolveComponent, shortName } from '@/schema/registry'
+import { canSerialize, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
 const LIVE_OPTIONS = [
   { label: 'Live: off', intervalMs: 0 },
@@ -27,50 +28,47 @@ const LISTS: { key: ListKey; label: string }[] = [
 type ComponentListProps = {
   label: string
   registry: Registry
-  listId: string
   values: string[]
   onChange: (values: string[]) => void
 }
 
-function ComponentList({ label, registry, listId, values, onChange }: ComponentListProps) {
+function ComponentList({ label, registry, values, onChange }: ComponentListProps) {
   const inputId = useId()
   const [text, setText] = useState('')
   const [invalid, setInvalid] = useState(false)
 
-  function add() {
+  function addType(typePath: string) {
+    onChange([...new Set([...values, typePath])])
+    setText('')
+    setInvalid(false)
+  }
+
+  function addTyped() {
     if (text === '') {
       return
     }
     const typePath = resolveComponent(registry, text)
     setInvalid(typePath === undefined)
     if (typePath) {
-      onChange([...new Set([...values, typePath])])
-      setText('')
-    }
-  }
-
-  function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      add()
+      addType(typePath)
     }
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={inputId}>{label}</Label>
-      <Input
+      <ComponentPicker
         id={inputId}
-        list={listId}
+        registry={registry}
         value={text}
-        aria-invalid={invalid}
+        invalid={invalid}
         placeholder="Add component"
-        onChange={(event) => {
-          setText(event.target.value)
+        onChange={(next) => {
+          setText(next)
           setInvalid(false)
         }}
-        onBlur={add}
-        onKeyDown={handleKeyDown}
+        onPick={(type) => addType(type.typePath)}
+        onCommit={addTyped}
       />
       <div className="flex flex-wrap gap-1">
         {values.map((typePath) => (
@@ -95,21 +93,26 @@ type FieldDraft = { component: string; path: string }
 
 type FieldInputsProps = {
   label: string
-  listId: string
+  registry: Registry
   field: FieldDraft
   onChange: (field: FieldDraft) => void
 }
 
-function FieldInputs({ label, listId, field, onChange }: FieldInputsProps) {
+function FieldInputs({ label, registry, field, onChange }: FieldInputsProps) {
   return (
     <>
-      <Input
-        aria-label={`${label} component`}
+      <ComponentPicker
+        label={`${label} component`}
         className="min-w-32 flex-1"
-        list={listId}
+        registry={registry}
         placeholder="Component"
         value={field.component}
-        onChange={(event) => onChange({ ...field, component: event.target.value })}
+        onChange={(component) => onChange({ ...field, component })}
+        onPick={({ shortPath, typePath }) => {
+          // The short name reads better, unless another crate uses it too.
+          const unique = resolveComponent(registry, shortPath) === typePath
+          onChange({ ...field, component: unique ? shortPath : typePath })
+        }}
       />
       <Input
         aria-label={`${label} field`}
@@ -146,10 +149,8 @@ type QueryBuilderProps = {
 
 export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }: QueryBuilderProps) {
   const { registry } = connection
-  const listId = useId()
   const [draft, setDraft] = useState<Query>(EMPTY_QUERY)
   const [error, setError] = useState<string>()
-  const components = useMemo(() => componentTypes(registry), [registry])
   const sort: Sort = draft.sort ?? { component: '', path: '', descending: false }
 
   function setFilter(index: number, change: Partial<ValueFilter>) {
@@ -176,19 +177,12 @@ export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-      <datalist id={listId}>
-        {components.map(({ typePath, shortPath }) => (
-          <option key={typePath} value={typePath} label={shortPath} />
-        ))}
-      </datalist>
-
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {LISTS.map(({ key, label }) => (
           <ComponentList
             key={key}
             label={label}
             registry={registry}
-            listId={listId}
             values={draft[key]}
             onChange={(values) => setDraft({ ...draft, [key]: values })}
           />
@@ -201,7 +195,7 @@ export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }
           <div key={index} className="flex flex-wrap items-center gap-2">
             <FieldInputs
               label="Filter"
-              listId={listId}
+              registry={registry}
               field={filter}
               onChange={(field) => setFilter(index, field)}
             />
@@ -249,7 +243,7 @@ export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }
         <div className="flex flex-wrap items-center gap-2">
           <FieldInputs
             label="Sort"
-            listId={listId}
+            registry={registry}
             field={sort}
             onChange={(field) => setDraft({ ...draft, sort: { ...sort, ...field } })}
           />
