@@ -4,11 +4,37 @@ A locally hosted web tool for viewing, querying and editing the components and r
 
 Periscope is a static web app that talks directly to your app through the [Bevy Remote Protocol](https://docs.rs/bevy_remote) (BRP). It has no backend, and your app doesn't depend on Periscope.
 
-**Status:** early development. You can connect to an app, map how its entities and systems relate, query it live, and edit its components and resources.
+**Status:** early development.
 
-## Query performance
+## Features
+
+- **Map:** see your world as a hierarchy, by archetype, as a spatial map, as system data flow, or on a 3D globe.
+- **Entities and resources:** browse and search them, and inspect their values. The inspector follows the selected entity live.
+- **Query:** build `with`, `without` and value filters, with paged results that can refresh live.
+- **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn and despawn entities.
+- **Reconnect:** Periscope notices when your app stops, and reloads when it comes back.
+
+Features your app's BRP doesn't offer are hidden, based on `rpc.discover`.
+
+### Plotting positions
+
+The Spatial and Globe views read positions from any component, not just `Transform`. Pick a detected source, or use **Custom…** to name a component and field.
+
+The Globe reads `lat` and `lng` fields by name, and takes `x` as longitude and `y` as latitude, like `geo_types::Point`. Use **Swap lat and lng** for data stored the other way round. Positions that can't be coordinates are counted under **Not plotted**, instead of being placed on the map.
+
+The Globe needs WebGL. Its country outlines are bundled, so it doesn't call a map service.
+
+### What to expect when editing
+
+- BRP can't shorten a list, so removing list items replaces the whole component or resource. Periscope asks first if that would reset fields hidden from serde.
+- Immutable components are replaced instead of changed in place, which runs their hooks.
+- The inspector follows the components the entity had when it loaded. A component your app adds later appears after **Refresh** or a save, and a removal made outside Periscope can be missed while another tab is watching.
+
+## Performance
 
 BRP queries pause your app while they run. Filtering on a component's presence is cheap, but filtering or sorting on values has to fetch every matching value: on a test world of 100,000 entities, that froze the app for about half a second per query. Live queries slow down automatically to limit this, and pause when you leave the Query tab.
+
+The Spatial and Globe views read every position on each update, so they work the same way. Live updates start at 1s for up to 20,000 entities, and are off by default above that.
 
 ## Set up your Bevy app
 
@@ -73,8 +99,12 @@ bun run lint
 bun run build
 ```
 
-Run `bunx playwright install chromium` once before the browser tests.
+Run `bunx playwright install chromium` once before the browser tests, and stop any fixture you started yourself, because the tests start their own.
+
+The globe tests run last, on their own, because drawing WebGL without a GPU uses a lot of CPU.
 
 ## License
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+
+The Globe uses [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause), and country outlines from [Natural Earth](https://www.naturalearthdata.com) through [world-atlas](https://github.com/topojson/world-atlas) (ISC).
