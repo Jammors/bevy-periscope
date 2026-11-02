@@ -100,6 +100,14 @@
     --ps-data-enum: #ffa94d;
     --ps-data-key: #9aa6b4;
     --radius: 8px;
+    /* Seven hues for types on the spatial map, all at least 4.5:1 on the card. */
+    --ps-category-1: #6ea8ff;
+    --ps-category-2: #b6f36a;
+    --ps-category-3: #ffa94d;
+    --ps-category-4: #c9b6ff;
+    --ps-category-5: #5ee6d0;
+    --ps-category-6: #ff8fc7;
+    --ps-category-7: #f7d154;
     color-scheme: dark;
 }
 

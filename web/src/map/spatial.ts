@@ -1,6 +1,7 @@
 import type { BrpClient } from '@/brp/client'
 import type { EntityId, QueryRow } from '@/brp/world'
 import { NAME_COMPONENT } from '@/brp/world'
+import { componentTypes, isEngineCrate, type Registry, shortName } from '@/schema/registry'
 
 const GLOBAL_TRANSFORM = 'bevy_transform::components::global_transform::GlobalTransform'
 const CHILD_OF = 'bevy_ecs::hierarchy::ChildOf'
@@ -123,4 +124,164 @@ export function nearestPoint(points: Point[], view: View, at: Point, radius = 16
     }
   })
   return best === -1 ? undefined : best
+}
+
+export function toWorld({ x, y }: Point, view: View): Point {
+  return { x: (x - view.offsetX) / view.scale, y: (y - view.offsetY) / view.scale }
+}
+
+/** Grid spacing in world units: the first of 1, 2 or 5 x 10^n at least `minPixels` wide. */
+export function gridStep(scale: number, minPixels = 80) {
+  const target = minPixels / scale
+  const magnitude = 10 ** Math.floor(Math.log10(target))
+  const multiple = [1, 2, 5, 10].find((candidate) => candidate * magnitude >= target) ?? 10
+  return multiple * magnitude
+}
+
+/** Every multiple of `step` from `min` to `max`. */
+export function gridLines(min: number, max: number, step: number) {
+  const lines: number[] = []
+  for (let line = Math.ceil(min / step); line <= Math.floor(max / step); line += 1) {
+    // Multiplying each time avoids drift from adding a fractional step.
+    lines.push(line * step)
+  }
+  return lines
+}
+
+/** Shows a world distance without floating-point noise such as 0.30000000000000004. */
+export function formatUnits(value: number) {
+  return String(Number(value.toPrecision(6)))
+}
+
+/** World coordinates for display. Y was flipped for the screen, so it flips back. */
+export function worldCoordinates(point: Point, plane: Plane) {
+  return plane === 'xy'
+    ? { first: 'x', firstValue: point.x, second: 'y', secondValue: -point.y }
+    : { first: 'x', firstValue: point.x, second: 'z', secondValue: point.y }
+}
+
+type LabelBox = { index: number; x: number; y: number; width: number; height: number }
+
+const LABEL_HEIGHT = 16
+const LABEL_CHAR_WIDTH = 7
+const MAX_LABELS = 60
+
+/**
+ * Picks which names fit on screen, so labels appear as the view zooms in and
+ * never overlap. Earlier entries in `order` win, so the selection goes first.
+ */
+export function placeLabels(
+  order: { index: number; name: string; screen: Point }[],
+  width: number,
+  height: number,
+) {
+  const placed: LabelBox[] = []
+  for (const { index, name, screen } of order) {
+    const box = {
+      index,
+      x: screen.x + 8,
+      y: screen.y - LABEL_HEIGHT / 2,
+      width: name.length * LABEL_CHAR_WIDTH,
+      height: LABEL_HEIGHT,
+    }
+    const onScreen = box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height
+    const clear = placed.every(
+      (other) =>
+        box.x + box.width < other.x ||
+        other.x + other.width < box.x ||
+        box.y + box.height < other.y ||
+        other.y + other.height < box.y,
+    )
+    if (onScreen && clear) {
+      placed.push(box)
+      if (placed.length >= MAX_LABELS) break
+    }
+  }
+  return placed
+}
+
+/** Finds entities by name or printed ID, with exact names first. */
+export function searchEntities(entities: SpatialEntity[], search: string, limit = 8) {
+  const text = search.trim().toLowerCase()
+  if (text === '') {
+    return []
+  }
+  const matches = entities.filter(({ name }) => name?.toLowerCase().includes(text))
+  const rank = (entity: SpatialEntity) => Number(entity.name?.toLowerCase() !== text)
+  return matches
+    .toSorted((a, b) => rank(a) - rank(b) || (a.name ?? '').length - (b.name ?? '').length)
+    .slice(0, limit)
+}
+
+/** Centres a point, zooming in at least far enough for names to show. */
+export function focusView(point: Point, view: View, width: number, height: number, minScale = 1) {
+  const scale = Math.max(view.scale, minScale)
+  return {
+    scale,
+    offsetX: width / 2 - point.x * scale,
+    offsetY: height / 2 - point.y * scale,
+  }
+}
+
+/** Above this many entities, loading types could stall the app, so it waits to be asked. */
+export const AUTO_TYPE_LIMIT = 20_000
+const MAX_CATEGORIES = 7
+export const OTHER_CATEGORY = 'Other'
+
+export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
+
+/** Reads which of the app's own components each entity has. */
+export async function listEntityTypes(client: BrpClient, registry: Registry) {
+  const own = componentTypes(registry)
+    .map(({ typePath }) => typePath)
+    .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
+  const rows = await client.call<QueryRow[]>('world.query', {
+    data: { has: own },
+    filter: { with: [GLOBAL_TRANSFORM] },
+  })
+  return categorize(rows, registry)
+}
+
+/** Labels each entity by its rarest component, so unusual entities stand out. */
+export function categorize(rows: QueryRow[], registry: Registry): TypeMap {
+  const counts = new Map<string, number>()
+  for (const { has = {} } of rows) {
+    for (const [component, present] of Object.entries(has)) {
+      if (present) counts.set(component, (counts.get(component) ?? 0) + 1)
+    }
+  }
+
+  const rarest = new Map<string, string>()
+  const totals = new Map<string, number>()
+  for (const { entity, has = {} } of rows) {
+    const present = Object.keys(has).filter((component) => has[component])
+    const pick = present.toSorted(
+      (a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0) || a.localeCompare(b),
+    )[0]
+    const label = pick === undefined ? OTHER_CATEGORY : shortName(registry, pick)
+    rarest.set(String(entity), label)
+    totals.set(label, (totals.get(label) ?? 0) + 1)
+  }
+
+  const ranked = [...totals]
+    .filter(([label]) => label !== OTHER_CATEGORY)
+    .toSorted((a, b) => b[1] - a[1])
+  const kept = new Set(ranked.slice(0, MAX_CATEGORIES).map(([label]) => label))
+  const labels = new Map<string, string>()
+  const legend = new Map<string, number>()
+  for (const [key, label] of rarest) {
+    const shown = kept.has(label) ? label : OTHER_CATEGORY
+    labels.set(key, shown)
+    legend.set(shown, (legend.get(shown) ?? 0) + 1)
+  }
+  return {
+    labels,
+    legend: [...legend]
+      .map(([label, count]) => ({ label, count }))
+      .toSorted(
+        (a, b) =>
+          Number(a.label === OTHER_CATEGORY) - Number(b.label === OTHER_CATEGORY) ||
+          b.count - a.count,
+      ),
+  }
 }

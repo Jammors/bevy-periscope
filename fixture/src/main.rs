@@ -335,16 +335,40 @@ fn spawn_scene(mut commands: Commands) {
             Transform::from_xyz(-400.0, 300.0, 0.0),
         ))
         .with_children(|base| {
-            base.spawn((Name::new("Barracks"), Structure::Building { floors: 2 }))
+            base.spawn((
+                Name::new("Barracks"),
+                Structure::Building { floors: 2 },
+                Transform::from_xyz(-120.0, 80.0, 0.0),
+            ))
                 .with_children(|barracks| {
-                    barracks.spawn((Name::new("Bunk Room"), Structure::Room));
-                    barracks.spawn((Name::new("Mess Hall"), Structure::Room));
+                    barracks.spawn((
+                        Name::new("Bunk Room"),
+                        Structure::Room,
+                        Transform::from_xyz(-40.0, 30.0, 0.0),
+                    ));
+                    barracks.spawn((
+                        Name::new("Mess Hall"),
+                        Structure::Room,
+                        Transform::from_xyz(40.0, 30.0, 0.0),
+                    ));
                 });
-            base.spawn((Name::new("Armory"), Structure::Building { floors: 1 }))
+            base.spawn((
+                Name::new("Armory"),
+                Structure::Building { floors: 1 },
+                Transform::from_xyz(120.0, 80.0, 0.0),
+            ))
                 .with_children(|armory| {
-                    armory.spawn((Name::new("Vault"), Structure::Room));
+                    armory.spawn((
+                        Name::new("Vault"),
+                        Structure::Room,
+                        Transform::from_xyz(0.0, 40.0, 0.0),
+                    ));
                 });
-            base.spawn((Name::new("Workshop"), Structure::Building { floors: 1 }));
+            base.spawn((
+                Name::new("Workshop"),
+                Structure::Building { floors: 1 },
+                Transform::from_xyz(0.0, -100.0, 0.0),
+            ));
         })
         .id();
     commands.insert_resource(Patrol { base, scout: None });
@@ -358,12 +382,24 @@ fn spawn_scene(mut commands: Commands) {
         .with_children(|convoy| {
             for i in 1..=3 {
                 convoy
-                    .spawn((Name::new(format!("Truck {i}")), Structure::Vehicle))
+                    .spawn((
+                        Name::new(format!("Truck {i}")),
+                        Structure::Vehicle,
+                        Transform::from_xyz(i as f32 * 110.0 - 220.0, 0.0, 0.0),
+                    ))
                     .with_children(|truck| {
                         truck
-                            .spawn((Name::new("Turret"), Structure::Weapon { calibre: 12.7 }))
+                            .spawn((
+                                Name::new("Turret"),
+                                Structure::Weapon { calibre: 12.7 },
+                                Transform::from_xyz(0.0, 36.0, 0.0),
+                            ))
                             .with_children(|turret| {
-                                turret.spawn((Name::new("Barrel"), Structure::Weapon { calibre: 12.7 }));
+                                turret.spawn((
+                                    Name::new("Barrel"),
+                                    Structure::Weapon { calibre: 12.7 },
+                                    Transform::from_xyz(0.0, 24.0, 0.0),
+                                ));
                             });
                     });
             }
@@ -417,7 +453,12 @@ fn rotate_scout(mut commands: Commands, clock: Res<GameClock>, mut patrol: ResMu
             None
         }
         None => {
-            let scout = (Name::new("Scout"), Structure::Scout, ChildOf(patrol.base));
+            let scout = (
+                Name::new("Scout"),
+                Structure::Scout,
+                ChildOf(patrol.base),
+                Transform::from_xyz(0.0, 200.0, 0.0),
+            );
             Some(commands.spawn(scout).id())
         }
     };

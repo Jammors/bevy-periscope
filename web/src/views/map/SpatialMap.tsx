@@ -12,20 +12,30 @@ import { entityLabel, type Connection, type EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useLoad } from '@/lib/useLoad'
+import { categoryColor, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
 import {
+  AUTO_TYPE_LIMIT,
   bestPlane,
   fitView,
+  focusView,
+  formatUnits,
+  gridStep,
+  listEntityTypes,
   listSpatial,
   nearestPoint,
   type Plane,
   type Point,
   project,
+  searchEntities,
   type SpatialEntity,
-  toScreen,
+  toWorld,
+  type TypeMap,
   type View,
+  worldCoordinates,
   zoomAt,
 } from '@/map/spatial'
 import { Inspector } from '@/views/Inspector'
@@ -35,68 +45,8 @@ const ZOOM_STEP = 1.2
 
 type MapViewProps = { connection: Connection; switcher: ReactNode }
 
-function cssColor(element: HTMLElement, name: string) {
-  return getComputedStyle(element).getPropertyValue(name).trim()
-}
-
-type DrawOptions = {
-  entities: SpatialEntity[]
-  points: Point[]
-  view: View
-  showLinks: boolean
-  selectedKey?: string
-  width: number
-}
-
-function draw(canvas: HTMLCanvasElement, options: DrawOptions) {
-  const { entities, points, view, showLinks, selectedKey, width } = options
-  const ratio = window.devicePixelRatio || 1
-  canvas.width = width * ratio
-  canvas.height = CANVAS_HEIGHT * ratio
-  const context = canvas.getContext('2d')
-  if (!context) {
-    return
-  }
-  context.scale(ratio, ratio)
-  context.clearRect(0, 0, width, CANVAS_HEIGHT)
-
-  if (showLinks) {
-    const byKey = new Map(entities.map((entity, i) => [entity.key, i]))
-    context.strokeStyle = cssColor(canvas, '--ps-border-control')
-    context.lineWidth = 1
-    context.beginPath()
-    entities.forEach(({ parentKey }, i) => {
-      const parent = parentKey === undefined ? undefined : byKey.get(parentKey)
-      if (parent === undefined) return
-      const from = toScreen(points[parent], view)
-      const to = toScreen(points[i], view)
-      context.moveTo(from.x, from.y)
-      context.lineTo(to.x, to.y)
-    })
-    context.stroke()
-  }
-
-  context.fillStyle = cssColor(canvas, '--ps-data-number')
-  for (const point of points) {
-    const { x, y } = toScreen(point, view)
-    if (x >= 0 && x <= width && y >= 0 && y <= CANVAS_HEIGHT) {
-      context.fillRect(x - 1.5, y - 1.5, 3, 3)
-    }
-  }
-
-  const selected = entities.findIndex(({ key }) => key === selectedKey)
-  if (selected !== -1) {
-    const { x, y } = toScreen(points[selected], view)
-    context.strokeStyle = cssColor(canvas, '--primary')
-    context.lineWidth = 2
-    context.beginPath()
-    context.arc(x, y, 7, 0, Math.PI * 2)
-    context.stroke()
-  }
-}
-
 export function SpatialMap({ connection, switcher }: MapViewProps) {
-  const { client } = connection
+  const { client, registry } = connection
   const load = useCallback(() => listSpatial(client), [client])
   const spatial = useLoad(load)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -106,14 +56,38 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
   const [showLinks, setShowLinks] = useState(true)
   const [viewOverride, setViewOverride] = useState<View>()
   const [hover, setHover] = useState<{ index: number; at: Point }>()
+  const [cursor, setCursor] = useState<Point>()
+  const [search, setSearch] = useState('')
+  const [types, setTypes] = useState<TypeMap>()
+  const [typesError, setTypesError] = useState<string>()
   const [selected, setSelected] = useState<EntityId>()
 
   const entities = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
   const plane = chosenPlane ?? bestPlane(entities)
   const points = useMemo(() => entities.map((entity) => project(entity, plane)), [entities, plane])
-  const fitted = useMemo(() => fitView(points, width, CANVAS_HEIGHT), [points, width])
+  const fitted = useMemo(() => {
+    const view = fitView(points, width - RULER_SIZE, CANVAS_HEIGHT - RULER_SIZE)
+    return { ...view, offsetX: view.offsetX + RULER_SIZE }
+  }, [points, width])
   const view = viewOverride ?? fitted
   const selectedKey = selected === undefined ? undefined : String(selected)
+  const results = useMemo(() => searchEntities(entities, search), [entities, search])
+  const entityCount = entities.length
+
+  const loadTypes = useCallback(async () => {
+    try {
+      setTypes(await listEntityTypes(client, registry))
+      setTypesError(undefined)
+    } catch (caught) {
+      setTypesError(caught instanceof Error ? caught.message : String(caught))
+    }
+  }, [client, registry])
+
+  useEffect(() => {
+    if (entityCount > 0 && entityCount <= AUTO_TYPE_LIMIT) {
+      void loadTypes()
+    }
+  }, [entityCount, loadTypes])
 
   useEffect(() => {
     const element = canvas.current?.parentElement
@@ -125,9 +99,19 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
 
   useEffect(() => {
     if (canvas.current && width > 0) {
-      draw(canvas.current, { entities, points, view, showLinks, selectedKey, width })
+      drawSpatial(canvas.current, {
+        entities,
+        points,
+        view,
+        plane,
+        showLinks,
+        selectedKey,
+        types,
+        width,
+        height: CANVAS_HEIGHT,
+      })
     }
-  }, [entities, points, view, showLinks, selectedKey, width])
+  }, [entities, points, view, plane, showLinks, selectedKey, types, width])
 
   function pointerAt(event: { clientX: number; clientY: number }) {
     const box = canvas.current!.getBoundingClientRect()
@@ -139,8 +123,16 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
     dragged.current = { ...pointerAt(event), moved: false }
   }
 
+  function focusOn(entity: SpatialEntity) {
+    const index = entities.indexOf(entity)
+    setViewOverride(focusView(points[index], view, width, CANVAS_HEIGHT))
+    setSelected(entity.id)
+    setSearch('')
+  }
+
   function handlePointerMove(event: PointerEvent) {
     const at = pointerAt(event)
+    setCursor(toWorld(at, view))
     const drag = dragged.current
     if (drag) {
       if (Math.abs(at.x - drag.x) + Math.abs(at.y - drag.y) > 2) {
@@ -182,6 +174,8 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
   }
 
   const hovered = hover && entities[hover.index]
+  const step = gridStep(view.scale)
+  const coordinates = cursor && worldCoordinates(cursor, plane)
   const linked = entities.filter(({ parentKey }) => parentKey !== undefined).length
   return (
     <Console
@@ -253,7 +247,10 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={() => setHover(undefined)}
+          onPointerLeave={() => {
+            setHover(undefined)
+            setCursor(undefined)
+          }}
           onWheel={handleWheel}
         />
         {spatial.data && entities.length === 0 && (
@@ -265,12 +262,96 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
             </p>
           </div>
         )}
+        <div className="pointer-events-none absolute right-3 bottom-8 flex flex-col items-end gap-1">
+          {coordinates && (
+            <p className="rounded-sm bg-card px-1.5 py-0.5 font-mono text-[11px] text-text-secondary tabular-nums">
+              {coordinates.first} {formatUnits(coordinates.firstValue)}, {coordinates.second}{' '}
+              {formatUnits(coordinates.secondValue)}
+            </p>
+          )}
+          <div className="flex flex-col items-center gap-0.5 rounded-sm bg-card px-1.5 py-1">
+            <span className="font-mono text-[11px] text-text-secondary">
+              {formatUnits(step)} units
+            </span>
+            <span
+              aria-hidden
+              className="h-1 border-x border-b border-text-secondary"
+              style={{ width: step * view.scale }}
+            />
+          </div>
+        </div>
+        <div className="absolute top-3 left-9 flex w-60 flex-col gap-1">
+          <Input
+            aria-label="Find an entity"
+            className="bg-card"
+            placeholder="Find an entity"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && results[0]) focusOn(results[0])
+            }}
+          />
+          {search.trim() !== '' && results.length === 0 && (
+            <p className="rounded-md border bg-popover p-2 text-[13px] text-text-secondary">
+              No plotted entities match. Only entities with a position appear here.
+            </p>
+          )}
+          {results.length > 0 && (
+            <ul className="rounded-md border bg-popover p-1">
+              {results.map((entity) => (
+                <li key={entity.key}>
+                  <button
+                    type="button"
+                    className="flex w-full justify-between gap-2 rounded-sm px-2 py-1 text-left text-[13px] hover:bg-accent"
+                    onClick={() => focusOn(entity)}
+                  >
+                    <span className="truncate">{entity.name}</span>
+                    <span className="font-mono text-[11px] text-text-tertiary">
+                      {entityLabel(entity.id)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="absolute top-3 right-3 flex max-w-56 flex-col gap-1 rounded-md bg-card/90 p-2">
+          {types ? (
+            types.legend.map(({ label, count }) => (
+              <p key={label} className="flex items-center gap-2 text-xs">
+                <span
+                  aria-hidden
+                  data-testid="legend-swatch"
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ background: `var(${categoryColor(types.legend, label)})` }}
+                />
+                <span className="truncate">{label}</span>
+                <span className="ml-auto font-mono text-[11px] text-text-tertiary">{count}</span>
+              </p>
+            ))
+          ) : entityCount > AUTO_TYPE_LIMIT ? (
+            <>
+              <Button variant="outline" size="sm" onClick={loadTypes}>
+                Colour by type
+              </Button>
+              <p className="text-xs text-text-secondary">This can briefly pause a large app.</p>
+            </>
+          ) : (
+            entityCount > 0 && <p className="text-xs text-text-secondary">Loading types…</p>
+          )}
+          {typesError && (
+            <p role="alert" className="text-xs break-all text-destructive">
+              {typesError}
+            </p>
+          )}
+        </div>
         {hover && hovered && (
           <span
             className="pointer-events-none absolute rounded-sm border bg-popover px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap"
             style={{ left: hover.at.x + 12, top: hover.at.y - 28 }}
           >
             {hovered.name ?? 'Unnamed'} · {entityLabel(hovered.id)}
+            {types?.labels.get(hovered.key) ? ` · ${types.labels.get(hovered.key)}` : ''}
           </span>
         )}
       </div>

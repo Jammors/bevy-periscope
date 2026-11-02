@@ -134,3 +134,69 @@ test('explains an empty spatial map', async ({ page }) => {
 
   await expect(page.getByText('No entities have a position')).toBeVisible()
 })
+
+test('shows a scale that changes with zoom', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  const scale = page.getByText(/^[\d.]+ units$/)
+  await expect(scale).toBeVisible()
+  const before = await scale.textContent()
+
+  const canvas = page.getByRole('img', { name: /Top-down map/ })
+  await canvas.hover()
+  for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, -100)
+
+  await expect(scale).not.toHaveText(before ?? '')
+})
+
+test('shows the world position under the cursor', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/entities plotted/)).toBeVisible()
+
+  await page.getByRole('img', { name: /Top-down map/ }).hover()
+
+  await expect(page.getByText(/^x -?[\d.]+, y -?[\d.]+$/)).toBeVisible()
+})
+
+test('colours entities by type, with a legend', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+
+  await expect(page.getByText('Structure', { exact: true })).toBeVisible()
+  await expect(page.getByText('Boss', { exact: true }).filter({ visible: true })).toBeVisible()
+})
+
+test('finds an entity and flies to it', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/entities plotted/)).toBeVisible()
+  const find = page.getByLabel('Find an entity')
+
+  await find.fill('Drone 7')
+  await expect(page.getByRole('button', { name: /^Drone 7\b/ })).toBeVisible()
+  await find.press('Enter')
+
+  await expect(find).toHaveValue('')
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.getByRole('button', { name: 'Name details' })).toContainText('Drone 7')
+})
+
+test('says when a search finds nothing', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/entities plotted/)).toBeVisible()
+
+  await page.getByLabel('Find an entity').fill('no such entity')
+
+  await expect(page.getByText('No plotted entities match.', { exact: false })).toBeVisible()
+})
+
+test('uses a different colour for every type in the legend', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText('Structure', { exact: true })).toBeVisible()
+
+  const swatches = page.locator('[data-testid=legend-swatch]')
+  const colors = await swatches.evaluateAll((items) =>
+    items.map((item) => getComputedStyle(item).backgroundColor),
+  )
+
+  expect(colors.length).toBeGreaterThan(2)
+  expect(new Set(colors).size).toBe(colors.length)
+})
