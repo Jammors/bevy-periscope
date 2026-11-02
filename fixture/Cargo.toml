@@ -1,0 +1,19 @@
+[package]
+name = "periscope_fixture"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Headless Bevy app used to develop and test Bevy Periscope"
+publish = false
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = [
+    "bevy_remote",
+    "http",
+    "multi_threaded",
+    "reflect_auto_register",
+    "std",
+] }
+
+[profile.dev.package."*"]
+opt-level = 2
