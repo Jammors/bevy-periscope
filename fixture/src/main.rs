@@ -530,11 +530,18 @@ fn track_frame_time(mut stats: ResMut<FrameStats>, mut previous: Local<Option<In
 }
 
 /// Keeps values changing so live views have something to show.
-fn drift_positions(clock: Res<GameClock>, mut positions: Query<&mut Position>) {
+fn drift_positions(
+    clock: Res<GameClock>,
+    mut positions: Query<(&mut Position, Option<&mut Transform>)>,
+) {
     if clock.paused {
         return;
     }
-    for mut position in &mut positions {
-        position.0.y += (clock.tick as f32 * 0.05).sin() * 0.5;
+    let step = (clock.tick as f32 * 0.05).sin() * 0.5;
+    for (mut position, transform) in &mut positions {
+        position.0.y += step;
+        if let Some(mut transform) = transform {
+            transform.translation.y += step;
+        }
     }
 }

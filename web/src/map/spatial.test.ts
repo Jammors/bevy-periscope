@@ -8,6 +8,7 @@ import {
   gridLines,
   gridStep,
   nearestPoint,
+  parentIndexes,
   OTHER_CATEGORY,
   placeLabels,
   project,
@@ -236,5 +237,17 @@ describe('categorize', () => {
 
     expect(categorize(rows, {}).legend.map(({ label }) => label)).toHaveLength(8)
     expect(categorize(rows, {}).legend.at(-1)?.label).toBe(OTHER_CATEGORY)
+  })
+})
+
+describe('parentIndexes', () => {
+  test('finds each parent, ignoring those not on the map', () => {
+    const entity = (key: string, parentKey?: string) => ({
+      key,
+      id: 1,
+      position: [0, 0, 0] as [number, number, number],
+      parentKey,
+    })
+    expect(parentIndexes([entity('a'), entity('b', 'a'), entity('c', 'gone')])).toEqual([-1, 0, -1])
   })
 })

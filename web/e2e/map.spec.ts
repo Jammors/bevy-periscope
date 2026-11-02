@@ -128,6 +128,36 @@ test('explains an empty hierarchy', async ({ page }) => {
   await expect(page.getByText('No parent and child entities yet')).toBeVisible()
 })
 
+test('moves points while the app runs, without shifting the view', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  await page.getByLabel('Live map').selectOption({ label: 'Live: 250ms' })
+  const canvas = page.getByRole('img', { name: /Top-down map/ })
+  const scale = page.getByText(/^[\d.]+ units$/)
+
+  await page.waitForTimeout(400)
+  const framing = await scale.textContent()
+  const before = await canvas.screenshot()
+  await expect(async () => {
+    expect((await canvas.screenshot()).equals(before)).toBe(false)
+  }).toPass()
+  expect(await scale.textContent()).toBe(framing)
+})
+
+test('stops moving points when live is off', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  await page.getByLabel('Live map').selectOption({ label: 'Live: off' })
+  await page.waitForTimeout(100)
+
+  const seen: string[] = []
+  page.on('request', (request) => {
+    if (request.postData()?.includes('world.query')) seen.push(request.url())
+  })
+  await page.waitForTimeout(1500)
+  expect(seen).toEqual([])
+})
+
 test('explains an empty spatial map', async ({ page }) => {
   await emptyWorld(page)
   await page.getByRole('button', { name: 'Spatial' }).click()

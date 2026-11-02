@@ -44,6 +44,7 @@ import {
   listEntityTypes,
   listSpatial,
   nearestPoint,
+  parentIndexes,
   type Plane,
   type Point,
   project,
@@ -55,6 +56,7 @@ import {
   worldCoordinates,
   zoomAt,
 } from '@/map/spatial'
+import { nextPollDelay } from '@/query/run'
 import { type Registry, resolveComponent, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 
@@ -62,6 +64,14 @@ const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
+
+const LIVE_OPTIONS = [
+  { label: 'Live: off', intervalMs: 0 },
+  { label: 'Live: 250ms', intervalMs: 250 },
+  { label: 'Live: 1s', intervalMs: 1000 },
+  { label: 'Live: 5s', intervalMs: 5000 },
+]
+const DEFAULT_LIVE_MS = 1000
 
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
 const CUSTOM_SOURCE = 'custom'
@@ -99,6 +109,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const [customPath, setCustomPath] = useState('')
   const [customError, setCustomError] = useState<string>()
   const [selected, setSelected] = useState<EntityId>()
+  const [chosenInterval, setChosenInterval] = useState<number>()
 
   const entities = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
   const plane = chosenPlane ?? bestPlane(entities)
@@ -110,7 +121,29 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const view = viewOverride ?? fitted
   const selectedKey = selected === undefined ? undefined : String(selected)
   const results = useMemo(() => searchEntities(entities, search), [entities, search])
+  const parents = useMemo(() => parentIndexes(entities), [entities])
   const entityCount = entities.length
+  // Every update reads the whole map, so a big world has to opt in.
+  const intervalMs = chosenInterval ?? (entityCount <= AUTO_TYPE_LIMIT ? DEFAULT_LIVE_MS : 0)
+  const loadMs = spatial.data?.durationMs
+  const pollDelayMs =
+    intervalMs > 0 && loadMs !== undefined ? nextPollDelay(intervalMs, loadMs) : undefined
+  const { status, reload } = spatial
+
+  useEffect(() => {
+    if (!active || pollDelayMs === undefined || status !== 'ready' || width === 0) {
+      return
+    }
+    const timer = setTimeout(() => {
+      // Holds the framing still, so the view doesn't shift as points move.
+      if (entityCount > 0) {
+        setViewOverride((current) => current ?? view)
+        setPlane((current) => current ?? plane)
+      }
+      reload()
+    }, pollDelayMs)
+    return () => clearTimeout(timer)
+  }, [active, entityCount, plane, pollDelayMs, reload, status, view, width])
 
   const loadTypes = useCallback(async () => {
     try {
@@ -136,10 +169,16 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   }, [])
 
   useEffect(() => {
-    if (canvas.current && width > 0) {
-      drawSpatial(canvas.current, {
+    const element = canvas.current
+    if (!element || width === 0) {
+      return
+    }
+    // Waits for the next frame, so a burst of wheel events draws once.
+    const frame = requestAnimationFrame(() =>
+      drawSpatial(element, {
         entities,
         points,
+        parents,
         view,
         plane,
         showLinks,
@@ -147,9 +186,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         types,
         width,
         height: CANVAS_HEIGHT,
-      })
-    }
-  }, [entities, points, view, plane, showLinks, selectedKey, types, width])
+      }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width])
 
   function pointerAt(event: { clientX: number; clientY: number }) {
     const box = canvas.current!.getBoundingClientRect()
@@ -286,6 +326,17 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             <NativeSelectOption value="xy">XY plane</NativeSelectOption>
             <NativeSelectOption value="xz">XZ plane</NativeSelectOption>
           </NativeSelect>
+          <NativeSelect
+            aria-label="Live map"
+            value={intervalMs}
+            onChange={(event) => setChosenInterval(Number(event.target.value))}
+          >
+            {LIVE_OPTIONS.map((option) => (
+              <NativeSelectOption key={option.intervalMs} value={option.intervalMs}>
+                {option.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
           <Button variant="outline" size="sm" onClick={() => setViewOverride(undefined)}>
             Fit
           </Button>
@@ -312,7 +363,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         {
           label: 'Load time',
           value: spatial.data ? `${Math.round(spatial.data.durationMs)}ms` : '–',
-          note: 'can pause the app',
+          note:
+            pollDelayMs !== undefined && pollDelayMs > intervalMs
+              ? 'live slowed to protect the app'
+              : 'can pause the app',
           alert: true,
         },
       ]}

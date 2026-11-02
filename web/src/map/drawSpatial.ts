@@ -45,6 +45,8 @@ export function categoryColor(legend: TypeMap['legend'], label: string) {
 export type DrawOptions = {
   entities: SpatialEntity[]
   points: Point[]
+  /** From `parentIndexes`, kept apart because panning and zooming redraw so often. */
+  parents: number[]
   view: View
   plane: Plane
   showLinks: boolean
@@ -129,7 +131,7 @@ function drawRulers(
 }
 
 export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
-  const { entities, points, view, showLinks, selectedKey, types, width, height } = options
+  const { entities, points, parents, view, showLinks, selectedKey, types, width, height } = options
   const ratio = window.devicePixelRatio || 1
   canvas.width = width * ratio
   canvas.height = height * ratio
@@ -149,13 +151,11 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
   )
 
   if (showLinks) {
-    const byKey = new Map(entities.map((entity, i) => [entity.key, i]))
     context.strokeStyle = css(canvas, '--ps-border-control')
     context.globalAlpha = 0.5
     context.beginPath()
-    entities.forEach(({ parentKey }, i) => {
-      const parent = parentKey === undefined ? undefined : byKey.get(parentKey)
-      if (parent === undefined) return
+    parents.forEach((parent, i) => {
+      if (parent === -1) return
       context.moveTo(screens[parent].x, screens[parent].y)
       context.lineTo(screens[i].x, screens[i].y)
     })
@@ -163,7 +163,8 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
     context.globalAlpha = 1
   }
 
-  const radius = visible.length > CROWDED ? SMALL_NODE : LARGE_NODE
+  const crowded = visible.length > CROWDED
+  const radius = crowded ? SMALL_NODE : LARGE_NODE
   const groups = new Map<string, number[]>()
   for (const index of visible) {
     const label = types?.labels.get(entities[index].key)
@@ -180,8 +181,13 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
     context.beginPath()
     for (const index of indexes) {
       const { x, y } = screens[index]
-      context.moveTo(x + radius, y)
-      context.arc(x, y, radius, 0, Math.PI * 2)
+      if (crowded) {
+        // Nodes this small look the same as squares, and are far cheaper to paint.
+        context.rect(x - radius, y - radius, radius * 2, radius * 2)
+      } else {
+        context.moveTo(x + radius, y)
+        context.arc(x, y, radius, 0, Math.PI * 2)
+      }
     }
     context.fill()
   }
@@ -201,21 +207,16 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
     return name ? [{ index, name, screen: screens[index] }] : []
   })
   const first = named.filter(({ index }) => index === selected)
-  const labels = placeLabels(
-    [...first, ...named.filter(({ index }) => index !== selected)],
-    width,
-    height - RULER_SIZE,
-  )
+  // Names appear as zooming in leaves few enough to read. Those that would collide stay hidden.
+  const readable = named.length <= MAX_NAMED
+  const rest = readable ? named.filter(({ index }) => index !== selected) : []
+  const labels = placeLabels([...first, ...rest], width, height - RULER_SIZE)
   context.font = "11px 'Geist Mono Variable', monospace"
   context.textAlign = 'left'
   context.textBaseline = 'middle'
   context.fillStyle = css(canvas, '--foreground')
-  // Names appear as zooming in leaves few enough to read. Those that would collide stay hidden.
-  const readable = named.length <= MAX_NAMED
   for (const { index, x, y } of labels) {
-    if (readable || index === selected) {
-      context.fillText(entities[index].name ?? '', x, y + 8)
-    }
+    context.fillText(entities[index].name ?? '', x, y + 8)
   }
 
   drawRulers(context, canvas, options, columns, rows)

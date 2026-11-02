@@ -107,15 +107,24 @@ export function zoomAt(view: View, factor: number, at: Point): View {
 export function nearestPoint(points: Point[], view: View, at: Point, radius = 16) {
   let best = -1
   let bestDistance = radius * radius
-  points.forEach((point, i) => {
-    const screen = toScreen(point, view)
-    const distance = (screen.x - at.x) ** 2 + (screen.y - at.y) ** 2
+  for (let i = 0; i < points.length; i += 1) {
+    const dx = points[i].x * view.scale + view.offsetX - at.x
+    const dy = points[i].y * view.scale + view.offsetY - at.y
+    const distance = dx * dx + dy * dy
     if (distance <= bestDistance) {
       best = i
       bestDistance = distance
     }
-  })
+  }
   return best === -1 ? undefined : best
+}
+
+/** Each entity's parent as an index into `entities`, or -1 if it has none on the map. */
+export function parentIndexes(entities: SpatialEntity[]) {
+  const byKey = new Map(entities.map((entity, i) => [entity.key, i]))
+  return entities.map(({ parentKey }) =>
+    parentKey === undefined ? -1 : (byKey.get(parentKey) ?? -1),
+  )
 }
 
 export function toWorld({ x, y }: Point, view: View): Point {
