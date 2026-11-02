@@ -3,6 +3,7 @@ import type { Connection, EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { useLoad } from '@/lib/useLoad'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
 import { type Archetype, listArchetypes } from '@/map/archetypes'
 import { isEngineCrate, shortName } from '@/schema/registry'
@@ -10,7 +11,10 @@ import { Inspector } from '@/views/Inspector'
 
 const MAX_CHIPS = 6
 
-type MapViewProps = { connection: Connection; switcher: ReactNode }
+type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
+
+/** Only structural changes matter here, which are always announced. */
+const WATCHED_TYPES: string[] = []
 
 function isUserComponent(typePath: string) {
   return !isEngineCrate(typePath.split('::')[0])
@@ -22,10 +26,11 @@ function chips(archetype: Archetype) {
   return [...own, ...archetype.components.filter((type) => !isUserComponent(type))]
 }
 
-export function ArchetypeMapView({ connection, switcher }: MapViewProps) {
+export function ArchetypeMapView({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const load = useCallback(() => listArchetypes(client), [client])
   const map = useLoad(load)
+  useRefreshOnChange(map.reload, active, WATCHED_TYPES)
   const [selected, setSelected] = useState<{ key: string; entity: EntityId }>()
   const largest = useMemo(
     () => Math.max(1, ...(map.data?.archetypes.map(({ sampled }) => sampled) ?? [])),
@@ -61,11 +66,7 @@ export function ArchetypeMapView({ connection, switcher }: MapViewProps) {
           <Inspector
             connection={connection}
             entity={selected.entity}
-            onChanged={map.reload}
-            onDespawned={() => {
-              setSelected(undefined)
-              map.reload()
-            }}
+            onDespawned={() => setSelected(undefined)}
           />
         ) : (
           <p className="p-5 text-sm text-text-secondary">

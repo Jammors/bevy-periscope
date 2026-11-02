@@ -21,6 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { valuePreview } from '@/lib/preview'
 import { useLoad } from '@/lib/useLoad'
+import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
 import { defaultValue } from '@/schema/edit'
 import {
@@ -41,8 +42,6 @@ const ROW_CLASS = 'shrink-0 gap-0 rounded-none border-b bg-transparent py-0 ring
 type InspectorProps = {
   connection: Connection
   entity: EntityId
-  /** Called when components are added or removed, or the entity is gone. */
-  onChanged?: () => void
   onDespawned?: () => void
 }
 
@@ -53,12 +52,11 @@ type ComponentRowProps = {
   value: unknown
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSaved: () => void
-  onRemoved: () => void
+  onChanged: () => void
 }
 
 function ComponentRow(props: ComponentRowProps) {
-  const { connection, entity, typePath, value, open, onOpenChange, onSaved, onRemoved } = props
+  const { connection, entity, typePath, value, open, onOpenChange, onChanged } = props
   const { client, registry } = connection
   const name = shortName(registry, typePath)
 
@@ -94,14 +92,14 @@ function ComponentRow(props: ComponentRowProps) {
               name={name}
               value={value}
               display={displayValue(typePath, value)}
-              onSaved={onSaved}
+              onSaved={onChanged}
             />
             <ConfirmButton
               label={`Remove ${name}`}
               title={`Remove ${name}?`}
               description={`This removes ${name} from ${entityLabel(entity)} in the running app, and its value is lost.`}
               onConfirm={() => removeComponent(client, entity, typePath)}
-              onDone={onRemoved}
+              onDone={onChanged}
             />
           </CardContent>
         </CollapsibleContent>
@@ -114,10 +112,12 @@ function isEngineType(typePath: string) {
   return isEngineCrate(typePath.split('::')[0])
 }
 
-export function Inspector({ connection, entity, onChanged, onDespawned }: InspectorProps) {
+export function Inspector({ connection, entity, onDespawned }: InspectorProps) {
   const { client, registry } = connection
   const load = useCallback(() => inspectEntity(client, entity), [client, entity])
   const details = useLoad(load)
+  const notifyChange = useNotifyWorldChange()
+  useRefreshOnChange(details.reload)
   // Kept by type, so a component stays open while moving between entities.
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
@@ -159,11 +159,6 @@ export function Inspector({ connection, entity, onChanged, onDespawned }: Inspec
     setOpen(allOpen ? new Set() : new Set(visible.map(([typePath]) => typePath)))
   }
 
-  function refresh() {
-    details.reload()
-    onChanged?.()
-  }
-
   function rows(list: [string, unknown][]) {
     return list.map(([typePath, value]) => (
       <ComponentRow
@@ -174,8 +169,7 @@ export function Inspector({ connection, entity, onChanged, onDespawned }: Inspec
         value={value}
         open={open.has(typePath)}
         onOpenChange={(isOpen) => setRowOpen(typePath, isOpen)}
-        onSaved={details.reload}
-        onRemoved={refresh}
+        onChanged={() => notifyChange(typePath)}
       />
     ))
   }
@@ -196,7 +190,10 @@ export function Inspector({ connection, entity, onChanged, onDespawned }: Inspec
               title={`Despawn ${entityLabel(entity)}?`}
               description="This removes the entity and its children from the running app. It can't be undone."
               onConfirm={() => despawnEntity(client, entity)}
-              onDone={() => onDespawned?.()}
+              onDone={() => {
+                onDespawned?.()
+                notifyChange(ANY_TYPE)
+              }}
             />
             <Button variant="ghost" size="sm" onClick={toggleAll}>
               {allOpen ? 'Collapse all' : 'Expand all'}
@@ -248,7 +245,7 @@ export function Inspector({ connection, entity, onChanged, onDespawned }: Inspec
           resolve={(text) => resolveComponent(registry, text)}
           template={(typePath) => defaultValue(registry, typePath)}
           onAdd={(typePath, value) => insertComponent(client, entity, typePath, value)}
-          onAdded={refresh}
+          onAdded={() => notifyChange(ANY_TYPE)}
         />
       </div>
     </div>

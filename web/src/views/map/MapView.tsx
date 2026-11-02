@@ -41,7 +41,7 @@ export function MapView({ connection, active }: MapViewProps) {
 
   return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
-      <View connection={connection} switcher={switcher} />
+      <View connection={connection} switcher={switcher} active={active && id === mode} />
     </div>
   ))
 }

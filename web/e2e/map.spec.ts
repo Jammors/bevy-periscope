@@ -200,3 +200,52 @@ test('uses a different colour for every type in the legend', async ({ page }) =>
   expect(colors.length).toBeGreaterThan(2)
   expect(new Set(colors).size).toBe(colors.length)
 })
+
+test('updates the map as soon as an entity is renamed', async ({ page }) => {
+  await page.getByRole('button', { name: 'Expand Barracks' }).click()
+  await node(page, /^Bunk Room\b/).click()
+  await page.getByRole('button', { name: 'Name details' }).click()
+  await page.getByRole('button', { name: 'Edit Name' }).click()
+
+  const name = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await name.getByRole('textbox', { name: 'Value' }).fill('"Sleeping Quarters"')
+  await name.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(node(page, /^Sleeping Quarters\b/)).toBeVisible()
+  await expect(node(page, /^Bunk Room\b/)).toHaveCount(0)
+})
+
+test('carries a rename to other views when they are opened', async ({ page }) => {
+  await page.getByRole('button', { name: 'Expand Armory' }).click()
+  await node(page, /^Vault\b/).click()
+  await page.getByRole('button', { name: 'Name details' }).click()
+  await page.getByRole('button', { name: 'Edit Name' }).click()
+  const name = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await name.getByRole('textbox', { name: 'Value' }).fill('"Strongroom"')
+  await name.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(node(page, /^Strongroom\b/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/entities plotted/)).toBeVisible()
+  await page.getByLabel('Find an entity').fill('Strongroom')
+
+  await expect(page.getByRole('button', { name: /^Strongroom\b/ }).filter({ visible: true })).toBeVisible()
+})
+
+test('leaves the map alone when an unrelated value changes', async ({ page }) => {
+  let queries = 0
+  await node(page, /^Unit 0\b/).click()
+  await page.getByRole('button', { name: 'Health details' }).click()
+  await page.getByRole('button', { name: 'Edit Health' }).click()
+  page.on('request', (request) => {
+    if (request.postData()?.includes('world.query')) queries += 1
+  })
+
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await inspector.getByLabel('max').fill('150')
+  await inspector.getByRole('button', { name: 'Save' }).nth(1).click()
+  await expect(inspector.getByRole('button', { name: 'Stop editing Health' })).toBeVisible()
+  await page.waitForTimeout(300)
+
+  expect(queries).toBe(0)
+})

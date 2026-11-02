@@ -8,7 +8,14 @@ import {
   useState,
   type WheelEvent,
 } from 'react'
-import { entityLabel, type Connection, type EntityId } from '@/brp/world'
+import {
+  CHILD_OF_COMPONENT,
+  entityLabel,
+  NAME_COMPONENT,
+  TRANSFORM_COMPONENT,
+  type Connection,
+  type EntityId,
+} from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useLoad } from '@/lib/useLoad'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { categoryColor, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
 import {
   AUTO_TYPE_LIMIT,
@@ -43,12 +51,15 @@ import { Inspector } from '@/views/Inspector'
 const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
 
-type MapViewProps = { connection: Connection; switcher: ReactNode }
+type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
-export function SpatialMap({ connection, switcher }: MapViewProps) {
+const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
+
+export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const load = useCallback(() => listSpatial(client), [client])
   const spatial = useLoad(load)
+  useRefreshOnChange(spatial.reload, active, WATCHED_TYPES)
   const canvas = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
@@ -219,11 +230,7 @@ export function SpatialMap({ connection, switcher }: MapViewProps) {
           <Inspector
             connection={connection}
             entity={selected}
-            onChanged={spatial.reload}
-            onDespawned={() => {
-              setSelected(undefined)
-              spatial.reload()
-            }}
+            onDespawned={() => setSelected(undefined)}
           />
         )
       }

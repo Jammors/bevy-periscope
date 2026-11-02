@@ -16,7 +16,7 @@ const NODE_WIDTH = 216
 const GAP = 240
 const NODE_HEIGHT = 36
 
-type MapViewProps = { connection: Connection; switcher: ReactNode }
+type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
 type Selection = { kind: 'system' | 'type'; name: string }
 

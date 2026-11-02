@@ -3,6 +3,7 @@ import type { Connection } from '@/brp/world'
 import { Eyebrow, Pill } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
 import { MapView } from '@/views/map/MapView'
 import { QueryView } from '@/views/QueryView'
@@ -22,6 +23,7 @@ export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
   const view = VIEWS.find(({ value }) => value === tab)
 
   return (
+    <WorldChangesProvider>
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh gap-0">
       <header className="border-b">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8">
@@ -60,7 +62,7 @@ export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
           <MapView connection={connection} active={tab === 'map'} />
         </TabsContent>
         <TabsContent value="entities" keepMounted>
-          <Entities connection={connection} />
+          <Entities connection={connection} active={tab === 'entities'} />
         </TabsContent>
         <TabsContent value="resources" keepMounted>
           <Resources connection={connection} />
@@ -70,5 +72,6 @@ export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
         </TabsContent>
       </main>
     </Tabs>
+    </WorldChangesProvider>
   )
 }

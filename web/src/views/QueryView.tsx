@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { stringifyJson } from '@/brp/json'
 import { entityLabel, type Connection, type EntityId } from '@/brp/world'
 import { Console, Pill } from '@/components/Console'
 import { Pager } from '@/components/Pager'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Query } from '@/query/model'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
@@ -40,6 +41,9 @@ export function QueryView({ connection, active }: QueryViewProps) {
     intervalMs: active ? intervalMs : 0,
     run,
   })
+
+  const refresh = useCallback(() => setRun((count) => count + 1), [])
+  useRefreshOnChange(refresh, active)
 
   function runQuery(next: Query) {
     setQuery(next)
@@ -90,11 +94,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
               <Inspector
                 connection={connection}
                 entity={selected}
-                onChanged={() => setRun((count) => count + 1)}
-                onDespawned={() => {
-                  setSelected(undefined)
-                  setRun((count) => count + 1)
-                }}
+                onDespawned={() => setSelected(undefined)}
               />
             )
           }

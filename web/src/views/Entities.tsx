@@ -1,17 +1,29 @@
 import { useCallback, useState } from 'react'
-import { entityLabel, type EntityId, listEntities, spawnEntity, type Connection } from '@/brp/world'
+import {
+  entityLabel,
+  type EntityId,
+  listEntities,
+  NAME_COMPONENT,
+  spawnEntity,
+  type Connection,
+} from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Pager } from '@/components/Pager'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
 import { useLoad } from '@/lib/useLoad'
+import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
-export function Entities({ connection }: { connection: Connection }) {
+const WATCHED_TYPES = [NAME_COMPONENT]
+
+export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
   const load = useCallback(() => listEntities(client), [client])
   const entities = useLoad(load)
+  const notifyChange = useNotifyWorldChange()
+  useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
 
@@ -25,7 +37,7 @@ export function Entities({ connection }: { connection: Connection }) {
 
   async function spawn() {
     setSelected(await spawnEntity(client, 'New entity'))
-    entities.reload()
+    notifyChange(ANY_TYPE)
   }
 
   const all = entities.data ?? []
@@ -55,11 +67,7 @@ export function Entities({ connection }: { connection: Connection }) {
           <Inspector
             connection={connection}
             entity={selected}
-            onChanged={entities.reload}
-            onDespawned={() => {
-              setSelected(undefined)
-              entities.reload()
-            }}
+            onDespawned={() => setSelected(undefined)}
           />
         )
       }

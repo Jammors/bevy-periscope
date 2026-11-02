@@ -1,6 +1,13 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { entityLabel, listHierarchy, type Connection, type EntityId } from '@/brp/world'
+import {
+  CHILD_OF_COMPONENT,
+  entityLabel,
+  listHierarchy,
+  NAME_COMPONENT,
+  type Connection,
+  type EntityId,
+} from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,10 +22,13 @@ import {
   type TreeNode,
 } from '@/hierarchy/tree'
 import { useLoad } from '@/lib/useLoad'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
 import { Inspector } from '@/views/Inspector'
 
-type MapViewProps = { connection: Connection; switcher: ReactNode }
+type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
+
+const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT]
 
 /** Below this many roots, the map opens with each one expanded. */
 const AUTO_EXPAND_ROOTS = 10
@@ -79,10 +89,11 @@ function NodeCard({ node, x, y, selected, onPath, open, onSelect, onToggle }: No
   )
 }
 
-export function HierarchyMap({ connection, switcher }: MapViewProps) {
+export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
   const { client } = connection
   const load = useCallback(() => listHierarchy(client), [client])
   const hierarchy = useLoad(load)
+  useRefreshOnChange(hierarchy.reload, active, WATCHED_TYPES)
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map())
   const [shown, setShown] = useState<Map<string, number>>(new Map())
   const [selected, setSelected] = useState<EntityId>()
@@ -145,11 +156,7 @@ export function HierarchyMap({ connection, switcher }: MapViewProps) {
           <Inspector
             connection={connection}
             entity={selected}
-            onChanged={hierarchy.reload}
-            onDespawned={() => {
-              setSelected(undefined)
-              hierarchy.reload()
-            }}
+            onDespawned={() => setSelected(undefined)}
           />
         )
       }

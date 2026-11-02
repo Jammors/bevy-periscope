@@ -2,6 +2,7 @@ import type { BrpClient } from '@/brp/client'
 import type { Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
+export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
 export const CHILD_OF_COMPONENT = 'bevy_ecs::hierarchy::ChildOf'
 export const CHILDREN_COMPONENT = 'bevy_ecs::hierarchy::Children'
 
