@@ -4,7 +4,11 @@ const ci = Boolean(process.env.CI)
 
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: 'http://localhost:5173' },
+  use: {
+    baseURL: 'http://localhost:5173',
+    // CI has no GPU, and the globe needs WebGL, so Chromium draws it in software.
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+  },
   webServer: [
     { command: 'bun run dev', url: 'http://localhost:5173', reuseExistingServer: true },
     {

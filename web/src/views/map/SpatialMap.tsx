@@ -33,6 +33,8 @@ import {
   loadSource,
   type PositionSource,
   saveSource,
+  sourceKey,
+  sourceLabel,
 } from '@/map/positionSource'
 import {
   AUTO_TYPE_LIMIT,
@@ -57,7 +59,7 @@ import {
   zoomAt,
 } from '@/map/spatial'
 import { nextPollDelay } from '@/query/run'
-import { type Registry, resolveComponent, shortName } from '@/schema/registry'
+import { resolveComponent } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 
 const CANVAS_HEIGHT = 720
@@ -75,15 +77,6 @@ const DEFAULT_LIVE_MS = 1000
 
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
 const CUSTOM_SOURCE = 'custom'
-
-function sourceKey({ component, path }: PositionSource) {
-  return `${component}|${path}`
-}
-
-function sourceLabel(registry: Registry, { component, path }: PositionSource) {
-  const name = shortName(registry, component)
-  return path === '' ? name : `${name}.${path}`
-}
 
 export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection

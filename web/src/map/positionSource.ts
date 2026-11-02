@@ -1,6 +1,7 @@
 import type { BrpClient } from '@/brp/client'
 import type { EntityDetails, QueryRow } from '@/brp/world'
 import { sampleEvenly } from '@/map/archetypes'
+import { type Registry, shortName } from '@/schema/registry'
 
 export const GLOBAL_TRANSFORM = 'bevy_transform::components::global_transform::GlobalTransform'
 
@@ -20,6 +21,15 @@ export type PositionSource = { component: string; path: string }
 export type DetectedSource = PositionSource & { count: number }
 
 export const DEFAULT_SOURCE: PositionSource = { component: GLOBAL_TRANSFORM, path: '' }
+
+export function sourceKey({ component, path }: PositionSource) {
+  return `${component}|${path}`
+}
+
+export function sourceLabel(registry: Registry, { component, path }: PositionSource) {
+  const name = shortName(registry, component)
+  return path === '' ? name : `${name}.${path}`
+}
 
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
@@ -113,19 +123,29 @@ export async function detectSources(client: BrpClient) {
 }
 
 const storageKey = (url: string) => `periscope-position:${url}`
+const globeStorageKey = (url: string) => `periscope-globe-position:${url}`
 
-/** The source chosen for this app last time, if the browser still has it. */
-export function loadSource(url: string, storage?: Pick<Storage, 'getItem'>): PositionSource {
+function readSaved(key: string, storage?: Pick<Storage, 'getItem'>) {
   try {
-    const saved = (storage ?? localStorage).getItem(storageKey(url))
+    const saved = (storage ?? localStorage).getItem(key)
     const parsed: unknown = saved === null ? undefined : JSON.parse(saved)
     const { component, path } = (parsed ?? {}) as Partial<PositionSource>
     return typeof component === 'string' && typeof path === 'string'
       ? { component, path }
-      : DEFAULT_SOURCE
+      : undefined
   } catch {
-    return DEFAULT_SOURCE
+    return undefined
   }
+}
+
+/** The source chosen for this app last time, if the browser still has it. */
+export function loadSource(url: string, storage?: Pick<Storage, 'getItem'>): PositionSource {
+  return readSaved(storageKey(url), storage) ?? DEFAULT_SOURCE
+}
+
+/** The globe keeps its own choice, because game units and coordinates rarely share a source. */
+export function loadGlobeSource(url: string, storage?: Pick<Storage, 'getItem'>) {
+  return readSaved(globeStorageKey(url), storage)
 }
 
 export function saveSource(
@@ -135,6 +155,18 @@ export function saveSource(
 ) {
   try {
     ;(storage ?? localStorage).setItem(storageKey(url), JSON.stringify(source))
+  } catch {
+    // Without storage, the choice lasts until the page closes.
+  }
+}
+
+export function saveGlobeSource(
+  url: string,
+  source: PositionSource,
+  storage?: Pick<Storage, 'setItem'>,
+) {
+  try {
+    ;(storage ?? localStorage).setItem(globeStorageKey(url), JSON.stringify(source))
   } catch {
     // Without storage, the choice lasts until the page closes.
   }

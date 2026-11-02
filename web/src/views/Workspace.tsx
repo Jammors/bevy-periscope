@@ -34,7 +34,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
     <WorldChangesProvider>
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh gap-0">
       <header className="border-b">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8">
           <h1 className="text-lg font-semibold tracking-tight">Bevy Periscope</h1>
           <TabsList
             variant="line"
@@ -69,7 +69,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
         </p>
       )}
 
-      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-8 md:px-8">
+      <main className="w-full min-w-0 flex-1 px-4 py-8 md:px-8">
         <div className="mb-6 flex flex-col gap-3">
           <Eyebrow>{connection.url.replace(/^https?:\/\//, '')}</Eyebrow>
           <h2 className="text-[32px]/[1.08] font-semibold tracking-[-0.03em] md:text-[44px]/[1.08]">

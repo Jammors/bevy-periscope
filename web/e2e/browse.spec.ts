@@ -26,7 +26,7 @@ test('pages through entities and inspects one', async ({ page }) => {
 test('refreshing keeps the entity table on screen', async ({ page }) => {
   await expect(page.getByRole('row')).toHaveCount(51)
 
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await page.getByRole('tabpanel', { name: 'Entities' }).getByRole('button', { name: 'Refresh' }).click()
 
   await expect(page.getByRole('row')).toHaveCount(51)
 })

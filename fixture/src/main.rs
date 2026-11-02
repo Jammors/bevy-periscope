@@ -279,6 +279,16 @@ fn main() {
         .run();
 }
 
+/// Spreads units evenly over a disc of central Africa, which is all on land.
+fn unit_location(i: u32, count: u32) -> (f64, f64) {
+    const GOLDEN_ANGLE: f64 = 137.508;
+    const CENTRE: (f64, f64) = (24.0, 5.0);
+    const RADIUS_DEGREES: f64 = 15.0;
+    let distance = RADIUS_DEGREES * ((f64::from(i) + 0.5) / f64::from(count)).sqrt();
+    let (sin, cos) = (f64::from(i) * GOLDEN_ANGLE).to_radians().sin_cos();
+    (CENTRE.0 + distance * cos, CENTRE.1 + distance * sin)
+}
+
 /// Units form a three-level hierarchy: every hundredth unit leads the ninety-nine
 /// after it, through a squad leader at each ten.
 fn spawn_entities(mut commands: Commands, count: u32) {
@@ -294,7 +304,7 @@ fn spawn_entities(mut commands: Commands, count: u32) {
             Position(unit_transform(i).translation),
             unit_transform(i),
         ));
-        let (lon, lat) = (-3.0 + f64::from(i % 10) * 0.5, 51.0 + f64::from(i / 10) * 0.25);
+        let (lon, lat) = unit_location(i, count);
         entity.insert(GeoPosition(geo_types::Point::new(lon, lat)));
         if i % 2 == 0 {
             entity.insert(GeoCoord(geo_types::Coord { x: lon, y: lat }));

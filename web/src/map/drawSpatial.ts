@@ -15,8 +15,8 @@ import {
 
 export const RULER_SIZE = 24
 
-const LARGE_NODE = 4.5
-const SMALL_NODE = 2.5
+const LARGE_NODE = 7
+const SMALL_NODE = 3.5
 /** Beyond this many on screen, smaller nodes stop them merging into a blob. */
 const CROWDED = 4000
 /** With more names than this on screen, labels would only add noise. */
