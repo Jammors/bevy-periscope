@@ -34,6 +34,7 @@
     --color-surface-2: var(--ps-surface-2);
     --color-surface-3: var(--ps-surface-3);
     --color-border-control: var(--ps-border-control);
+    --color-border-strong: var(--ps-border-strong);
     --color-text-secondary: var(--ps-text-secondary);
     --color-text-tertiary: var(--ps-text-tertiary);
     --color-accent-hover: var(--ps-accent-hover);
@@ -82,6 +83,7 @@
     --ps-surface-2: #0f151e;
     --ps-surface-3: #18222f;
     --ps-border-control: #5f6e80;
+    --ps-border-strong: #243041;
     --ps-text-secondary: #9aa6b4;
     --ps-text-tertiary: #8391a1;
     --ps-accent-hover: #83eedd;

@@ -21,6 +21,11 @@ const SMALL_NODE = 3.5
 const CROWDED = 4000
 /** With more names than this on screen, labels would only add noise. */
 const MAX_NAMED = 90
+/** Above this many on screen, only the selected node pulses. */
+export const PULSE_LIMIT = 1500
+/** A ring's radius in pixels as it starts, and how far it grows. */
+export const RING_START = 8
+export const RING_GROWTH = 16
 /** Colours in legend order, with the last for Other. */
 export const CATEGORY_COLORS = [
   '--ps-category-1',
@@ -40,6 +45,12 @@ export function categoryColor(legend: TypeMap['legend'], label: string) {
   }
   const index = legend.findIndex((entry) => entry.label === label)
   return CATEGORY_COLORS[index] ?? OTHER_COLOR
+}
+
+/** The colour of an entity's node, as a CSS variable. */
+export function nodeColor(types: TypeMap | undefined, key: string) {
+  const label = types?.labels.get(key)
+  return label === undefined ? DEFAULT_COLOR : categoryColor(types?.legend ?? [], label)
 }
 
 export type DrawOptions = {
@@ -130,6 +141,45 @@ function drawRulers(
   }
 }
 
+export type PulseOptions = Pick<
+  DrawOptions,
+  'entities' | 'points' | 'view' | 'selectedKey' | 'types' | 'width' | 'height'
+> & { spread: number; opacity: number }
+
+/** Draws the rings around nodes on their own canvas, so the map itself isn't redrawn. */
+export function drawPulse(canvas: HTMLCanvasElement, options: PulseOptions) {
+  const { entities, points, view, selectedKey, types, width, height, spread, opacity } = options
+  const context = canvas.getContext('2d')
+  if (!context) {
+    return
+  }
+  const ratio = window.devicePixelRatio || 1
+  if (canvas.width !== width * ratio) canvas.width = width * ratio
+  if (canvas.height !== height * ratio) canvas.height = height * ratio
+  context.setTransform(ratio, 0, 0, ratio, 0, 0)
+  context.clearRect(0, 0, width, height)
+
+  const screens = points.flatMap((point, index) => {
+    const { x, y } = toScreen(point, view)
+    const visible = x >= RULER_SIZE && x <= width && y >= 0 && y <= height - RULER_SIZE
+    return visible ? [{ x, y, index }] : []
+  })
+  const everyNode = screens.length <= PULSE_LIMIT
+  const radius = RING_START + spread * RING_GROWTH
+  context.lineWidth = 1
+  context.globalAlpha = opacity
+  for (const { x, y, index } of screens) {
+    const { key } = entities[index]
+    const selected = key === selectedKey
+    if (everyNode || selected) {
+      context.strokeStyle = css(canvas, selected ? '--primary' : nodeColor(types, key))
+      context.beginPath()
+      context.arc(x, y, radius, 0, Math.PI * 2)
+      context.stroke()
+    }
+  }
+}
+
 export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
   const { entities, points, parents, view, showLinks, selectedKey, types, width, height } = options
   const ratio = window.devicePixelRatio || 1
@@ -167,8 +217,7 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
   const radius = crowded ? SMALL_NODE : LARGE_NODE
   const groups = new Map<string, number[]>()
   for (const index of visible) {
-    const label = types?.labels.get(entities[index].key)
-    const color = label === undefined ? DEFAULT_COLOR : categoryColor(types?.legend ?? [], label)
+    const color = nodeColor(types, entities[index].key)
     const group = groups.get(color)
     if (group) {
       group.push(index)
@@ -195,10 +244,13 @@ export function drawSpatial(canvas: HTMLCanvasElement, options: DrawOptions) {
   const selected = entities.findIndex(({ key }) => key === selectedKey)
   if (selected !== -1) {
     const { x, y } = screens[selected]
+    // Hollow, so the selection stands apart from the filled nodes around it.
+    context.fillStyle = css(canvas, '--background')
     context.strokeStyle = css(canvas, '--primary')
     context.lineWidth = 2
     context.beginPath()
-    context.arc(x, y, radius + 4, 0, Math.PI * 2)
+    context.arc(x, y, radius, 0, Math.PI * 2)
+    context.fill()
     context.stroke()
   }
 

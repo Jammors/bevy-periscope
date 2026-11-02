@@ -1,5 +1,4 @@
 import {
-  type FormEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -11,72 +10,65 @@ import {
 } from 'react'
 import {
   CHILD_OF_COMPONENT,
-  entityLabel,
   NAME_COMPONENT,
   TRANSFORM_COMPONENT,
   type Connection,
   type EntityId,
 } from '@/brp/world'
-import { ComponentPicker } from '@/components/ComponentPicker'
 import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
+import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { categoryColor, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
+import { drawPulse, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
 import {
   DEFAULT_SOURCE,
   detectSources,
   loadSource,
   type PositionSource,
   saveSource,
-  sourceKey,
   sourceLabel,
 } from '@/map/positionSource'
 import {
-  AUTO_TYPE_LIMIT,
   bestPlane,
   fitView,
   focusView,
   formatUnits,
   gridStep,
-  listEntityTypes,
   listSpatial,
   nearestPoint,
   parentIndexes,
   type Plane,
   type Point,
   project,
-  searchEntities,
   type SpatialEntity,
+  toScreen,
   toWorld,
-  type TypeMap,
   type View,
   worldCoordinates,
   zoomAt,
 } from '@/map/spatial'
-import { nextPollDelay } from '@/query/run'
-import { resolveComponent } from '@/schema/registry'
+import { useEntityTypes } from '@/map/useEntityTypes'
 import { Inspector } from '@/views/Inspector'
+import {
+  CustomSourceForm,
+  EntitySearch,
+  LiveSelect,
+  MapTooltip,
+  SourceSelect,
+  TypeLegend,
+} from '@/views/map/mapControls'
 
 const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
-const LIVE_OPTIONS = [
-  { label: 'Live: off', intervalMs: 0 },
-  { label: 'Live: 250ms', intervalMs: 250 },
-  { label: 'Live: 1s', intervalMs: 1000 },
-  { label: 'Live: 5s', intervalMs: 5000 },
-]
-const DEFAULT_LIVE_MS = 1000
-
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
-const CUSTOM_SOURCE = 'custom'
 
 export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
@@ -87,22 +79,16 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const detect = useCallback(() => detectSources(client), [client])
   const detected = useLoad(detect)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const rings = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
   const [chosenPlane, setPlane] = useState<Plane>()
   const [showLinks, setShowLinks] = useState(true)
   const [viewOverride, setViewOverride] = useState<View>()
-  const [hover, setHover] = useState<{ index: number; at: Point }>()
+  const [hover, setHover] = useState<number>()
   const [cursor, setCursor] = useState<Point>()
-  const [search, setSearch] = useState('')
-  const [types, setTypes] = useState<TypeMap>()
-  const [typesError, setTypesError] = useState<string>()
   const [customOpen, setCustomOpen] = useState(false)
-  const [customComponent, setCustomComponent] = useState('')
-  const [customPath, setCustomPath] = useState('')
-  const [customError, setCustomError] = useState<string>()
   const [selected, setSelected] = useState<EntityId>()
-  const [chosenInterval, setChosenInterval] = useState<number>()
 
   const entities = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
   const plane = chosenPlane ?? bestPlane(entities)
@@ -113,45 +99,33 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   }, [points, width])
   const view = viewOverride ?? fitted
   const selectedKey = selected === undefined ? undefined : String(selected)
-  const results = useMemo(() => searchEntities(entities, search), [entities, search])
   const parents = useMemo(() => parentIndexes(entities), [entities])
   const entityCount = entities.length
-  // Every update reads the whole map, so a big world has to opt in.
-  const intervalMs = chosenInterval ?? (entityCount <= AUTO_TYPE_LIMIT ? DEFAULT_LIVE_MS : 0)
-  const loadMs = spatial.data?.durationMs
-  const pollDelayMs =
-    intervalMs > 0 && loadMs !== undefined ? nextPollDelay(intervalMs, loadMs) : undefined
-  const { status, reload } = spatial
-
-  useEffect(() => {
-    if (!active || pollDelayMs === undefined || status !== 'ready' || width === 0) {
-      return
-    }
-    const timer = setTimeout(() => {
+  const { types, error: typesError, load: loadTypes } = useEntityTypes(
+    connection,
+    source.component,
+    entityCount,
+  )
+  const live = useLive({
+    count: entityCount,
+    loadMs: spatial.data?.durationMs,
+    running: active && spatial.status === 'ready' && width > 0,
+    onTick: () => {
       // Holds the framing still, so the view doesn't shift as points move.
       if (entityCount > 0) {
         setViewOverride((current) => current ?? view)
         setPlane((current) => current ?? plane)
       }
-      reload()
-    }, pollDelayMs)
-    return () => clearTimeout(timer)
-  }, [active, entityCount, plane, pollDelayMs, reload, status, view, width])
+      spatial.reload()
+    },
+  })
 
-  const loadTypes = useCallback(async () => {
-    try {
-      setTypes(await listEntityTypes(client, registry, source.component))
-      setTypesError(undefined)
-    } catch (caught) {
-      setTypesError(caught instanceof Error ? caught.message : String(caught))
+  usePulse(active && width > 0, ({ spread, opacity }) => {
+    if (rings.current) {
+      const options = { entities, points, view, selectedKey, types, width, height: CANVAS_HEIGHT }
+      drawPulse(rings.current, { ...options, spread, opacity })
     }
-  }, [client, registry, source.component])
-
-  useEffect(() => {
-    if (entityCount > 0 && entityCount <= AUTO_TYPE_LIMIT) {
-      void loadTypes()
-    }
-  }, [entityCount, loadTypes])
+  })
 
   useEffect(() => {
     const element = canvas.current?.parentElement
@@ -199,35 +173,14 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     saveSource(connection.url, next)
     setPlane(undefined)
     setViewOverride(undefined)
-    setTypes(undefined)
     setSelected(undefined)
     setCustomOpen(false)
-  }
-
-  function applyCustomSource(event: FormEvent) {
-    event.preventDefault()
-    const component = resolveComponent(registry, customComponent)
-    if (component) {
-      chooseSource({ component, path: customPath.trim() })
-    } else {
-      setCustomError(`Unknown component: ${customComponent || '(empty)'}`)
-    }
-  }
-
-  function handleSourceChange(value: string) {
-    if (value === CUSTOM_SOURCE) {
-      setCustomOpen(true)
-      return
-    }
-    const [component, path] = value.split('|')
-    chooseSource({ component, path })
   }
 
   function focusOn(entity: SpatialEntity) {
     const index = entities.indexOf(entity)
     setViewOverride(focusView(points[index], view, width, CANVAS_HEIGHT))
     setSelected(entity.id)
-    setSearch('')
   }
 
   function handlePointerMove(event: PointerEvent) {
@@ -247,8 +200,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       }
       return
     }
-    const index = nearestPoint(points, view, at)
-    setHover(index === undefined ? undefined : { index, at })
+    setHover(nearestPoint(points, view, at))
   }
 
   function handlePointerUp(event: PointerEvent) {
@@ -273,10 +225,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     )
   }
 
-  const hovered = hover && entities[hover.index]
-  const sources = [DEFAULT_SOURCE, source, ...(detected.data ?? [])].filter(
-    (option, i, all) => all.findIndex((other) => sourceKey(other) === sourceKey(option)) === i,
-  )
+  const hovered = hover === undefined ? undefined : entities[hover]
   const step = gridStep(view.scale)
   const coordinates = cursor && worldCoordinates(cursor, plane)
   const linked = entities.filter(({ parentKey }) => parentKey !== undefined).length
@@ -296,18 +245,15 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             />
             <Label htmlFor="spatial-links">Parent links</Label>
           </div>
-          <NativeSelect
-            aria-label="Position from"
-            value={customOpen ? CUSTOM_SOURCE : sourceKey(source)}
-            onChange={(event) => handleSourceChange(event.target.value)}
-          >
-            {sources.map((option) => (
-              <NativeSelectOption key={sourceKey(option)} value={sourceKey(option)}>
-                {sourceLabel(registry, option)}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value={CUSTOM_SOURCE}>Custom…</NativeSelectOption>
-          </NativeSelect>
+          <SourceSelect
+            connection={connection}
+            label="Position from"
+            value={source}
+            options={[DEFAULT_SOURCE, source, ...(detected.data ?? [])]}
+            customOpen={customOpen}
+            onChoose={chooseSource}
+            onCustom={() => setCustomOpen(true)}
+          />
           <NativeSelect
             aria-label="Plane"
             value={plane}
@@ -319,17 +265,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             <NativeSelectOption value="xy">XY plane</NativeSelectOption>
             <NativeSelectOption value="xz">XZ plane</NativeSelectOption>
           </NativeSelect>
-          <NativeSelect
-            aria-label="Live map"
-            value={intervalMs}
-            onChange={(event) => setChosenInterval(Number(event.target.value))}
-          >
-            {LIVE_OPTIONS.map((option) => (
-              <NativeSelectOption key={option.intervalMs} value={option.intervalMs}>
-                {option.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <LiveSelect value={live.intervalMs} onChange={live.choose} />
           <Button variant="outline" size="sm" onClick={() => setViewOverride(undefined)}>
             Fit
           </Button>
@@ -356,45 +292,12 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         {
           label: 'Load time',
           value: spatial.data ? `${Math.round(spatial.data.durationMs)}ms` : '–',
-          note:
-            pollDelayMs !== undefined && pollDelayMs > intervalMs
-              ? 'live slowed to protect the app'
-              : 'can pause the app',
+          note: live.slowed ? 'live slowed to protect the app' : 'can pause the app',
           alert: true,
         },
       ]}
     >
-      {customOpen && (
-        <form
-          className="flex flex-wrap items-center gap-2 border-b px-5 py-3"
-          onSubmit={applyCustomSource}
-        >
-          <ComponentPicker
-            label="Position component"
-            className="min-w-48 flex-1"
-            registry={registry}
-            placeholder="Component"
-            value={customComponent}
-            onChange={setCustomComponent}
-            onPick={(type) => setCustomComponent(type.typePath)}
-          />
-          <Input
-            aria-label="Position field"
-            className="max-w-56 min-w-32 flex-1"
-            placeholder="Field, like location"
-            value={customPath}
-            onChange={(event) => setCustomPath(event.target.value)}
-          />
-          <Button type="submit" size="sm">
-            Use position
-          </Button>
-          {customError && (
-            <p role="alert" className="w-full text-xs text-destructive">
-              {customError}
-            </p>
-          )}
-        </form>
-      )}
+      {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
       <div className="relative overflow-hidden" style={{ height: CANVAS_HEIGHT }}>
         <canvas
           ref={canvas}
@@ -409,6 +312,11 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             setCursor(undefined)
           }}
           onWheel={handleWheel}
+        />
+        <canvas
+          ref={rings}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full"
         />
         {spatial.data && entities.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
@@ -437,79 +345,16 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             />
           </div>
         </div>
-        <div className="absolute top-3 left-9 flex w-60 flex-col gap-1">
-          <Input
-            aria-label="Find an entity"
-            className="bg-card"
-            placeholder="Find an entity"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && results[0]) focusOn(results[0])
-            }}
+        <EntitySearch entities={entities} onPick={focusOn} />
+        <TypeLegend types={types} error={typesError} count={entityCount} onLoad={loadTypes} />
+        {hover !== undefined && hovered && (
+          <MapTooltip
+            at={toScreen(points[hover], view)}
+            mapWidth={width}
+            name={hovered.name}
+            id={hovered.id}
+            type={types?.labels.get(hovered.key)}
           />
-          {search.trim() !== '' && results.length === 0 && (
-            <p className="rounded-md border bg-popover p-2 text-[13px] text-text-secondary">
-              No plotted entities match. Only entities with a position appear here.
-            </p>
-          )}
-          {results.length > 0 && (
-            <ul className="rounded-md border bg-popover p-1">
-              {results.map((entity) => (
-                <li key={entity.key}>
-                  <button
-                    type="button"
-                    className="flex w-full justify-between gap-2 rounded-sm px-2 py-1 text-left text-[13px] hover:bg-accent"
-                    onClick={() => focusOn(entity)}
-                  >
-                    <span className="truncate">{entity.name}</span>
-                    <span className="font-mono text-[11px] text-text-tertiary">
-                      {entityLabel(entity.id)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="absolute top-3 right-3 flex max-w-56 flex-col gap-1 rounded-md bg-card/90 p-2">
-          {types ? (
-            types.legend.map(({ label, count }) => (
-              <p key={label} className="flex items-center gap-2 text-xs">
-                <span
-                  aria-hidden
-                  data-testid="legend-swatch"
-                  className="size-2.5 shrink-0 rounded-full"
-                  style={{ background: `var(${categoryColor(types.legend, label)})` }}
-                />
-                <span className="truncate">{label}</span>
-                <span className="ml-auto font-mono text-[11px] text-text-tertiary">{count}</span>
-              </p>
-            ))
-          ) : entityCount > AUTO_TYPE_LIMIT ? (
-            <>
-              <Button variant="outline" size="sm" onClick={loadTypes}>
-                Colour by type
-              </Button>
-              <p className="text-xs text-text-secondary">This can briefly pause a large app.</p>
-            </>
-          ) : (
-            entityCount > 0 && <p className="text-xs text-text-secondary">Loading types…</p>
-          )}
-          {typesError && (
-            <p role="alert" className="text-xs break-all text-destructive">
-              {typesError}
-            </p>
-          )}
-        </div>
-        {hover && hovered && (
-          <span
-            className="pointer-events-none absolute rounded-sm border bg-popover px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap"
-            style={{ left: hover.at.x + 12, top: hover.at.y - 28 }}
-          >
-            {hovered.name ?? 'Unnamed'} · {entityLabel(hovered.id)}
-            {types?.labels.get(hovered.key) ? ` · ${types.labels.get(hovered.key)}` : ''}
-          </span>
         )}
       </div>
     </Console>
