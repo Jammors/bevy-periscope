@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
-import { entityLabel, listEntities, type Connection } from '@/brp/world'
+import { entityLabel, type EntityId, listEntities, type Connection } from '@/brp/world'
+import { Pager } from '@/components/Pager'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
@@ -11,7 +12,7 @@ export function Entities({ connection }: { connection: Connection }) {
   const load = useCallback(() => listEntities(client), [client])
   const entities = useLoad(load)
   const [requestedPage, setPage] = useState(0)
-  const [selected, setSelected] = useState<number>()
+  const [selected, setSelected] = useState<EntityId>()
 
   if (entities.status === 'failed') {
     return (
@@ -45,7 +46,7 @@ export function Entities({ connection }: { connection: Connection }) {
           <TableBody>
             {rows.map(({ id, name }) => (
               <TableRow
-                key={id}
+                key={String(id)}
                 data-state={id === selected ? 'selected' : undefined}
                 className="cursor-pointer"
                 onClick={() => setSelected(id)}
@@ -56,22 +57,7 @@ export function Entities({ connection }: { connection: Connection }) {
             ))}
           </TableBody>
         </Table>
-        <div className="flex items-center justify-between gap-2">
-          <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
-            Previous
-          </Button>
-          <p className="text-sm text-muted-foreground">
-            Page {page + 1} of {pageCount}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === pageCount - 1}
-            onClick={() => setPage(page + 1)}
-          >
-            Next
-          </Button>
-        </div>
+        <Pager page={page} pageCount={pageCount} onPageChange={setPage} />
       </section>
 
       <section className="min-w-0">

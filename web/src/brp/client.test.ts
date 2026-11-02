@@ -5,15 +5,17 @@ type Request = { id: number; method: string; params?: unknown }
 
 function fakeFetch(respond: (request: Request) => unknown) {
   const requests: Request[] = []
+  const bodies: string[] = []
   const fetchFn = (async (_url: string, init: RequestInit) => {
+    bodies.push(init.body as string)
     const request = JSON.parse(init.body as string) as Request
     requests.push(request)
     return Response.json({ jsonrpc: '2.0', id: request.id, ...(respond(request) as object) })
   }) as unknown as typeof fetch
-  return { fetchFn, requests }
+  return { fetchFn, requests, bodies }
 }
 
-describe('createBrpClient', () => {
+describe('call', () => {
   test('sends a JSON-RPC request and returns its result', async () => {
     const { fetchFn, requests } = fakeFetch(() => ({ result: ['A'] }))
     const client = createBrpClient('http://brp', fetchFn)
@@ -47,46 +49,50 @@ describe('createBrpClient', () => {
 
     expect(await createBrpClient('http://brp', fetchFn).call('a')).toBe(0)
   })
+
+  test('sends and receives large entity IDs exactly', async () => {
+    const large = 18446744073709551615n
+    const bodies: string[] = []
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      bodies.push(init.body as string)
+      return new Response(`{"jsonrpc":"2.0","id":1,"result":{"entity":${large}}}`)
+    }) as unknown as typeof fetch
+    const client = createBrpClient('http://brp', fetchFn)
+
+    const result = await client.call<{ entity: bigint }>('a', { entity: large })
+
+    expect(result.entity).toBe(large)
+    expect(bodies[0]).toContain(`"entity":${large}`)
+  })
 })
 
-describe('batch', () => {
-  function respondWith(order: (ids: number[]) => number[]) {
-    return (async (_url: string, init: RequestInit) => {
-      const requests = JSON.parse(init.body as string) as { id: number; params: number }[]
-      const params = new Map(requests.map((request) => [request.id, request.params]))
-      return Response.json(
-        order(requests.map((request) => request.id)).map((id) => {
-          const value = params.get(id)!
-          return value < 0
-            ? { id, error: { code: 7, message: 'negative' } }
-            : { id, result: value * 2 }
-        }),
-      )
-    }) as unknown as typeof fetch
-  }
+describe('callAll', () => {
+  test('reports each result separately, in order', async () => {
+    const { fetchFn, requests } = fakeFetch((request) => {
+      const value = request.params as number
+      return value < 0 ? { error: { code: 7, message: 'negative' } } : { result: value * 2 }
+    })
+    const client = createBrpClient('http://brp', fetchFn)
 
-  test('reports each result separately', async () => {
-    const client = createBrpClient('http://brp', respondWith((ids) => ids))
-
-    const [first, second] = await client.batch<number>('a', [1, -1])
+    const [first, second] = await client.callAll<number>('a', [1, -1])
 
     expect(first).toEqual({ ok: true, value: 2 })
     expect(second).toMatchObject({ ok: false, error: { code: 7 } })
+    expect(requests).toHaveLength(2)
   })
 
-  test('matches results to requests when responses are reordered', async () => {
-    const client = createBrpClient('http://brp', respondWith((ids) => ids.toReversed()))
+  test('rejects when the server cannot be reached', async () => {
+    const fetchFn = (async () => {
+      throw new TypeError('Failed to fetch')
+    }) as unknown as typeof fetch
 
-    expect(await client.batch<number>('a', [1, 2])).toEqual([
-      { ok: true, value: 2 },
-      { ok: true, value: 4 },
-    ])
+    await expect(createBrpClient('http://brp', fetchFn).callAll('a', [1])).rejects.toThrow(TypeError)
   })
 
   test('sends nothing for an empty list', async () => {
     const { fetchFn, requests } = fakeFetch(() => ({ result: null }))
 
-    expect(await createBrpClient('http://brp', fetchFn).batch('a', [])).toEqual([])
+    expect(await createBrpClient('http://brp', fetchFn).callAll('a', [])).toEqual([])
     expect(requests).toHaveLength(0)
   })
 })

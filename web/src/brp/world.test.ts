@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { BrpError, type BatchResult, type BrpClient } from './client'
+import { BrpError, type BrpClient, type CallResult } from './client'
 import { connect, entityLabel, inspectEntity, listEntities, listResources } from './world'
 
 type Handlers = {
   call?: Record<string, unknown>
-  batch?: BatchResult<unknown>[]
+  callAll?: CallResult<unknown>[]
 }
 
-function fakeClient({ call = {}, batch = [] }: Handlers): BrpClient & { params: unknown[] } {
+function fakeClient({ call = {}, callAll = [] }: Handlers): BrpClient & { params: unknown[] } {
   const params: unknown[] = []
   return {
     params,
@@ -15,7 +15,7 @@ function fakeClient({ call = {}, batch = [] }: Handlers): BrpClient & { params: 
       params.push(methodParams)
       return call[method] as T
     },
-    batch: async <T,>() => batch as BatchResult<T>[],
+    callAll: async <T,>() => callAll as CallResult<T>[],
   }
 }
 
@@ -67,7 +67,7 @@ describe('listResources', () => {
   test('skips registered resources that are absent from the world', async () => {
     const client = fakeClient({
       call: { 'world.list_resources': ['game::Present', 'game::Absent'] },
-      batch: [
+      callAll: [
         { ok: true, value: { value: 3 } },
         { ok: false, error: new BrpError(-23501, 'Resource not registered') },
       ],
@@ -79,7 +79,7 @@ describe('listResources', () => {
   test('keeps a resource that failed for another reason', async () => {
     const client = fakeClient({
       call: { 'world.list_resources': ['game::Broken'] },
-      batch: [{ ok: false, error: new BrpError(-23502, 'Cannot serialize') }],
+      callAll: [{ ok: false, error: new BrpError(-23502, 'Cannot serialize') }],
     })
 
     expect(await listResources(client)).toEqual([
@@ -93,5 +93,9 @@ describe('entityLabel', () => {
     expect(entityLabel(4294967258)).toBe('37v0')
     expect(entityLabel(4294967295)).toBe('0v0')
     expect(entityLabel(2 * 2 ** 32 + 4294967258)).toBe('37v2')
+  })
+
+  test('decodes a generation too large for a number', () => {
+    expect(entityLabel((1n << 53n) + 4294967258n)).toBe('37v2097152')
   })
 })

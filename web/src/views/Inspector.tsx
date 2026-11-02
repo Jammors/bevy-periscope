@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
-import { entityLabel, inspectEntity, type Connection } from '@/brp/world'
+import { entityLabel, inspectEntity, type Connection, type EntityId } from '@/brp/world'
 import { ValueView } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useLoad } from '@/lib/useLoad'
 import { shortName } from '@/schema/registry'
 
-type InspectorProps = { connection: Connection; entity: number }
+type InspectorProps = { connection: Connection; entity: EntityId }
 
 export function Inspector({ connection, entity }: InspectorProps) {
   const { client, registry } = connection

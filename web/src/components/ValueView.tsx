@@ -1,7 +1,9 @@
+import { stringifyJson } from '@/brp/json'
+
 const MAX_ITEMS = 100
 
 function Primitive({ value }: { value: unknown }) {
-  return <span className="font-mono text-xs break-all">{JSON.stringify(value)}</span>
+  return <span className="font-mono text-xs break-all">{stringifyJson(value)}</span>
 }
 
 /** Read-only display of a reflected value. */
