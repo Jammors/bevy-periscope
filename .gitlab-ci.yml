@@ -41,6 +41,17 @@ e2e:
     - bun install --frozen-lockfile
     - bunx playwright install --with-deps chromium
   script:
+    - |
+      echo "DIAG nproc=$(nproc) ulimit_n=$(ulimit -n)"
+      free -m || true
+      echo "DIAG inotify watches=$(cat /proc/sys/fs/inotify/max_user_watches) instances=$(cat /proc/sys/fs/inotify/max_user_instances)"
+      uname -a
+      which -a node bun
+      echo "DIAG files under web: $(find . -type f -not -path './node_modules/*' | wc -l), under repo: $(find .. -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | wc -l)"
+      echo "DIAG vite start"
+      (DEBUG='vite:*' timeout -s KILL 25 bun run dev --host > /tmp/vite.log 2>&1; echo "DIAG vite exit $?" >> /tmp/vite.log) || true
+      tail -n 50 /tmp/vite.log | cut -c1-160
+      echo "DIAG vite end"
     - bun run test:e2e
   artifacts:
     when: on_failure
