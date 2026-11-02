@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canSerialize, componentTypes, groupByCrate, matchesName, type Registry, resolveComponent, shortName } from './registry'
+import { canSerialize, componentTypes, groupByCrate, kindLabel, matchesName, type Registry, resolveComponent, shortName } from './registry'
 
 function type(typePath: string, shortPath: string, reflectTypes: string[]) {
   return { typePath, shortPath, kind: 'Struct', reflectTypes }
@@ -12,6 +12,12 @@ const registry: Registry = {
   'a::Tag': type('a::Tag', 'Tag', ['Component']),
   'b::Tag': type('b::Tag', 'Tag', ['Component']),
 }
+
+test('kindLabel shortens tuple structs and handles unknown types', () => {
+  expect(kindLabel(registry, 'game::Health')).toBe('STRUCT')
+  expect(kindLabel({ a: { typePath: 'a', shortPath: 'a', kind: 'TupleStruct' } }, 'a')).toBe('TUPLE')
+  expect(kindLabel(registry, 'game::Unknown')).toBe('UNKNOWN')
+})
 
 test('shortName falls back to the full path', () => {
   expect(shortName(registry, 'game::Health')).toBe('Health')

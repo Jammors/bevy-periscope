@@ -2,7 +2,7 @@
 // 2^53 would silently lose precision, so they are kept as bigints instead.
 
 /** An integer of 16 or more digits. Text inside strings may also match, which is harmless. */
-const LONG_INTEGER = /[:,[]\s*-?\d{16,}\s*[,\]}]/
+const LONG_INTEGER = /(^|[:,[])\s*-?\d{16,}\s*($|[,\]}])/
 const INTEGER = /^-?\d+$/
 
 type ParseContext = { source?: string }
@@ -27,6 +27,6 @@ export function parseJson(text: string): unknown {
     : JSON.parse(text)
 }
 
-export function stringifyJson(value: unknown) {
-  return JSON.stringify(value, replaceBigInt)
+export function stringifyJson(value: unknown, indent?: number) {
+  return JSON.stringify(value, replaceBigInt, indent)
 }

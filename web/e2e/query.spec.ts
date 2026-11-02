@@ -68,7 +68,7 @@ test('sorts on a value', async ({ page }) => {
 
 test('pages through results and inspects a row', async ({ page }) => {
   await add(page, 'Columns', 'Name')
-  await add(page, 'With', 'Name')
+  await add(page, 'With', 'Health')
   await run(page)
 
   await expect(page.getByText(/^100 matches/)).toBeVisible()

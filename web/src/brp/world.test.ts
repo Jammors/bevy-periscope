@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
-import { connect, describeReadError, entityLabel, inspectEntity, listEntities, listResources } from './world'
+import {
+  connect,
+  describeReadError,
+  entityLabel,
+  inspectEntity,
+  listEntities,
+  listHierarchy,
+  listResources,
+  writeValue,
+} from './world'
 
 type Handlers = {
   call?: Record<string, unknown>
@@ -51,6 +60,26 @@ describe('listEntities', () => {
   })
 })
 
+describe('listHierarchy', () => {
+  test('merges parents and children without repeating an entity', async () => {
+    const CHILD_OF = 'bevy_ecs::hierarchy::ChildOf'
+    const NAME = 'bevy_ecs::name::Name'
+    const middle = { entity: 2, components: { [NAME]: 'Mid', [CHILD_OF]: 1 } }
+    const results = [
+      [middle, { entity: 3, components: { [CHILD_OF]: 2 } }],
+      [{ entity: 1, components: { [NAME]: 'Top' } }, middle],
+    ]
+    const client = fakeClient({})
+    client.call = async <T,>() => results.shift() as T
+
+    expect(await listHierarchy(client)).toEqual([
+      { id: 2, name: 'Mid', parent: 1 },
+      { id: 3, parent: 2 },
+      { id: 1, name: 'Top' },
+    ])
+  })
+})
+
 describe('inspectEntity', () => {
   test('requests every component on the entity', async () => {
     const details = { components: { 'game::Health': 1 }, errors: {} }
@@ -95,6 +124,37 @@ describe('listResources', () => {
     })
 
     expect(await listResources(client)).toEqual([{ typePath: 'game::Opaque', error: message }])
+  })
+})
+
+describe('writeValue', () => {
+  function recordingClient() {
+    const calls: unknown[][] = []
+    const client = fakeClient({})
+    const call = async <T,>(method: string, params?: unknown) => {
+      calls.push([method, params])
+      return undefined as T
+    }
+    return { client: { ...client, call }, calls }
+  }
+
+  test('writes a component field', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { entity: 1, component: 'a::B' }, '.c', 2)
+
+    expect(calls[0]).toEqual([
+      'world.mutate_components',
+      { entity: 1, component: 'a::B', path: '.c', value: 2 },
+    ])
+  })
+
+  test('writes a resource field', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { resource: 'a::B' }, '', 2)
+
+    expect(calls[0]).toEqual(['world.mutate_resources', { resource: 'a::B', path: '', value: 2 }])
   })
 })
 

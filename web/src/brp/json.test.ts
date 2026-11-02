@@ -8,6 +8,10 @@ describe('parseJson', () => {
     })
   })
 
+  test('keeps a bare large integer exact', () => {
+    expect(parseJson('18446744073709551615')).toBe(18446744073709551615n)
+  })
+
   test('leaves safe integers as numbers', () => {
     expect(parseJson('{"entity":4294967258}')).toEqual({ entity: 4294967258 })
   })

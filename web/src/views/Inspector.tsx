@@ -1,62 +1,198 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { describeReadError, entityLabel, inspectEntity, type Connection, type EntityId } from '@/brp/world'
-import { ValueView } from '@/components/ValueView'
+import { Tag } from '@/components/Console'
+import { EditableValue } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { valuePreview } from '@/lib/preview'
 import { useLoad } from '@/lib/useLoad'
-import { shortName } from '@/schema/registry'
+import { cn } from '@/lib/utils'
+import { isEngineCrate, kindLabel, matchesName, shortName } from '@/schema/registry'
+
+/** Above this many components, the inspector offers a filter. */
+const FILTER_THRESHOLD = 6
+
+// Rows must not shrink, or a long list squashes them instead of scrolling.
+const ROW_CLASS = 'shrink-0 gap-0 rounded-none border-b bg-transparent py-0 ring-0'
 
 type InspectorProps = { connection: Connection; entity: EntityId }
+
+type ComponentRowProps = {
+  connection: Connection
+  entity: EntityId
+  typePath: string
+  value: unknown
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSaved: () => void
+}
+
+function ComponentRow(props: ComponentRowProps) {
+  const { connection, entity, typePath, value, open, onOpenChange, onSaved } = props
+  const { client, registry } = connection
+  const name = shortName(registry, typePath)
+
+  return (
+    <Card size="sm" className={ROW_CLASS}>
+      <Collapsible open={open} onOpenChange={onOpenChange}>
+        <CollapsibleTrigger
+          aria-label={`${name} details`}
+          className="flex h-10 w-full items-center gap-2 px-5 text-left hover:bg-muted"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn('size-3.5 shrink-0 text-text-tertiary', open && 'rotate-90')}
+          />
+          <Tag>{kindLabel(registry, typePath)}</Tag>
+          <CardTitle title={typePath} className="shrink-0 text-[13px] font-medium">
+            {name}
+          </CardTitle>
+          {!open && (
+            <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
+              {valuePreview(value)}
+            </span>
+          )}
+        </CollapsibleTrigger>
+        {/* Stays mounted, so collapsing a row keeps any unsaved edit. */}
+        <CollapsibleContent keepMounted>
+          <CardContent className="px-5 pt-1 pb-3">
+            <EditableValue
+              client={client}
+              registry={registry}
+              target={{ entity, component: typePath }}
+              typePath={typePath}
+              name={name}
+              value={value}
+              onSaved={onSaved}
+            />
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
+  )
+}
+
+function isEngineType(typePath: string) {
+  return isEngineCrate(typePath.split('::')[0])
+}
 
 export function Inspector({ connection, entity }: InspectorProps) {
   const { client, registry } = connection
   const load = useCallback(() => inspectEntity(client, entity), [client, entity])
   const details = useLoad(load)
+  // Kept by type, so a component stays open while moving between entities.
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [filter, setFilter] = useState('')
 
   if (details.status === 'failed') {
     return (
-      <p role="alert" className="text-sm text-destructive">
+      <p role="alert" className="p-5 text-sm text-destructive">
         {details.error}
       </p>
     )
   }
   if (!details.data) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>
+    return <p className="p-5 text-sm text-text-secondary">Loading…</p>
   }
 
   const { components, errors } = details.data
+  const entries = Object.entries(components).toSorted(([a], [b]) =>
+    shortName(registry, a).localeCompare(shortName(registry, b)),
+  )
+  const failed = Object.entries(errors)
+  const total = entries.length + failed.length
+  const visible = entries.filter(([typePath]) => matchesName(registry, typePath, filter))
+  const unreadable = failed.filter(([typePath]) => matchesName(registry, typePath, filter))
+  const own = visible.filter(([typePath]) => !isEngineType(typePath))
+  const engine = visible.filter(([typePath]) => isEngineType(typePath))
+  const allOpen = visible.length > 0 && visible.every(([typePath]) => open.has(typePath))
+
+  function setRowOpen(typePath: string, isOpen: boolean) {
+    const next = new Set(open)
+    if (isOpen) {
+      next.add(typePath)
+    } else {
+      next.delete(typePath)
+    }
+    setOpen(next)
+  }
+
+  function toggleAll() {
+    setOpen(allOpen ? new Set() : new Set(visible.map(([typePath]) => typePath)))
+  }
+
+  function rows(list: [string, unknown][]) {
+    return list.map(([typePath, value]) => (
+      <ComponentRow
+        key={typePath}
+        connection={connection}
+        entity={entity}
+        typePath={typePath}
+        value={value}
+        open={open.has(typePath)}
+        onOpenChange={(isOpen) => setRowOpen(typePath, isOpen)}
+        onSaved={details.reload}
+      />
+    ))
+  }
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-mono text-sm">{entityLabel(entity)}</p>
-        <Button variant="outline" size="sm" onClick={details.reload}>
-          Refresh
-        </Button>
+    <div className="flex flex-col lg:max-h-180 lg:overflow-y-auto">
+      <div className="sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b bg-card px-5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">
+            Inspector{' '}
+            <span className="ml-1 font-mono text-xs font-normal text-text-tertiary">
+              {entityLabel(entity)}
+            </span>
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" onClick={toggleAll}>
+              {allOpen ? 'Collapse all' : 'Expand all'}
+            </Button>
+            <Button variant="outline" size="sm" onClick={details.reload}>
+              Refresh
+            </Button>
+          </div>
+        </div>
+        {total > FILTER_THRESHOLD && (
+          <Input
+            aria-label="Filter components"
+            placeholder={`Filter ${total} components`}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        )}
       </div>
-      {Object.entries(components)
-        .sort(([a], [b]) => shortName(registry, a).localeCompare(shortName(registry, b)))
-        .map(([typePath, value]) => (
-          <Card key={typePath} size="sm">
-            <CardHeader>
-              <CardTitle title={typePath}>{shortName(registry, typePath)}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ValueView value={value} />
-            </CardContent>
-          </Card>
-        ))}
-      {Object.entries(errors).map(([typePath, error]) => (
-        <Card key={typePath} size="sm">
-          <CardHeader>
-            <CardTitle title={typePath}>{shortName(registry, typePath)}</CardTitle>
+
+      {rows(own)}
+      {unreadable.map(([typePath, error]) => (
+        <Card key={typePath} size="sm" className={ROW_CLASS}>
+          <CardHeader className="flex min-h-10 items-center gap-2 px-5 py-2">
+            <Tag alert>OPAQUE</Tag>
+            <CardTitle title={typePath} className="text-[13px] font-medium">
+              {shortName(registry, typePath)}
+            </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-5 pb-3">
             <p className="text-xs break-all text-muted-foreground" title={error.message}>
               {describeReadError(error.message)}
             </p>
           </CardContent>
         </Card>
       ))}
+      {engine.length > 0 && (
+        <p className="shrink-0 border-b px-5 pt-4 pb-1.5 font-mono text-[11px] tracking-[0.08em] text-text-tertiary uppercase">
+          Bevy · {engine.length}
+        </p>
+      )}
+      {rows(engine)}
+      {visible.length + unreadable.length === 0 && (
+        <p className="p-5 text-sm text-text-secondary">No components match this filter.</p>
+      )}
     </div>
   )
 }

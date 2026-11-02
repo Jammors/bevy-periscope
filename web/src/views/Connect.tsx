@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
+import { Console, Eyebrow, Pill } from '@/components/Console'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BrpError, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
@@ -31,36 +31,58 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
   }
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 p-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Bevy Periscope</CardTitle>
-          <CardDescription>Connect to a running Bevy app.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="brp-url">BRP URL</Label>
-              <Input id="brp-url" value={url} onChange={(event) => setUrl(event.target.value)} />
-            </div>
-            <Button type="submit" disabled={status.kind === 'connecting'}>
+    <main className="mx-auto flex min-h-svh max-w-7xl flex-col justify-center gap-10 px-4 py-12 md:px-8">
+      <header className="flex max-w-3xl flex-col gap-5">
+        <Eyebrow>Bevy Remote Protocol · Local</Eyebrow>
+        <h1 className="text-[44px]/[1.02] font-semibold tracking-[-0.035em] md:text-[68px]/[1.02]">
+          See your world
+          <br />
+          while it runs.
+        </h1>
+        <p className="max-w-xl text-[19px]/7 text-text-secondary">
+          Inspect, query and edit the components and resources of a running Bevy app.
+        </p>
+      </header>
+
+      <Console
+        header={
+          <>
+            <span className="flex-1 text-[15px] font-semibold">Connect to an app</span>
+            <Pill>LOCAL</Pill>
+          </>
+        }
+        aside={
+          <div className="flex flex-col gap-2 p-5">
+            <p className="text-sm font-semibold">Set up your app</p>
+            <p className="text-[13px] text-text-secondary">Your Bevy app needs these headers:</p>
+            <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs/[18px]">
+              {SETUP_SNIPPET}
+            </pre>
+          </div>
+        }
+      >
+        <form className="flex flex-col gap-4 p-5" onSubmit={handleSubmit}>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="brp-url">BRP URL</Label>
+            <Input
+              id="brp-url"
+              className="h-12 font-mono"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </div>
+          <div>
+            <Button type="submit" className="h-12 px-6" disabled={status.kind === 'connecting'}>
               {status.kind === 'connecting' ? 'Connecting…' : 'Connect'}
             </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      {status.kind === 'failed' && (
-        <Card>
-          <CardContent className="flex flex-col gap-2">
+          </div>
+          {status.kind === 'failed' && (
             <p role="alert" className="text-sm text-destructive">
               {status.message}
             </p>
-            <p className="text-sm text-muted-foreground">The app needs these headers:</p>
-            <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{SETUP_SNIPPET}</pre>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </form>
+      </Console>
     </main>
   )
 }

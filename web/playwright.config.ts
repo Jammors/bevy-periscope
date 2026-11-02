@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
+const ci = Boolean(process.env.CI)
+
 export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: 'http://localhost:5173' },
@@ -8,7 +10,9 @@ export default defineConfig({
     {
       command: 'cargo run --manifest-path ../fixture/Cargo.toml',
       port: 15702,
-      reuseExistingServer: true,
+      // A fixture left running may be an old build, which would test the wrong
+      // world. Locally this fails instead, so stop it first. CI starts its own.
+      reuseExistingServer: ci,
       timeout: 600_000,
     },
   ],

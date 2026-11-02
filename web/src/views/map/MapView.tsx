@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import type { Connection } from '@/brp/world'
+import { Button } from '@/components/ui/button'
+import { ArchetypeMapView } from '@/views/map/ArchetypeMapView'
+import { DataFlowMap } from '@/views/map/DataFlowMap'
+import { HierarchyMap } from '@/views/map/HierarchyMap'
+import { SpatialMap } from '@/views/map/SpatialMap'
+
+const MODES = [
+  { id: 'hierarchy', label: 'Hierarchy', View: HierarchyMap },
+  { id: 'archetypes', label: 'Archetypes', View: ArchetypeMapView },
+  { id: 'spatial', label: 'Spatial', View: SpatialMap },
+  { id: 'dataflow', label: 'Data flow', View: DataFlowMap },
+]
+
+type MapViewProps = { connection: Connection; active: boolean }
+
+/** Each mode loads the first time it is opened, because some are costly on big worlds. */
+export function MapView({ connection, active }: MapViewProps) {
+  const [mode, setMode] = useState('hierarchy')
+  const [opened, setOpened] = useState<string[]>([])
+  if (active && !opened.includes(mode)) {
+    setOpened([...opened, mode])
+  }
+
+  const switcher = (
+    <div role="group" aria-label="Map view" className="flex flex-wrap gap-1">
+      {MODES.map(({ id, label }) => (
+        <Button
+          key={id}
+          size="sm"
+          variant={id === mode ? 'secondary' : 'ghost'}
+          aria-pressed={id === mode}
+          onClick={() => setMode(id)}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
+  )
+
+  return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
+    <div key={id} hidden={id !== mode}>
+      <View connection={connection} switcher={switcher} />
+    </div>
+  ))
+}

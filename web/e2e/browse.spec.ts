@@ -4,6 +4,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Connect' }).click()
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Entities' }).click()
 })
 
 test('pages through entities and inspects one', async ({ page }) => {
@@ -17,7 +18,9 @@ test('pages through entities and inspects one', async ({ page }) => {
 
   await expect(page.getByText('Health', { exact: true })).toBeVisible()
   await expect(page.getByText('Faction', { exact: true })).toBeVisible()
-  await expect(page.getByText('current')).toBeVisible()
+  await expect(page.getByText(/^current \d+ · max \d+$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Health details' }).click()
+  await expect(page.getByText('current', { exact: true })).toBeVisible()
 })
 
 test('refreshing keeps the entity table on screen', async ({ page }) => {
@@ -34,6 +37,87 @@ test('shows only resources present in the world', async ({ page }) => {
   await expect(page.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(page.getByText('tick')).toBeVisible()
   await expect(page.getByText('AccessibilityRequested')).toHaveCount(0)
+})
+
+test('keeps an expanded component open across entities', async ({ page }) => {
+  await page.getByRole('button', { name: 'Next' }).click()
+  const units = page.getByRole('row', { name: /Unit \d+/ })
+
+  await units.first().click()
+  await page.getByRole('button', { name: 'Health details' }).click()
+  await expect(page.getByText('current', { exact: true })).toBeVisible()
+
+  await units.nth(1).click()
+  await expect(page.getByRole('button', { name: 'Health details' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText('current', { exact: true })).toBeVisible()
+})
+
+test('expands and collapses every component', async ({ page }) => {
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+
+  await page.getByRole('button', { name: 'Expand all' }).click()
+  await expect(page.getByRole('button', { name: 'Health details' })).toHaveAttribute('aria-expanded', 'true')
+
+  await page.getByRole('button', { name: 'Collapse all' }).click()
+  await expect(page.getByRole('button', { name: 'Health details' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('filters a long component list and groups Bevy types', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Query' }).click()
+  const input = page.getByLabel('With', { exact: true })
+  await input.fill('NativeHandle')
+  await input.press('Enter')
+  await page.getByRole('button', { name: 'Run query' }).click()
+  await page.getByRole('row').nth(1).click()
+
+  await expect(page.getByText(/^Bevy · \d+$/).filter({ visible: true })).toBeVisible()
+  await page.getByLabel('Filter components').fill('seed')
+
+  await expect(page.getByRole('button', { name: 'Seed details' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Name details' }).filter({ visible: true })).toHaveCount(0)
+})
+
+test('scrolls a long component list without squashing rows', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Query' }).click()
+  const input = page.getByLabel('With', { exact: true })
+  await input.fill('NativeHandle')
+  await input.press('Enter')
+  await page.getByRole('button', { name: 'Run query' }).click()
+  await page.getByRole('row').nth(1).click()
+  await page.getByRole('button', { name: 'Expand all' }).click()
+  await page.getByRole('button', { name: 'Collapse all' }).click()
+
+  const row = await page.getByRole('button', { name: 'Health details' }).boundingBox()
+  expect(row?.height).toBe(40)
+
+  const reason = page.getByText("Can't be read: this type has no serde support.").filter({ visible: true }).first()
+  const card = reason.locator('xpath=ancestor::*[@data-slot="card"]')
+  const [reasonBox, cardBox] = [await reason.boundingBox(), await card.boundingBox()]
+  expect(reasonBox!.y + reasonBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height)
+})
+
+test('keeps an unsaved edit when a component is collapsed', async ({ page }) => {
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+  const details = page.getByRole('button', { name: 'Health details' })
+  await details.click()
+  await page.getByRole('button', { name: 'Edit Health' }).click()
+  await page.getByLabel('max').fill('321')
+
+  await details.click()
+  await details.click()
+
+  await expect(page.getByLabel('max')).toHaveValue('321')
+})
+
+test('keeps field names and values on the same line', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const key = await page.getByText('tick', { exact: true }).boundingBox()
+  const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
+
+  expect(value?.y).toBe(key?.y)
+  expect(value?.height).toBe(key?.height)
 })
 
 test('searches resources by name', async ({ page }) => {
