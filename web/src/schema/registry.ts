@@ -9,6 +9,10 @@ export type SchemaType = {
   reflectTypes?: string[]
   properties?: Record<string, TypeRef>
   prefixItems?: TypeRef[]
+  /** The element type of a list. */
+  items?: TypeRef
+  /** The value type of a map. */
+  valueType?: TypeRef
   oneOf?: VariantSchema[]
   componentInfo?: { mutable?: boolean }
 }

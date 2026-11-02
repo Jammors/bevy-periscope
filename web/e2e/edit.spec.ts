@@ -53,15 +53,51 @@ test('edits a boolean field', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'locked' })).toBeChecked({ checked: !wasChecked })
 })
 
-test('edits a list as JSON at its own path', async ({ page }) => {
+test('adds, changes and removes list items', async ({ page }) => {
   await inspect(page, 'Inventory')
+  const items = page.getByRole('form', { name: 'items' })
 
-  await page.getByLabel('items').fill('["Axe", "Rope", "Torch"]')
-  const form = page.locator('form').filter({ has: page.getByLabel('items') })
-  await form.getByRole('button', { name: 'Save' }).click()
+  await items.getByRole('button', { name: 'Add to items' }).click()
+  await items.getByLabel('items item 3', { exact: true }).fill('Torch')
+  await items.getByRole('button', { name: 'Save' }).click()
+  await expect(items.getByLabel('items item 3', { exact: true })).toHaveValue('Torch')
+  await expect(items.getByRole('button', { name: 'Save' })).toBeDisabled()
 
+  await items.getByRole('button', { name: 'Remove items item 1' }).click()
+  await items.getByRole('button', { name: 'Remove items item 1' }).click()
+  await items.getByRole('button', { name: 'Save' }).click()
+
+  // BRP merges lists, so this only works if the whole component was replaced.
+  await expect(items.getByRole('textbox')).toHaveCount(1)
   await page.getByRole('button', { name: 'Stop editing Inventory' }).click()
-  await expect(card(page, 'Inventory')).toContainText('"Torch"')
+  await expect(card(page, 'Inventory')).toContainText('Torch')
+  await expect(card(page, 'Inventory')).not.toContainText('Sword')
+})
+
+test('adds and removes map entries', async ({ page }) => {
+  await inspect(page, 'Inventory')
+  const stats = page.getByRole('form', { name: 'stats' })
+
+  await stats.getByRole('button', { name: 'Add to stats' }).click()
+  await stats.getByLabel('stats entry 2 key').fill('luck')
+  await stats.getByLabel('stats entry 2', { exact: true }).fill('7')
+  await stats.getByRole('button', { name: 'Remove stats entry 1' }).click()
+  await stats.getByRole('button', { name: 'Save' }).click()
+
+  await expect(stats.getByRole('textbox')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Stop editing Inventory' }).click()
+  await expect(card(page, 'Inventory')).toContainText('luck')
+  await expect(card(page, 'Inventory')).not.toContainText('strength')
+})
+
+test('points at a bad list row instead of writing it', async ({ page }) => {
+  await inspect(page, 'Inventory')
+  const stats = page.getByRole('form', { name: 'stats' })
+
+  await stats.getByLabel('stats entry 1', { exact: true }).fill('lots')
+  await stats.getByRole('button', { name: 'Save' }).click()
+
+  await expect(stats.getByRole('alert')).toContainText('Enter a number')
 })
 
 test('asks before a write that resets a field serde skips', async ({ page }) => {
@@ -198,4 +234,18 @@ test('explains why a resource the app never used cannot be added', async ({ page
   await page.getByRole('button', { name: 'Add resource' }).click()
 
   await expect(page.getByRole('alert').filter({ visible: true })).toContainText('never used')
+})
+
+test('replaces an immutable component without crashing the app', async ({ page }) => {
+  await inspect(page, 'GeoPosition')
+  const geo = card(page, 'GeoPosition')
+  await expect(geo).toContainText('immutable')
+
+  await geo.getByRole('textbox').fill('{"x": 12.5, "y": 34.5}')
+  await geo.getByRole('button', { name: 'Save' }).click()
+
+  await page.getByRole('button', { name: 'Stop editing GeoPosition' }).click()
+  await expect(geo).toContainText('12.5')
+  await page.getByRole('button', { name: 'Run query' }).click()
+  await expect(page.getByText(/^\d+ matches/)).toBeVisible()
 })

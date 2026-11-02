@@ -7,7 +7,11 @@ export default function App() {
   const [connection, setConnection] = useState<Connection>()
 
   return connection ? (
-    <Workspace connection={connection} onDisconnect={() => setConnection(undefined)} />
+    <Workspace
+      connection={connection}
+      onReconnected={setConnection}
+      onDisconnect={() => setConnection(undefined)}
+    />
   ) : (
     <Connect onConnected={setConnection} />
   )

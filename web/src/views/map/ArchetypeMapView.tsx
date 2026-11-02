@@ -64,6 +64,7 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
       aside={
         selected ? (
           <Inspector
+            active={active}
             connection={connection}
             entity={selected.entity}
             onDespawned={() => setSelected(undefined)}

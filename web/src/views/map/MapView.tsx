@@ -10,7 +10,7 @@ const MODES = [
   { id: 'hierarchy', label: 'Hierarchy', View: HierarchyMap },
   { id: 'archetypes', label: 'Archetypes', View: ArchetypeMapView },
   { id: 'spatial', label: 'Spatial', View: SpatialMap },
-  { id: 'dataflow', label: 'Data flow', View: DataFlowMap },
+  { id: 'dataflow', label: 'Data flow', View: DataFlowMap, requires: 'schedule.graph' },
 ]
 
 type MapViewProps = { connection: Connection; active: boolean }
@@ -19,13 +19,14 @@ type MapViewProps = { connection: Connection; active: boolean }
 export function MapView({ connection, active }: MapViewProps) {
   const [mode, setMode] = useState('hierarchy')
   const [opened, setOpened] = useState<string[]>([])
+  const modes = MODES.filter(({ requires }) => !requires || connection.methods.has(requires))
   if (active && !opened.includes(mode)) {
     setOpened([...opened, mode])
   }
 
   const switcher = (
     <div role="group" aria-label="Map view" className="flex flex-wrap gap-1">
-      {MODES.map(({ id, label }) => (
+      {modes.map(({ id, label }) => (
         <Button
           key={id}
           size="sm"
@@ -39,7 +40,7 @@ export function MapView({ connection, active }: MapViewProps) {
     </div>
   )
 
-  return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
+  return modes.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
       <View connection={connection} switcher={switcher} active={active && id === mode} />
     </div>

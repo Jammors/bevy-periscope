@@ -1,14 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 import {
   defaultValue,
+  collectionRows,
   editableFields,
+  hidesFields,
+  parseCollection,
+  setAt,
+  shrinksList,
+  labelVectors,
   encodeVariant,
   expectedVariants,
   initialDraft,
   parseDraft,
   readVariant,
   renameVariants,
-  type EditableField,
+  type ScalarField,
 } from './edit'
 import type { Registry, SchemaType } from './registry'
 
@@ -134,9 +140,9 @@ describe('editableFields', () => {
     expect(editableFields(registry, 'Name', 'Unit 1')).toMatchObject([{ kind: 'json', path: '' }])
   })
 
-  test('uses JSON for lists, at their own path', () => {
+  test('uses JSON for a list with no element type, at its own path', () => {
     expect(editableFields(registry, 'Inventory', { items: ['a'] })).toMatchObject([
-      { kind: 'json', path: '.items', label: 'items', value: ['a'] },
+      { kind: 'json', path: '.items', label: 'items', value: ['a'], keys: ['items'] },
     ])
   })
 
@@ -214,6 +220,40 @@ describe('defaultValue', () => {
   })
 })
 
+describe('labelVectors', () => {
+  const vectors: Registry = {
+    ...registry,
+    Quat: struct('Quat', { w: ref('f32'), x: ref('f32'), y: ref('f32'), z: ref('f32') }),
+    Transform: struct('Transform', { rotation: ref('Quat'), translation: ref('Vec3') }),
+  }
+
+  test('names a vector inside a wrapper', () => {
+    expect(labelVectors(vectors, 'Position', [1, 2, 3])).toEqual({ x: 1, y: 2, z: 3 })
+  })
+
+  test('keeps a quaternion in array order, not schema order', () => {
+    expect(labelVectors(vectors, 'Quat', [1, 2, 3, 4])).toEqual({ x: 1, y: 2, z: 3, w: 4 })
+  })
+
+  test('names vectors nested inside a struct', () => {
+    const value = { rotation: [0, 0, 0, 1], translation: [1, 2, 3] }
+
+    expect(labelVectors(vectors, 'Transform', value)).toEqual({
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+      translation: { x: 1, y: 2, z: 3 },
+    })
+  })
+
+  test('leaves an array alone when its length does not match', () => {
+    expect(labelVectors(vectors, 'Vec3', [1, 2])).toEqual([1, 2])
+  })
+
+  test('leaves other values and unknown types alone', () => {
+    expect(labelVectors(vectors, 'Health', { current: 1, max: 2 })).toEqual({ current: 1, max: 2 })
+    expect(labelVectors(vectors, 'Unknown', [1, 2, 3])).toEqual([1, 2, 3])
+  })
+})
+
 describe('variants', () => {
   test('reads and writes the two value shapes', () => {
     expect(readVariant('A')).toEqual({ name: 'A' })
@@ -245,8 +285,8 @@ describe('variants', () => {
 })
 
 describe('parseDraft', () => {
-  function number(integer: boolean, unsigned: boolean): EditableField {
-    return { kind: 'number', label: 'a', path: '.a', value: 1, integer, unsigned }
+  function number(integer: boolean, unsigned: boolean): ScalarField {
+    return { kind: 'number', label: 'a', path: '.a', keys: [], value: 1, integer, unsigned }
   }
 
   test('parses numbers and rejects other text', () => {
@@ -272,13 +312,14 @@ describe('parseDraft', () => {
   })
 
   test('keeps strings as typed', () => {
-    const field: EditableField = { kind: 'string', label: 'a', path: '', value: '' }
+    const field: ScalarField = { kind: 'string', label: 'a', path: '', keys: [], value: '' }
 
     expect(parseDraft(field, ' 1 ')).toEqual({ ok: true, value: ' 1 ' })
   })
 
   test('parses JSON and reports invalid text', () => {
-    const field: EditableField = {
+    const field: ScalarField = {
+      keys: [],
       kind: 'json',
       label: 'a',
       path: '',
@@ -293,7 +334,8 @@ describe('parseDraft', () => {
 
 describe('initialDraft', () => {
   test('formats JSON for reading', () => {
-    const field: EditableField = {
+    const field: ScalarField = {
+      keys: [],
       kind: 'json',
       label: 'a',
       path: '',
@@ -302,5 +344,94 @@ describe('initialDraft', () => {
     }
 
     expect(initialDraft(field)).toBe('{\n  "a": 1\n}')
+  })
+})
+
+describe('collections', () => {
+  const collections: Registry = {
+    string: { shortPath: 'String', typePath: 'string', kind: 'Value', type: 'string' },
+    i32: { shortPath: 'i32', typePath: 'i32', kind: 'Value', type: 'int' },
+    Vec: { shortPath: 'Vec', typePath: 'Vec', kind: 'List', items: ref('string') },
+    Map: { shortPath: 'Map', typePath: 'Map', kind: 'Map', valueType: ref('i32') },
+    Pair: struct('Pair', { a: ref('i32') }),
+    Pairs: { shortPath: 'Pairs', typePath: 'Pairs', kind: 'List', items: ref('Pair') },
+    Bag: struct('Bag', { items: ref('Vec'), stats: ref('Map'), pairs: ref('Pairs') }),
+    Hidden: struct('Hidden', { items: ref('Vec'), secret: ref('i32') }),
+  }
+  const bag = { items: ['a'], stats: { luck: 1 }, pairs: [{ a: 1 }] }
+
+  function field(name: string) {
+    const found = editableFields(collections, 'Bag', bag).find(({ label }) => label === name)
+    if (found?.kind !== 'list' && found?.kind !== 'map') {
+      throw new Error(`${name} is not a collection`)
+    }
+    return found
+  }
+
+  test('edits text and number rows directly', () => {
+    expect(field('items')).toMatchObject({ kind: 'list', path: '.items', keys: ['items'] })
+    expect(field('items').row.kind).toBe('string')
+    expect(field('stats')).toMatchObject({ kind: 'map', path: '.stats' })
+    expect(field('stats').row.kind).toBe('number')
+  })
+
+  test('edits structured rows as JSON, starting from a default', () => {
+    expect(field('pairs').row.kind).toBe('json')
+    expect(field('pairs').template).toEqual({ a: 0 })
+  })
+
+  test('turns rows back into a value', () => {
+    expect(collectionRows(field('stats'))).toEqual([{ key: 'luck', draft: '1' }])
+    expect(parseCollection(field('stats'), [{ key: 'luck', draft: '2' }])).toEqual({
+      ok: true,
+      value: { luck: 2 },
+    })
+    expect(parseCollection(field('items'), [{ key: '', draft: 'b' }])).toEqual({
+      ok: true,
+      value: ['b'],
+    })
+  })
+
+  test('says which row is wrong', () => {
+    expect(parseCollection(field('stats'), [{ key: 'luck', draft: 'x' }])).toEqual({
+      ok: false,
+      error: 'luck: Enter a number.',
+    })
+    const rows = [
+      { key: '', draft: '{}' },
+      { key: '', draft: '{' },
+    ]
+    expect(parseCollection(field('pairs'), rows)).toEqual({
+      ok: false,
+      error: 'Item 2: This is not valid JSON.',
+    })
+  })
+
+  test('refuses duplicate keys', () => {
+    const rows = [
+      { key: 'a', draft: '1' },
+      { key: 'a', draft: '2' },
+    ]
+    expect(parseCollection(field('stats'), rows).ok).toBe(false)
+  })
+
+  test('notices a shortened list, even when nested', () => {
+    expect(shrinksList(['a', 'b'], ['a'])).toBe(true)
+    expect(shrinksList({ a: [{ b: [1, 2] }] }, { a: [{ b: [1] }] })).toBe(true)
+    expect(shrinksList(['a'], ['a', 'b'])).toBe(false)
+    expect(shrinksList({ a: 1 }, {})).toBe(false)
+    expect(shrinksList('a', 'b')).toBe(false)
+  })
+
+  test('swaps a nested value without touching the original', () => {
+    const root = { a: [{ b: 1 }, { b: 2 }], c: 3 }
+    expect(setAt(root, ['a', 1, 'b'], 9)).toEqual({ a: [{ b: 1 }, { b: 9 }], c: 3 })
+    expect(root.a[1].b).toBe(2)
+    expect(setAt(root, [], 'all')).toBe('all')
+  })
+
+  test('detects fields serde leaves out', () => {
+    expect(hidesFields(collections, 'Hidden', { items: [] })).toBe(true)
+    expect(hidesFields(collections, 'Hidden', { items: [], secret: 1 })).toBe(false)
   })
 })

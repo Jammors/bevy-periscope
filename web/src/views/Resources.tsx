@@ -31,7 +31,7 @@ type CrateSectionProps = {
 
 /** Engine crates start collapsed, and a search expands any section with a match. */
 function CrateSection({ group, connection, searching, onSaved }: CrateSectionProps) {
-  const { client, registry } = connection
+  const { client, registry, methods } = connection
   const [expanded, setExpanded] = useState(!group.engine)
   const open = searching || expanded
 
@@ -59,6 +59,7 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
                   typePath={resource.typePath}
                   name={shortName(registry, resource.typePath)}
                   value={resource.value}
+                  readOnly={!methods.has('world.mutate_resources')}
                   onSaved={onSaved}
                 />
               ) : (
@@ -66,13 +67,15 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
                   {describeReadError(resource.error)}
                 </p>
               )}
-              <ConfirmButton
-                label={`Remove ${shortName(registry, resource.typePath)}`}
-                title={`Remove ${shortName(registry, resource.typePath)}?`}
-                description="This removes the resource from the running app. Systems that need it may stop working or panic."
-                onConfirm={() => removeResource(client, resource.typePath)}
-                onDone={onSaved}
-              />
+              {methods.has('world.remove_resources') && (
+                <ConfirmButton
+                  label={`Remove ${shortName(registry, resource.typePath)}`}
+                  title={`Remove ${shortName(registry, resource.typePath)}?`}
+                  description="This removes the resource from the running app. Systems that need it may stop working or panic."
+                  onConfirm={() => removeResource(client, resource.typePath)}
+                  onDone={onSaved}
+                />
+              )}
             </CardContent>
           </Card>
         ))}
@@ -82,7 +85,7 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
 }
 
 export function Resources({ connection }: { connection: Connection }) {
-  const { client, registry } = connection
+  const { client, registry, methods } = connection
   const load = useCallback(() => loadResources(client), [client])
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
@@ -152,7 +155,7 @@ export function Resources({ connection }: { connection: Connection }) {
             onSaved={resources.reload}
           />
         ))}
-        {absent.length > 0 && (
+        {absent.length > 0 && methods.has('world.insert_resources') && (
           <div className="max-w-md pt-2">
             <AddValueForm
               label="Add resource"

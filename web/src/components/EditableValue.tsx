@@ -15,30 +15,33 @@ type EditableValueProps = {
   value: unknown
   /** What to show when reading, if that differs from the raw value being edited. */
   display?: unknown
+  /** Set when the app doesn't offer the method that writes this value. */
+  readOnly?: boolean
   onSaved: () => void
 }
 
-/** Shows a value, with a button to edit it. Immutable components stay read-only. */
-export function EditableValue({ name, display, ...editor }: EditableValueProps) {
+/** Shows a value, with a button to edit it. */
+export function EditableValue({ name, display, readOnly = false, ...editor }: EditableValueProps) {
   const [editing, setEditing] = useState(false)
-  const immutable = editor.registry[editor.typePath]?.componentInfo?.mutable === false
+
+  if (readOnly) {
+    return <ValueView value={display ?? editor.value} />
+  }
 
   return (
     <div className="flex flex-col gap-3">
       {editing ? <ValueEditor {...editor} /> : <ValueView value={display ?? editor.value} />}
-      {!immutable && (
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5 text-text-secondary"
-            aria-label={`${editing ? 'Stop editing' : 'Edit'} ${name}`}
-            onClick={() => setEditing(!editing)}
-          >
-            {editing ? 'Done' : 'Edit'}
-          </Button>
-        </div>
-      )}
+      <div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2.5 text-text-secondary"
+          aria-label={`${editing ? 'Stop editing' : 'Edit'} ${name}`}
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? 'Done' : 'Edit'}
+        </Button>
+      </div>
     </div>
   )
 }

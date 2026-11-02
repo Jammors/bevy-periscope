@@ -299,6 +299,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           <p className="p-5 text-sm text-text-secondary">Click a point to inspect it.</p>
         ) : (
           <Inspector
+            active={active}
             connection={connection}
             entity={selected}
             onDespawned={() => setSelected(undefined)}

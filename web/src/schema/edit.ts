@@ -4,15 +4,38 @@ import type { Registry, SchemaType, TypeRef, VariantSchema } from '@/schema/regi
 /** An enum variant to offer. `template` is a starting value for variants holding data. */
 export type EnumVariant = { name: string; template?: unknown }
 
-/** One thing a user can edit, and the BRP path that writes it. */
-export type EditableField = { label: string; path: string } & (
-  | { kind: 'number'; value: number | bigint; integer: boolean; unsigned: boolean }
-  | { kind: 'string'; value: string }
-  | { kind: 'boolean'; value: boolean }
-  | { kind: 'enum'; value: unknown; variants: EnumVariant[]; current: string }
-  /** `resetsHidden` means a write also resets fields that serde hides from BRP. */
-  | { kind: 'json'; value: unknown; resetsHidden: boolean }
-)
+type FieldBase = {
+  label: string
+  /** The BRP path that writes this field, which uses Rust's names. */
+  path: string
+  /** Where this field sits in the reported value, which uses serde's names. */
+  keys: ValueKey[]
+}
+
+export type ValueKey = string | number
+
+/** A field edited as a single piece of text. */
+export type ScalarField = FieldBase &
+  (
+    | { kind: 'number'; value: number | bigint; integer: boolean; unsigned: boolean }
+    | { kind: 'string'; value: string }
+    | { kind: 'boolean'; value: boolean }
+    | { kind: 'enum'; value: unknown; variants: EnumVariant[]; current: string }
+    /** `resetsHidden` means a write also resets fields that serde hides from BRP. */
+    | { kind: 'json'; value: unknown; resetsHidden: boolean }
+  )
+
+/** A list or map edited row by row. `row` describes each row's value. */
+export type CollectionField = FieldBase & { row: ScalarField; template: unknown } & (
+    | { kind: 'list'; value: unknown[] }
+    | { kind: 'map'; value: Record<string, unknown> }
+  )
+
+/** One thing a user can edit. */
+export type EditableField = ScalarField | CollectionField
+
+/** A row of a list or map editor. `key` is only used by maps. */
+export type CollectionRow = { key: string; draft: string }
 
 type SchemaTypeWithVariants = SchemaType & { oneOf: VariantSchema[] }
 
@@ -21,6 +44,8 @@ const OPTION_TYPE = 'core::option::Option'
 export type ParsedDraft = { ok: true; value: unknown } | { ok: false; error: string }
 
 const NUMBER_TYPES = ['float', 'int', 'uint']
+const VECTOR_AXES = ['x', 'y', 'z', 'w']
+const MAX_LABEL_DEPTH = 6
 
 function refName(ref: TypeRef | undefined) {
   return ref?.type?.$ref?.replace('#/$defs/', '')
@@ -105,6 +130,7 @@ function enumField(
   value: unknown,
   path: string,
   label: string,
+  keys: ValueKey[],
 ): EditableField | undefined {
   const read = readVariant(value)
   if (!read || type.typePath.startsWith(OPTION_TYPE)) {
@@ -117,13 +143,21 @@ function enumField(
     const spelled = variants.map((variant) =>
       variant === match ? { ...variant, name: read.name } : variant,
     )
-    return { kind: 'enum', label, path, value, variants: spelled, current: read.name }
+    return { kind: 'enum', label, path, keys, value, variants: spelled, current: read.name }
   }
   if (!type.reflectTypes?.includes('Serialize')) {
     return undefined
   }
   const renamed = { name: read.name, template: read.data }
-  return { kind: 'enum', label, path, value, variants: [renamed, ...variants], current: read.name }
+  return {
+    kind: 'enum',
+    label,
+    path,
+    keys,
+    value,
+    variants: [renamed, ...variants],
+    current: read.name,
+  }
 }
 
 /**
@@ -142,6 +176,16 @@ export function renameVariants(variants: EnumVariant[], names: string[]): EnumVa
   return names.map((name, i) => ({ name, template: schemaVariants[i]?.template }))
 }
 
+/** Picks how to edit the rows of a collection. Text and numbers get a plain input. */
+function rowOf(registry: Registry, ref: TypeRef) {
+  const template = defaultFor(registry, ref)
+  const fields = editableFields(registry, refName(ref), template)
+  const [only] = fields
+  const plain =
+    fields.length === 1 && only.keys.length === 0 && ['string', 'number'].includes(only.kind)
+  return { row: plain ? (only as ScalarField) : wholeValueField(template), template }
+}
+
 function joinLabel(parent: string, child: string) {
   return parent === '' ? child : `${parent}.${child}`
 }
@@ -158,45 +202,46 @@ export function editableFields(
   value: unknown,
   path = '',
   label = '',
+  keys: ValueKey[] = [],
 ): EditableField[] {
   const type = typePath === undefined ? undefined : registry[typePath]
   const asJson = (resetsHidden = false): EditableField[] => [
-    { kind: 'json', label, path, value, resetsHidden },
+    { kind: 'json', label, path, keys, value, resetsHidden },
   ]
   if (!type) {
     return asJson()
   }
 
   if (type.type === 'string' && typeof value === 'string') {
-    return [{ kind: 'string', label, path, value }]
+    return [{ kind: 'string', label, path, keys, value }]
   }
   if (type.type === 'boolean' && typeof value === 'boolean') {
-    return [{ kind: 'boolean', label, path, value }]
+    return [{ kind: 'boolean', label, path, keys, value }]
   }
   if (
     NUMBER_TYPES.includes(type.type ?? '') &&
     (typeof value === 'number' || typeof value === 'bigint')
   ) {
     const integer = type.type !== 'float'
-    return [{ kind: 'number', label, path, value, integer, unsigned: type.type === 'uint' }]
+    return [{ kind: 'number', label, path, keys, value, integer, unsigned: type.type === 'uint' }]
   }
 
   if (type.kind === 'Enum' && type.oneOf) {
-    const field = enumField(registry, type as SchemaTypeWithVariants, value, path, label)
+    const field = enumField(registry, type as SchemaTypeWithVariants, value, path, label, keys)
     return field ? [field] : asJson()
   }
 
   if (type.kind === 'Struct' && type.properties && isObject(value)) {
     const rustNames = Object.keys(type.properties)
-    const keys = Object.keys(value)
-    const matched = keys.map((key) => ({
+    const reported = Object.keys(value)
+    const matched = reported.map((key) => ({
       key,
       rustName:
         rustNames.find((name) => name === key) ??
         rustNames.find((name) => normalizeName(name) === normalizeName(key)),
     }))
     if (matched.some(({ rustName }) => rustName === undefined)) {
-      return asJson(rustNames.length > keys.length)
+      return asJson(rustNames.length > reported.length)
     }
     return matched.flatMap(({ key, rustName }) =>
       editableFields(
@@ -205,6 +250,7 @@ export function editableFields(
         value[key],
         `${path}.${rustName}`,
         joinLabel(label, key),
+        [...keys, key],
       ),
     )
   }
@@ -213,7 +259,7 @@ export function editableFields(
     // BRP unwraps a single-field tuple, unless the type has its own serde format.
     const unwrapped = type.prefixItems.length === 1 && !type.reflectTypes?.includes('Serialize')
     if (unwrapped) {
-      return editableFields(registry, refName(type.prefixItems[0]), value, `${path}.0`, label)
+      return editableFields(registry, refName(type.prefixItems[0]), value, `${path}.0`, label, keys)
     }
     if (Array.isArray(value) && value.length === type.prefixItems.length) {
       return value.flatMap((item, i) =>
@@ -223,15 +269,150 @@ export function editableFields(
           item,
           `${path}.${i}`,
           joinLabel(label, String(i)),
+          [...keys, i],
         ),
       )
     }
   }
 
+  if (type.kind === 'List' && type.items && Array.isArray(value)) {
+    return [{ kind: 'list', label, path, keys, value, ...rowOf(registry, type.items) }]
+  }
+  if (type.kind === 'Map' && type.valueType && isObject(value)) {
+    return [{ kind: 'map', label, path, keys, value, ...rowOf(registry, type.valueType) }]
+  }
+
   return asJson()
 }
 
-export function initialDraft(field: EditableField) {
+/**
+ * Math types serialize as arrays even though the schema names their fields, so
+ * this restores names like x, y and z for display. Names come from this fixed
+ * order, because the schema lists them alphabetically, which is wrong for a Quat.
+ */
+export function labelVectors(
+  registry: Registry,
+  typePath: string | undefined,
+  value: unknown,
+  depth = 0,
+): unknown {
+  const type = typePath === undefined ? undefined : registry[typePath]
+  if (!type || depth >= MAX_LABEL_DEPTH) {
+    return value
+  }
+  if (type.kind === 'TupleStruct' && type.prefixItems?.length === 1) {
+    return labelVectors(registry, refName(type.prefixItems[0]), value, depth + 1)
+  }
+  if (type.kind !== 'Struct' || !type.properties) {
+    return value
+  }
+  const { properties } = type
+  const fields = Object.keys(properties)
+  if (Array.isArray(value)) {
+    const isVector =
+      fields.length === value.length && fields.every((field) => VECTOR_AXES.includes(field))
+    return isVector ? Object.fromEntries(value.map((item, i) => [VECTOR_AXES[i], item])) : value
+  }
+  if (!isObject(value)) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      labelVectors(registry, refName(properties[key]), item, depth + 1),
+    ]),
+  )
+}
+
+/** Edits a value as a whole, for types that can't be changed field by field. */
+export function wholeValueField(value: unknown): ScalarField {
+  return { kind: 'json', label: '', path: '', keys: [], value, resetsHidden: false }
+}
+
+/** BRP merges a written list into the old one, so it can grow it but never shorten it. */
+export function shrinksList(before: unknown, after: unknown): boolean {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    return (
+      after.length < before.length || after.some((item, i) => shrinksList(before[i], item))
+    )
+  }
+  if (isObject(before) && isObject(after)) {
+    return Object.keys(after).some((key) => shrinksList(before[key], after[key]))
+  }
+  return false
+}
+
+/** Returns a copy of `root` with `value` in place of whatever is at `keys`. */
+export function setAt(root: unknown, keys: ValueKey[], value: unknown): unknown {
+  if (keys.length === 0) {
+    return value
+  }
+  const [key, ...rest] = keys
+  if (Array.isArray(root)) {
+    return root.map((item, i) => (i === key ? setAt(item, rest, value) : item))
+  }
+  const object = root as Record<string, unknown>
+  return { ...object, [key]: setAt(object[key], rest, value) }
+}
+
+/** Whether a value leaves out fields its type has, which a replacement would reset. */
+export function hidesFields(
+  registry: Registry,
+  typePath: string | undefined,
+  value: unknown,
+  depth = 0,
+): boolean {
+  const type = typePath === undefined ? undefined : registry[typePath]
+  if (!type || depth >= MAX_LABEL_DEPTH) {
+    return false
+  }
+  if (type.kind === 'TupleStruct' && type.prefixItems?.length === 1) {
+    return hidesFields(registry, refName(type.prefixItems[0]), value, depth + 1)
+  }
+  if (type.kind !== 'Struct' || !type.properties || !isObject(value)) {
+    return false
+  }
+  const fields = Object.entries(type.properties)
+  const keys = Object.keys(value)
+  return (
+    fields.length > keys.length ||
+    fields.some(([name, ref]) => {
+      const key = keys.find((candidate) => normalizeName(candidate) === normalizeName(name))
+      return key !== undefined && hidesFields(registry, refName(ref), value[key], depth + 1)
+    })
+  )
+}
+
+export function collectionRows(field: CollectionField): CollectionRow[] {
+  const entries =
+    field.kind === 'list' ? field.value.map((item) => ['', item] as const) : Object.entries(field.value)
+  return entries.map(([key, item]) => ({ key, draft: rowDraft(field, item) }))
+}
+
+export function rowDraft(field: CollectionField, value: unknown) {
+  return initialDraft({ ...field.row, value } as ScalarField)
+}
+
+/** Turns a collection's rows back into the list or map they stand for. */
+export function parseCollection(field: CollectionField, rows: CollectionRow[]): ParsedDraft {
+  const values: unknown[] = []
+  for (const [i, { key, draft }] of rows.entries()) {
+    const parsed = parseDraft(field.row, draft)
+    if (!parsed.ok) {
+      return { ok: false, error: `${field.kind === 'map' ? key : `Item ${i + 1}`}: ${parsed.error}` }
+    }
+    values.push(parsed.value)
+  }
+  if (field.kind === 'list') {
+    return { ok: true, value: values }
+  }
+  if (new Set(rows.map(({ key }) => key)).size < rows.length) {
+    return { ok: false, error: 'Each key can only appear once.' }
+  }
+  return { ok: true, value: Object.fromEntries(rows.map(({ key }, i) => [key, values[i]])) }
+}
+
+export function initialDraft(field: ScalarField) {
   switch (field.kind) {
     case 'enum':
       return field.current
@@ -246,7 +427,7 @@ export function initialDraft(field: EditableField) {
   }
 }
 
-function parseNumber(field: EditableField & { kind: 'number' }, draft: string): ParsedDraft {
+function parseNumber(field: ScalarField & { kind: 'number' }, draft: string): ParsedDraft {
   let value: unknown
   try {
     value = parseJson(draft.trim())
@@ -265,7 +446,7 @@ function parseNumber(field: EditableField & { kind: 'number' }, draft: string): 
   return { ok: true, value }
 }
 
-export function parseDraft(field: EditableField, draft: string): ParsedDraft {
+export function parseDraft(field: ScalarField, draft: string): ParsedDraft {
   switch (field.kind) {
     case 'enum':
       return { ok: true, value: draft }

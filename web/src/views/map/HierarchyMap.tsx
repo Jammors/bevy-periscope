@@ -154,6 +154,7 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
           <Inspector
+            active={active}
             connection={connection}
             entity={selected}
             onDespawned={() => setSelected(undefined)}

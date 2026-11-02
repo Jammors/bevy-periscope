@@ -12,6 +12,7 @@ type Call = { method: string; params: unknown }
 function fakeClient(found: QueryRow[], results: CallResult<unknown>[] = []) {
   const calls: Call[] = []
   const client: BrpClient = {
+    watch: async () => {},
     call: async <T,>(method: string, params?: unknown) => {
       calls.push({ method, params })
       return found as T

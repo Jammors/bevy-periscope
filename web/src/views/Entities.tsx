@@ -52,9 +52,11 @@ export function Entities({ connection, active }: { connection: Connection; activ
           <p className="flex-1 text-[13px] text-text-secondary">
             {entities.status === 'loading' ? 'Loading…' : `${all.length} entities`}
           </p>
-          <Button variant="outline" size="sm" onClick={spawn}>
-            Spawn entity
-          </Button>
+          {connection.methods.has('world.spawn_entity') && (
+            <Button variant="outline" size="sm" onClick={spawn}>
+              Spawn entity
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={entities.reload}>
             Refresh
           </Button>
@@ -65,6 +67,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
           <Inspector
+            active={active}
             connection={connection}
             entity={selected}
             onDespawned={() => setSelected(undefined)}

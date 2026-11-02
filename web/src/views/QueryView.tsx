@@ -92,6 +92,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
               <p className="p-5 text-sm text-text-secondary">Select a row to inspect it.</p>
             ) : (
               <Inspector
+                active={active}
                 connection={connection}
                 entity={selected}
                 onDespawned={() => setSelected(undefined)}

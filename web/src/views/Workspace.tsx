@@ -3,13 +3,18 @@ import type { Connection } from '@/brp/world'
 import { Eyebrow, Pill } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useHeartbeat } from '@/lib/useHeartbeat'
 import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
 import { MapView } from '@/views/map/MapView'
 import { QueryView } from '@/views/QueryView'
 import { Resources } from '@/views/Resources'
 
-type WorkspaceProps = { connection: Connection; onDisconnect: () => void }
+type WorkspaceProps = {
+  connection: Connection
+  onReconnected: (next: Connection) => void
+  onDisconnect: () => void
+}
 
 const VIEWS = [
   { value: 'map', label: 'Map', title: 'How your world fits together.' },
@@ -18,9 +23,12 @@ const VIEWS = [
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
 ]
 
-export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
+export function Workspace({ connection, onReconnected, onDisconnect }: WorkspaceProps) {
   const [tab, setTab] = useState('map')
+  const lost = useHeartbeat(connection, onReconnected)
   const view = VIEWS.find(({ value }) => value === tab)
+  // Nothing should poll or watch an app that has gone.
+  const isActive = (value: string) => tab === value && !lost
 
   return (
     <WorldChangesProvider>
@@ -43,13 +51,23 @@ export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
             ))}
           </TabsList>
           <div className="ml-auto flex items-center gap-3 md:ml-0">
-            <Pill live>CONNECTED</Pill>
+            {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
             <Button variant="outline" onClick={onDisconnect}>
               Disconnect
             </Button>
           </div>
         </div>
       </header>
+
+      {lost && (
+        <p
+          role="status"
+          className="border-b bg-warning-subtle px-4 py-2 text-center text-sm text-warning md:px-8"
+        >
+          Lost contact with the app. This page shows its last known state, and will reload when
+          the app comes back.
+        </p>
+      )}
 
       <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-8 md:px-8">
         <div className="mb-6 flex flex-col gap-3">
@@ -59,16 +77,16 @@ export function Workspace({ connection, onDisconnect }: WorkspaceProps) {
           </h2>
         </div>
         <TabsContent value="map" keepMounted>
-          <MapView connection={connection} active={tab === 'map'} />
+          <MapView connection={connection} active={isActive('map')} />
         </TabsContent>
         <TabsContent value="entities" keepMounted>
-          <Entities connection={connection} active={tab === 'entities'} />
+          <Entities connection={connection} active={isActive('entities')} />
         </TabsContent>
         <TabsContent value="resources" keepMounted>
           <Resources connection={connection} />
         </TabsContent>
         <TabsContent value="query" keepMounted>
-          <QueryView connection={connection} active={tab === 'query'} />
+          <QueryView connection={connection} active={isActive('query')} />
         </TabsContent>
       </main>
     </Tabs>

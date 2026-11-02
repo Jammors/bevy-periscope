@@ -28,6 +28,7 @@ function fakeClient({ call = {}, callAll = [] }: Handlers): BrpClient & { params
       return call[method] as T
     },
     callAll: async <T,>() => callAll as CallResult<T>[],
+    watch: async () => {},
   }
 }
 
@@ -202,6 +203,17 @@ describe('writeValue', () => {
     expect(calls[0]).toEqual([
       'world.mutate_components',
       { entity: 1, component: 'a::B', path: '.c', value: 2 },
+    ])
+  })
+
+  test('replaces an immutable component, because mutating one crashes the app', async () => {
+    const { client, calls } = recordingClient()
+
+    await writeValue(client, { entity: 1, component: 'a::B', immutable: true }, '', 2)
+
+    expect(calls[0]).toEqual([
+      'world.insert_components',
+      { entity: 1, components: { 'a::B': 2 } },
     ])
   })
 

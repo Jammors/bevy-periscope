@@ -50,7 +50,9 @@ export type QueryRow = {
 }
 
 /** A component on an entity, or a resource. */
-export type WriteTarget = { entity: EntityId; component: string } | { resource: string }
+export type WriteTarget =
+  | { entity: EntityId; component: string; immutable?: boolean }
+  | { resource: string }
 
 type Discovery = { methods: { name: string }[] }
 
@@ -178,8 +180,22 @@ export function displayValue(typePath: string, value: unknown) {
  * replaces the whole value, which uses serde names and resets serde-skipped fields.
  */
 export function writeValue(client: BrpClient, target: WriteTarget, path: string, value: unknown) {
-  const method = 'resource' in target ? 'world.mutate_resources' : 'world.mutate_components'
-  return client.call(method, { ...target, path, value })
+  if ('resource' in target) {
+    return client.call('world.mutate_resources', { ...target, path, value })
+  }
+  const { entity, component, immutable } = target
+  // Mutating an immutable component panics in Bevy and takes the whole app down,
+  // so these are only ever replaced.
+  return immutable
+    ? insertComponent(client, entity, component, value)
+    : client.call('world.mutate_components', { entity, component, path, value })
+}
+
+/** Swaps a component or resource for a new value, instead of merging into the old one. */
+export function replaceValue(client: BrpClient, target: WriteTarget, value: unknown) {
+  return 'resource' in target
+    ? insertResource(client, target.resource, value)
+    : insertComponent(client, target.entity, target.component, value)
 }
 
 /** Explains why BRP refused to add a resource, when the cause is known. */

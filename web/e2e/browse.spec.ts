@@ -120,6 +120,15 @@ test('keeps field names and values on the same line', async ({ page }) => {
   expect(value?.height).toBe(key?.height)
 })
 
+test('names vector fields instead of showing indexes', async ({ page }) => {
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+
+  await expect(page.getByRole('button', { name: 'Position details', exact: true })).toContainText(/x -?[\d.]+ · y/)
+  await page.getByRole('button', { name: 'Transform details', exact: true }).click()
+  await expect(page.getByText('translation').filter({ visible: true })).toBeVisible()
+})
+
 test('searches resources by name', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   const search = page.getByLabel('Search resources')

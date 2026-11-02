@@ -168,8 +168,10 @@ impl Default for ServerConfig {
     }
 }
 
-/// A position in a type from another crate, which has serde but no reflection.
+/// An immutable position in a type from another crate, which has serde but no
+/// reflection. Being immutable, it can only be replaced, never changed in place.
 #[derive(Component, Reflect, Serialize, Deserialize, Clone, Default)]
+#[component(immutable)]
 #[reflect(opaque, Component, Clone, Default, Serialize, Deserialize)]
 struct GeoPosition(geo_types::Point<f64>);
 
@@ -289,7 +291,7 @@ fn spawn_entities(mut commands: Commands, count: u32) {
                 current: (i % 100 + 1) as f32,
                 max: 100.0,
             },
-            Position(Vec3::new(i as f32, 0.0, 0.0)),
+            Position(unit_transform(i).translation),
             unit_transform(i),
         ));
         let (lon, lat) = (-3.0 + f64::from(i % 10) * 0.5, 51.0 + f64::from(i / 10) * 0.25);
@@ -533,6 +535,6 @@ fn drift_positions(clock: Res<GameClock>, mut positions: Query<&mut Position>) {
         return;
     }
     for mut position in &mut positions {
-        position.0.y = (clock.tick as f32 * 0.05).sin();
+        position.0.y += (clock.tick as f32 * 0.05).sin() * 0.5;
     }
 }
