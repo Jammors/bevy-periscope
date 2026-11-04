@@ -142,4 +142,32 @@ describe('plotBounds', () => {
       [10, 40],
     ])
   })
+
+  test('crosses the 180° line when that is the short way round', () => {
+    const { entities } = plotEntities([
+      entity('fiji', 178, -18),
+      entity('samoa', -172, -14),
+      entity('tonga', -175, -21),
+    ])
+    expect(plotBounds(entities)).toEqual([
+      [178, -21],
+      [188, -14],
+    ])
+  })
+
+  test('stays within the world when the widest gap is at the 180° line', () => {
+    const { entities } = plotEntities([entity('a', -60, 0), entity('b', 60, 0), entity('c', 0, 0)])
+    expect(plotBounds(entities)).toEqual([
+      [-60, 0],
+      [60, 0],
+    ])
+  })
+
+  test('has no size for a single point', () => {
+    const { entities } = plotEntities([entity('a', 179, 5)])
+    expect(plotBounds(entities)).toEqual([
+      [179, 5],
+      [179, 5],
+    ])
+  })
 })

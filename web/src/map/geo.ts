@@ -122,19 +122,38 @@ export function pickGeoSource(detected: DetectedSource[]): PositionSource {
   )
 }
 
-/** The south-west and north-east corners around every point. */
+/**
+ * The west and east edges around every longitude, leaving out the widest empty gap.
+ * When that gap isn't the one at 180°, the edges cross it, and east goes past 180.
+ */
+function lngRange(lngs: number[]): [number, number] {
+  const sorted = [...lngs].sort((a, b) => a - b)
+  const turn = 2 * MAX_LONGITUDE
+  // The gap round the back, from the most easterly point to the most westerly.
+  let widest = sorted[0] + turn - sorted[sorted.length - 1]
+  let range: [number, number] = [sorted[0], sorted[sorted.length - 1]]
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1]
+    if (gap > widest) {
+      widest = gap
+      range = [sorted[i], sorted[i - 1] + turn]
+    }
+  }
+  return range
+}
+
+/** The south-west and north-east corners around every point, the short way round. */
 export function plotBounds(entities: PlottedEntity[]): [LngLat, LngLat] | undefined {
   if (entities.length === 0) {
     return undefined
   }
-  let [west, south] = entities[0].lngLat
-  let [east, north] = entities[0].lngLat
-  for (const { lngLat: [lng, lat] } of entities) {
-    west = Math.min(west, lng)
-    east = Math.max(east, lng)
+  let south = entities[0].lngLat[1]
+  let north = south
+  for (const { lngLat: [, lat] } of entities) {
     south = Math.min(south, lat)
     north = Math.max(north, lat)
   }
+  const [west, east] = lngRange(entities.map(({ lngLat: [lng] }) => lng))
   return [
     [west, south],
     [east, north],
