@@ -303,7 +303,7 @@ test('plots a geo Point from another crate', async ({ page }) => {
 
   await source.selectOption({ label: 'GeoPosition' })
 
-  await expect(page.getByText('100 entities plotted')).toBeVisible()
+  await expect(page.getByText('104 entities plotted')).toBeVisible()
   await expect(page.getByLabel('Plane')).toHaveValue('xy')
 })
 
@@ -343,11 +343,11 @@ test('remembers the position source', async ({ page }) => {
   const source = page.getByLabel('Position from')
   await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
   await source.selectOption({ label: 'GeoPosition' })
-  await expect(page.getByText('100 entities plotted')).toBeVisible()
+  await expect(page.getByText('104 entities plotted')).toBeVisible()
 
   await page.reload()
   await page.getByRole('button', { name: 'Connect' }).click()
   await page.getByRole('button', { name: 'Spatial' }).click()
 
-  await expect(page.getByText('100 entities plotted')).toBeVisible()
+  await expect(page.getByText('104 entities plotted')).toBeVisible()
 })

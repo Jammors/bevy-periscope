@@ -263,8 +263,16 @@ fn main() {
         .init_resource::<ServerConfig>()
         .init_resource::<NativeContext>()
         .init_resource::<Weather>()
-        .add_systems(Startup, move |commands: Commands| spawn_entities(commands, entity_count))
-        .add_systems(Startup, spawn_scene)
+        // Units spawn first, so they get the lowest entity ids and fill the first pages.
+        .add_systems(
+            Startup,
+            (
+                move |commands: Commands| spawn_entities(commands, entity_count),
+                spawn_scene,
+                spawn_pacific,
+            )
+                .chain(),
+        )
         .add_systems(Startup, |mut commands: Commands| commands.remove_resource::<Weather>())
         .add_systems(
             Update,
@@ -287,6 +295,30 @@ fn unit_location(i: u32, count: u32) -> (f64, f64) {
     let distance = RADIUS_DEGREES * ((f64::from(i) + 0.5) / f64::from(count)).sqrt();
     let (sin, cos) = (f64::from(i) * GOLDEN_ANGLE).to_radians().sin_cos();
     (CENTRE.0 + distance * cos, CENTRE.1 + distance * sin)
+}
+
+/// A station in Fiji with buoys on the far side of the 180° line, so its parent
+/// links have to cross it.
+fn spawn_pacific(mut commands: Commands) {
+    commands
+        .spawn((
+            Name::new("Pacific Station"),
+            Structure::Base,
+            GeoPosition(geo_types::Point::new(178.4, -18.1)),
+        ))
+        .with_children(|station| {
+            for (name, lon, lat) in [
+                ("Samoa Buoy", -171.8, -13.8),
+                ("Tonga Buoy", -175.2, -21.1),
+                ("Wallis Buoy", -176.2, -13.3),
+            ] {
+                station.spawn((
+                    Name::new(name),
+                    Structure::Vehicle,
+                    GeoPosition(geo_types::Point::new(lon, lat)),
+                ));
+            }
+        });
 }
 
 /// Units form a three-level hierarchy: every hundredth unit leads the ninety-nine
