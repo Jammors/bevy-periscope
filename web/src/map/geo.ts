@@ -39,6 +39,22 @@ export function toLngLat([x, y]: Vector3, swapped = false): LngLat | undefined {
   return Math.abs(lng) <= MAX_LONGITUDE && Math.abs(lat) <= MAX_LATITUDE ? [lng, lat] : undefined
 }
 
+/**
+ * Moves a point a full turn east or west when that brings it within half a turn of `lng`.
+ * MapLibre draws a line between the numbers given, so this makes it cross the 180° line
+ * instead of going the long way round the world.
+ */
+function nearestTurn([pointLng, lat]: LngLat, lng: number): LngLat {
+  const gap = pointLng - lng
+  if (gap > MAX_LONGITUDE) {
+    return [pointLng - 2 * MAX_LONGITUDE, lat]
+  }
+  if (gap < -MAX_LONGITUDE) {
+    return [pointLng + 2 * MAX_LONGITUDE, lat]
+  }
+  return [pointLng, lat]
+}
+
 /** Lines from each entity to its parent, for those with both on the map. */
 function parentLinks(plotted: PlottedEntity[]): GeoPlot['links'] {
   const byKey = new Map(plotted.map(({ key, lngLat }) => [key, lngLat]))
@@ -50,7 +66,10 @@ function parentLinks(plotted: PlottedEntity[]): GeoPlot['links'] {
         ? [
             {
               type: 'Feature',
-              geometry: { type: 'LineString', coordinates: [lngLat, parent] },
+              geometry: {
+                type: 'LineString',
+                coordinates: [lngLat, nearestTurn(parent, lngLat[0])],
+              },
               properties: {},
             },
           ]

@@ -62,6 +62,35 @@ describe('parent links', () => {
     ])
   })
 
+  test('crosses the 180° line rather than going the long way round', () => {
+    const { links } = plotEntities([
+      entity('samoa', -172, 0),
+      child('fiji', 178, 'samoa'),
+      entity('fiji2', 178, 0),
+      child('samoa2', -172, 'fiji2'),
+    ])
+
+    expect(links.features.map(({ geometry }) => geometry.coordinates)).toEqual([
+      [
+        [178, 0],
+        [188, 0],
+      ],
+      [
+        [-172, 0],
+        [-182, 0],
+      ],
+    ])
+  })
+
+  test('leaves a link of exactly half a turn alone', () => {
+    const { links } = plotEntities([entity('a', -90, 0), child('b', 90, 'a')])
+
+    expect(links.features[0].geometry.coordinates).toEqual([
+      [90, 0],
+      [-90, 0],
+    ])
+  })
+
   test('skips a parent that is not on the map', () => {
     const { links } = plotEntities([entity('far', 500, 0), child('b', 2, 'far'), child('c', 3, 'gone')])
 
