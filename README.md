@@ -6,6 +6,8 @@ Periscope is a static web app that talks directly to your app through the [Bevy 
 
 **Status:** early development.
 
+![Periscope connecting to a Bevy app, then browsing entities, switching between map views, running a query and editing a component](https://jammor.com/assets/bevy-periscope/periscope-demo.gif)
+
 ## Features
 
 - **Map:** see your world as a hierarchy, by archetype, as a spatial map, as system data flow, or on a 3D globe.
