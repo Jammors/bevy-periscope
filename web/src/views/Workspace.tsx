@@ -38,7 +38,10 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh gap-0">
       <header className="border-b">
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
-          <h1 className="text-lg font-semibold tracking-tight">Bevy Periscope</h1>
+          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <img src="/logo.png" alt="" className="size-7" />
+            Bevy Periscope
+          </h1>
           <TabsList
             variant="line"
             className="order-last h-auto! w-full justify-start gap-1 p-0 md:order-none md:w-auto md:flex-1 md:justify-center"
