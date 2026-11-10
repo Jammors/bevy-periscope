@@ -1,3 +1,5 @@
+<img src="brand/bird-2048.png" alt="" width="128">
+
 # Bevy Periscope
 
 A locally hosted web tool for viewing, querying and editing the components and resources of a running [Bevy](https://bevy.org) app.
