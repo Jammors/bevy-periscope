@@ -292,3 +292,16 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   await panel.getByRole('button', { name: 'Clear all' }).click()
   await expect(panel).toHaveCount(0)
 })
+
+test('keeps pins after a reload', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+
+  // Reloading reconnects by itself, because Periscope remembers the connection.
+  await page.reload()
+
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
+})

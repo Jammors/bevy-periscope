@@ -38,7 +38,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
 
   return (
     <WorldChangesProvider>
-    <WatchListProvider>
+    <WatchListProvider url={connection.url}>
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh gap-0">
       <header className="border-b">
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
