@@ -64,6 +64,7 @@ export function QueryBuilder({ connection, onRun }: QueryBuilderProps) {
   const [value, setValue] = useState('')
   const [descending, setDescending] = useState(false)
   const [error, setError] = useState<string>()
+  const [focusRequest, setFocusRequest] = useState(0)
 
   function pick(typePath: string) {
     setPicked(typePath)
@@ -92,7 +93,7 @@ export function QueryBuilder({ connection, onRun }: QueryBuilderProps) {
     setOperator('=')
     setValue('')
     setDescending(false)
-    document.getElementById(inputId)?.focus()
+    setFocusRequest((count) => count + 1)
   }
 
   function addTo(key: ListKey, typePath: string) {
@@ -269,6 +270,7 @@ export function QueryBuilder({ connection, onRun }: QueryBuilderProps) {
           }}
           onPick={(type) => pick(type.typePath)}
           onCommit={pickTyped}
+          focusRequest={focusRequest}
         />
         {unknown !== undefined && (
           <p role="alert" className="text-sm text-destructive">
