@@ -217,6 +217,7 @@ test('shows an app error when adding a bad component', async ({ page }) => {
 test('adds and removes a resource', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
 
+  await page.getByRole('button', { name: 'New resource' }).click()
   await page.getByLabel('Add resource', { exact: true }).fill('Weather')
   await page.getByLabel('Add resource value').fill('{"wind": 3.5}')
   await page.getByRole('button', { name: 'Add resource' }).click()
@@ -232,6 +233,7 @@ test('adds and removes a resource', async ({ page }) => {
 test('explains why a resource the app never used cannot be added', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
 
+  await page.getByRole('button', { name: 'New resource' }).click()
   await page.getByLabel('Add resource', { exact: true }).fill('Season')
   await page.getByRole('button', { name: 'Add resource' }).click()
 

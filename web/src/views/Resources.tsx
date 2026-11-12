@@ -126,6 +126,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>()
+  const [adding, setAdding] = useState(false)
 
   const sorted = useMemo(
     () =>
@@ -149,6 +150,12 @@ export function Resources({ connection, active }: { connection: Connection; acti
   const unreadable = sorted.filter((resource) => resource.error !== undefined).length
   // A removed resource drops out of the list, and so out of the inspector.
   const selectedResource = sorted.find((resource) => resource.typePath === selected)
+  const canAdd = absent.length > 0 && methods.has('world.insert_resources')
+
+  function select(typePath: string) {
+    setSelected(typePath)
+    setAdding(false)
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,13 +175,50 @@ export function Resources({ connection, active }: { connection: Connection; acti
           <p className="shrink-0 text-[13px] text-text-secondary">
             {resources.status === 'loading' ? 'Loading…' : `${visible.length} of ${sorted.length}`}
           </p>
-          <Button variant="outline" size="sm" className="ml-auto" onClick={resources.reload}>
+          {canAdd && (
+            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
+              New resource
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(!canAdd && 'ml-auto')}
+            onClick={resources.reload}
+          >
             Refresh
           </Button>
         </>
       }
       aside={
-        selectedResource ? (
+        adding && canAdd ? (
+          // Adding happens in the inspector, like spawning on the Entities page.
+          <div className="flex flex-col gap-3 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold">New resource</p>
+              <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+            </div>
+            <AddValueForm
+              label="Add resource"
+              options={absent.map((typePath) => ({
+                typePath,
+                shortPath: shortName(registry, typePath),
+              }))}
+              resolve={(text) =>
+                absent.find((path) => path === text || shortName(registry, path) === text)
+              }
+              template={(typePath) => defaultValue(registry, typePath)}
+              onAdd={async (typePath, value) => {
+                await insertResource(client, typePath, value)
+                select(typePath)
+              }}
+              onAdded={resources.reload}
+              describeError={describeAddError}
+            />
+          </div>
+        ) : selectedResource ? (
           <ResourcePanel
             key={selectedResource.typePath}
             resource={selectedResource}
@@ -207,30 +251,9 @@ export function Resources({ connection, active }: { connection: Connection; acti
             registry={registry}
             searching={search.trim() !== ''}
             selected={selected}
-            onSelect={setSelected}
+            onSelect={select}
           />
         ))}
-        {absent.length > 0 && methods.has('world.insert_resources') && (
-          <div className="max-w-md pt-2">
-            <AddValueForm
-              label="Add resource"
-              options={absent.map((typePath) => ({
-                typePath,
-                shortPath: shortName(registry, typePath),
-              }))}
-              resolve={(text) =>
-                absent.find((path) => path === text || shortName(registry, path) === text)
-              }
-              template={(typePath) => defaultValue(registry, typePath)}
-              onAdd={async (typePath, value) => {
-                await insertResource(client, typePath, value)
-                setSelected(typePath)
-              }}
-              onAdded={resources.reload}
-              describeError={describeAddError}
-            />
-          </div>
-        )}
       </div>
     </Console>
     </div>
