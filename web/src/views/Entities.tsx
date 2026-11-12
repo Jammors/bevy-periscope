@@ -85,6 +85,8 @@ export function Entities({ connection, active }: { connection: Connection; activ
         setSearch(next)
         setPage(0)
       }}
+      // With only one match, Enter opens it, so a search can go straight to the inspector.
+      onEnter={() => matches.length === 1 && setSelected(matches[0].id)}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -156,7 +158,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>
-                <NameCellContent name={name} />
+                <NameCellContent name={name} search={search} />
               </TableCell>
             </TableRow>
           ))}

@@ -305,3 +305,26 @@ test('keeps pins after a reload', async ({ page }) => {
   await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
 })
+
+test('marks search matches, and Enter opens the only one', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('mess')
+  const row = page.getByRole('row', { name: 'Mess Hall' })
+  await expect(row.locator('mark')).toHaveText('Mess')
+
+  await search.press('Enter')
+
+  await expect(row).toHaveAttribute('data-state', 'selected')
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })).toContainText('Name')
+})
+
+test('Enter opens the only matching resource', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const search = page.getByRole('searchbox', { name: 'Search resources' })
+  await search.fill('gameclock')
+  await expect(page.getByRole('button', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
+
+  await search.press('Enter')
+
+  await expect(page.getByRole('button', { name: /^GameClock/ })).toHaveAttribute('aria-current', 'true')
+})

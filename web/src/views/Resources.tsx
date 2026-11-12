@@ -13,6 +13,7 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
@@ -29,15 +30,15 @@ import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/
 type CrateSectionProps = {
   group: CrateGroup<ResourceEntry>
   registry: Connection['registry']
-  searching: boolean
+  search: string
   selected: string | undefined
   onSelect: (typePath: string) => void
 }
 
 /** Engine crates start collapsed, and a search expands any section with a match. */
-function CrateSection({ group, registry, searching, selected, onSelect }: CrateSectionProps) {
+function CrateSection({ group, registry, search, selected, onSelect }: CrateSectionProps) {
   const [expanded, setExpanded] = useState(!group.engine)
-  const open = searching || expanded
+  const open = search.trim() !== '' || expanded
 
   return (
     <Collapsible open={open} onOpenChange={setExpanded} className="flex flex-col gap-1">
@@ -57,7 +58,9 @@ function CrateSection({ group, registry, searching, selected, onSelect }: CrateS
             className="flex h-10 w-full min-w-0 items-center gap-4 rounded-md px-3 text-left hover:bg-surface-hover aria-[current]:bg-accent"
             onClick={() => onSelect(resource.typePath)}
           >
-            <span className="shrink-0 text-sm font-medium">{shortName(registry, resource.typePath)}</span>
+            <span className="shrink-0 text-sm font-medium">
+              <Highlight text={shortName(registry, resource.typePath)} search={search} />
+            </span>
             {resource.error === undefined ? (
               <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
                 {valuePreview(resource.value)}
@@ -185,6 +188,8 @@ export function Resources({ connection, active }: { connection: Connection; acti
       placeholder="Search resources…"
       value={search}
       onChange={setSearch}
+      // With only one match, Enter opens it, like on Entities.
+      onEnter={() => visible.length === 1 && select(visible[0].typePath)}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -270,7 +275,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
             key={group.crate}
             group={group}
             registry={registry}
-            searching={search.trim() !== ''}
+            search={search}
             selected={selected}
             onSelect={select}
           />

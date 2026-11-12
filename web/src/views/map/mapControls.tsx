@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
+import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -142,7 +143,9 @@ export function EntitySearch({ entities, onPick, active }: EntitySearchProps) {
                 className="flex w-full justify-between gap-2 rounded-sm px-2 py-1 text-left text-[13px] hover:bg-accent"
                 onClick={() => pick(entity)}
               >
-                <span className="truncate">{entity.name}</span>
+                <span className="truncate">
+                  <Highlight text={entity.name ?? entityLabel(entity.id)} search={search} />
+                </span>
                 <span className="font-mono text-[11px] text-text-tertiary">
                   {entityLabel(entity.id)}
                 </span>

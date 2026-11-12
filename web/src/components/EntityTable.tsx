@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { Highlight } from '@/components/Highlight'
 import { TableHead } from '@/components/ui/table'
 import { type NameOrder, NEXT_ORDER } from '@/lib/sortByName'
 
@@ -45,7 +46,11 @@ export function NameSortHead({ order, onOrderChange, className }: NameSortHeadPr
   )
 }
 
-/** A name cell, showing Unnamed for an entity without one. */
-export function NameCellContent({ name }: { name?: string }) {
-  return name ?? <span className="text-text-tertiary">Unnamed</span>
+/** A name cell, showing Unnamed for an entity without one, and marking a search match. */
+export function NameCellContent({ name, search = '' }: { name?: string; search?: string }) {
+  return name === undefined ? (
+    <span className="text-text-tertiary">Unnamed</span>
+  ) : (
+    <Highlight text={name} search={search} />
+  )
 }
