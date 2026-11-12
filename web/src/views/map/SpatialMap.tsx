@@ -345,7 +345,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             />
           </div>
         </div>
-        <EntitySearch entities={entities} onPick={focusOn} />
+        <EntitySearch entities={entities} onPick={focusOn} active={active} />
         <TypeLegend types={types} error={typesError} count={entityCount} onLoad={loadTypes} />
         {hover !== undefined && hovered && (
           <MapTooltip

@@ -324,7 +324,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           </div>
         )}
         {spatial.data && source && count === 0 && !mapError && (
-          <div className="pointer-events-none absolute inset-x-0 top-6 flex justify-center px-6">
+          <div className="pointer-events-none absolute inset-x-0 top-18 flex justify-center px-6">
             <div className="rounded-md bg-card/90 p-3 text-center">
               <p className="font-semibold">No coordinates found</p>
               <p className="max-w-md text-sm text-text-secondary">
@@ -334,7 +334,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             </div>
           </div>
         )}
-        <EntitySearch entities={plot.entities} onPick={focusOn} />
+        <EntitySearch entities={plot.entities} onPick={focusOn} active={active} />
         <TypeLegend types={types} error={typesError} count={total} onLoad={loadTypes} />
         {hovered && map && (
           <MapTooltip
