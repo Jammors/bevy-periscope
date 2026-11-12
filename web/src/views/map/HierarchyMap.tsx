@@ -65,7 +65,7 @@ function NodeCard({ node, x, y, selected, onPath, open, onSelect, onToggle }: No
       <button
         type="button"
         aria-pressed={selected}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left hover:bg-muted"
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left hover:bg-surface-hover"
         onClick={onSelect}
       >
         <span className={cn('truncate', !node.name && 'text-text-tertiary')}>{label}</span>
@@ -78,7 +78,7 @@ function NodeCard({ node, x, y, selected, onPath, open, onSelect, onToggle }: No
           type="button"
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}
-          className="flex shrink-0 items-center gap-0.5 border-l px-1.5 font-mono text-[11px] text-text-secondary hover:bg-muted"
+          className="flex shrink-0 items-center gap-0.5 border-l px-1.5 font-mono text-[11px] text-text-secondary hover:bg-surface-hover"
           onClick={onToggle}
         >
           {node.children.length}

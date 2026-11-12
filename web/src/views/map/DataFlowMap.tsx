@@ -225,7 +225,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
                 aria-pressed={selected?.name === name}
                 style={{ top: row * ROW, width: NODE_WIDTH, height: NODE_HEIGHT }}
                 className={cn(
-                  'absolute left-0 flex items-center gap-2 overflow-hidden rounded-md border bg-card px-2 text-left font-mono text-xs hover:bg-muted',
+                  'absolute left-0 flex items-center gap-2 overflow-hidden rounded-md border bg-card px-2 text-left font-mono text-xs hover:bg-surface-hover',
                   selected?.name === name && 'border-primary',
                 )}
                 onClick={() => setSelected({ kind: 'system', name })}
@@ -247,7 +247,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
                   height: NODE_HEIGHT,
                 }}
                 className={cn(
-                  'absolute flex items-center gap-2 overflow-hidden rounded-md border bg-card px-2 text-left text-[13px] hover:bg-muted',
+                  'absolute flex items-center gap-2 overflow-hidden rounded-md border bg-card px-2 text-left text-[13px] hover:bg-surface-hover',
                   selected?.name === name && 'border-primary',
                 )}
                 onClick={() => setSelected({ kind: 'type', name })}

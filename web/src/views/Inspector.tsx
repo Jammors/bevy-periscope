@@ -69,7 +69,7 @@ function ComponentRow(props: ComponentRowProps) {
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <CollapsibleTrigger
           aria-label={`${name} details`}
-          className="flex h-10 w-full items-center gap-2 px-5 text-left hover:bg-muted"
+          className="flex h-10 w-full items-center gap-2 px-5 text-left hover:bg-surface-hover"
         >
           <ChevronRight
             aria-hidden

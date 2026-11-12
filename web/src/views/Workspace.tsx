@@ -51,7 +51,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
               <TabsTrigger
                 key={value}
                 value={value}
-                className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
+                className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:bg-surface-hover hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
               >
                 {label}
               </TabsTrigger>

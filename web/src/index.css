@@ -33,6 +33,7 @@
     --color-surface-1: var(--ps-surface-1);
     --color-surface-2: var(--ps-surface-2);
     --color-surface-3: var(--ps-surface-3);
+    --color-surface-hover: var(--ps-surface-hover);
     --color-border-control: var(--ps-border-control);
     --color-border-strong: var(--ps-border-strong);
     --color-text-secondary: var(--ps-text-secondary);
@@ -83,6 +84,8 @@
     --ps-surface-1: #ffffff;
     --ps-surface-2: #eef2f6;
     --ps-surface-3: #e2e8ef;
+    /* Between muted and accent, so a hover shows clearly but never looks selected. */
+    --ps-surface-hover: #e9eef3;
     --ps-border-control: #7d8a9b;
     --ps-border-strong: #c3ccd7;
     --ps-text-secondary: #4a5666;
@@ -137,6 +140,7 @@
     --ps-surface-1: #0b1017;
     --ps-surface-2: #0f151e;
     --ps-surface-3: #18222f;
+    --ps-surface-hover: #131b26;
     --ps-border-control: #5f6e80;
     --ps-border-strong: #243041;
     --ps-text-secondary: #9aa6b4;
@@ -177,6 +181,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Tailwind gives buttons the arrow cursor, which hides that they can be clicked. */
+  :is(button, [role='button'], [role='tab'], summary, select):not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
