@@ -96,7 +96,7 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
               // Tile area follows entity count, within a readable range.
               style={{ flexGrow: Math.sqrt(archetype.sampled / largest) * 8 + 1 }}
               className={cn(
-                'flex max-w-full min-w-48 flex-col gap-2 overflow-hidden rounded-lg border bg-muted/50 p-3 text-left hover:bg-muted',
+                'flex max-w-full min-w-48 flex-col gap-2 overflow-hidden rounded-lg border bg-muted/50 p-3 text-left hover:bg-surface-hover',
                 selected?.key === archetype.key && 'border-primary',
               )}
               onClick={() => setSelected({ key: archetype.key, entity: archetype.example })}

@@ -36,8 +36,10 @@ export function MapView({ connection, active }: MapViewProps) {
         <Button
           key={id}
           size="sm"
-          variant={id === mode ? 'secondary' : 'ghost'}
+          variant="ghost"
           aria-pressed={id === mode}
+          // Selected like the active tab above, so it stands apart from a hover.
+          className="aria-pressed:bg-accent aria-pressed:text-foreground"
           onClick={() => setMode(id)}
         >
           {label}
