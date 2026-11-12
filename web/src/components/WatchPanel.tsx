@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { ChevronRight, Pin, X } from 'lucide-react'
-import type { Connection } from '@/brp/world'
-import { ValueView } from '@/components/ValueView'
+import { type Connection, displayValue } from '@/brp/world'
+import { EditableValue } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
 import { valuePreview } from '@/lib/preview'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { cn } from '@/lib/utils'
 import { useWatchList, type WatchItem, watchKey } from '@/lib/watchList'
+import { useNotifyWorldChange } from '@/lib/worldChanges'
+import { labelVectors } from '@/schema/edit'
 
 type WatchPanelProps = {
   connection: Connection
@@ -17,6 +19,39 @@ type WatchPanelProps = {
 }
 
 /** The values pinned from inspectors, kept live above every tab. Hidden while empty. */
+type WatchEditorProps = { connection: Connection; item: WatchItem; value: unknown }
+
+/** The pinned value with the inspector's editor. A draft survives the value changing live. */
+function WatchEditor({ connection, item, value }: WatchEditorProps) {
+  const { client, registry, methods } = connection
+  const notifyChange = useNotifyWorldChange()
+  const typePath = item.kind === 'component' ? item.component : item.resource
+  return item.kind === 'component' ? (
+    <EditableValue
+      client={client}
+      registry={registry}
+      target={{ entity: item.entity, component: typePath }}
+      typePath={typePath}
+      name={item.label}
+      value={value}
+      display={labelVectors(registry, typePath, displayValue(typePath, value))}
+      readOnly={!methods.has('world.mutate_components')}
+      onSaved={() => notifyChange(typePath)}
+    />
+  ) : (
+    <EditableValue
+      client={client}
+      registry={registry}
+      target={{ resource: typePath }}
+      typePath={typePath}
+      name={item.label}
+      value={value}
+      readOnly={!methods.has('world.mutate_resources')}
+      onSaved={() => notifyChange(typePath)}
+    />
+  )
+}
+
 export function WatchPanel({ connection, active, className }: WatchPanelProps) {
   const { items, remove, clear } = useWatchList()
   const watched = useWatchedValues(connection.client, items, active)
@@ -99,7 +134,7 @@ export function WatchPanel({ connection, active, className }: WatchPanelProps) {
                   </div>
                   {isOpen && reading && (
                     <div className="px-5 pt-1 pb-3">
-                      <ValueView value={reading.value} />
+                      <WatchEditor connection={connection} item={item} value={reading.value} />
                     </div>
                   )}
                 </li>

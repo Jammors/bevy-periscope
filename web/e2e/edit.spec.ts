@@ -254,3 +254,18 @@ test('replaces an immutable component without crashing the app', async ({ page }
   await page.getByRole('button', { name: 'Run query' }).click()
   await expect(page.getByText(/^\d+ matches/)).toBeVisible()
 })
+
+test('edits a pinned value from the Watch panel', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^Difficulty/ }).click()
+  await page.getByRole('button', { name: 'Watch Difficulty' }).click()
+  const panel = page.getByRole('region', { name: 'Watching' })
+
+  await panel.getByRole('button', { name: 'Difficulty value' }).click()
+  await panel.getByRole('button', { name: 'Edit Difficulty' }).click()
+  await panel.getByLabel('Variant').selectOption('Easy')
+  await panel.getByRole('button', { name: 'Save' }).click()
+  await panel.getByRole('button', { name: 'Stop editing Difficulty' }).click()
+
+  await expect(panel).toContainText('"Easy"')
+})
