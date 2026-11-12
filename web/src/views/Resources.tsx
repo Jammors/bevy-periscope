@@ -11,16 +11,19 @@ import {
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
-import { Console, Tag } from '@/components/Console'
+import { Console, Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
 import { SearchBar } from '@/components/SearchBar'
+import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { valuePreview } from '@/lib/preview'
 import { useLoad } from '@/lib/useLoad'
+import { useWatchedValues } from '@/lib/useWatchedValues'
 import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
+import { watchKey } from '@/lib/watchList'
 import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/registry'
 
 type CrateSectionProps = {
@@ -74,18 +77,30 @@ function CrateSection({ group, registry, searching, selected, onSelect }: CrateS
 type ResourcePanelProps = {
   resource: ResourceEntry
   connection: Connection
+  /** Whether the panel is on screen, and so worth keeping live. */
+  active: boolean
   onSaved: () => void
 }
 
-function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
+/** Follows the selected resource live, by reading only that one, like the entity inspector. */
+function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelProps) {
   const { client, registry, methods } = connection
   const name = shortName(registry, resource.typePath)
+  const item = { kind: 'resource', resource: resource.typePath, label: name } as const
+  const readable = resource.error === undefined
+  const watched = useWatchedValues(client, readable ? [item] : [], active)
+  const reading = watched?.readings.get(watchKey(item))
 
   return (
     <div className="p-4">
       <Card size="sm" className="bg-muted/50">
         <CardHeader>
-          <CardTitle title={resource.typePath}>{name}</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle title={resource.typePath}>{name}</CardTitle>
+            {reading && <Pill live>LIVE</Pill>}
+            <span className="flex-1" />
+            {readable && <WatchButton item={item} />}
+          </div>
           <p className="font-mono text-xs break-all text-text-tertiary">{resource.typePath}</p>
         </CardHeader>
         <CardContent>
@@ -96,7 +111,8 @@ function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
               target={{ resource: resource.typePath }}
               typePath={resource.typePath}
               name={name}
-              value={resource.value}
+              // The live reading, until the first one arrives.
+              value={reading && reading.error === undefined ? reading.value : resource.value}
               readOnly={!methods.has('world.mutate_resources')}
               onSaved={onSaved}
             />
@@ -227,6 +243,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
             key={selectedResource.typePath}
             resource={selectedResource}
             connection={connection}
+            active={active}
             onSaved={resources.reload}
           />
         ) : (

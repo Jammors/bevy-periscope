@@ -256,3 +256,39 @@ test('refreshes the entity table live', async ({ page }) => {
   await expect(live).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => lists, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
 })
+
+test('follows the open resource live', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.getByText('LIVE', { exact: true })).toBeVisible()
+
+  const before = await inspector.innerText()
+  await expect.poll(() => inspector.innerText(), { timeout: 5000 }).not.toBe(before)
+})
+
+test('pins values to the Watch panel, which stays across tabs', async ({ page }) => {
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel).toHaveCount(0)
+
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+  const pin = page.getByRole('button', { name: /^Watch Unit \d+ · Health$/ })
+  await pin.click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByText(/^Unit \d+ · Health$/)).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('tab', { name: 'Query' }).click()
+  await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
+
+  const clock = panel.getByRole('button', { name: 'GameClock value' })
+  const before = await clock.textContent()
+  await expect.poll(() => clock.textContent(), { timeout: 5000 }).not.toBe(before)
+
+  await panel.getByRole('button', { name: 'Stop watching GameClock' }).click()
+  await expect(panel.getByText('GameClock', { exact: true })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Clear all' }).click()
+  await expect(panel).toHaveCount(0)
+})
