@@ -7,6 +7,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bevy Periscope</title>
+    <script>
+      // Applies a saved day theme before the first paint, so night doesn't flash first.
+      try {
+        if (localStorage.getItem('periscope-theme') === 'day') {
+          document.documentElement.classList.remove('dark')
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

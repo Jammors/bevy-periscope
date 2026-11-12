@@ -59,7 +59,62 @@
     --radius-2xl: 16px;
 }
 
+/* Day theme. Every text colour is at least 4.5:1 on the surfaces it sits on. */
 :root {
+    --background: #f6f8fa;
+    --foreground: #0d1520;
+    --card: #ffffff;
+    --card-foreground: #0d1520;
+    --popover: #ffffff;
+    --popover-foreground: #0d1520;
+    --primary: #0e6b64;
+    --primary-foreground: #ffffff;
+    --secondary: #eef2f6;
+    --secondary-foreground: #0d1520;
+    --muted: #eef2f6;
+    --muted-foreground: #5b6878;
+    --accent: #e2e8ef;
+    --accent-foreground: #0d1520;
+    --destructive: #b52d1b;
+    --border: #dde3ea;
+    --input: #7d8a9b;
+    --ring: #0e6b64;
+    --ps-surface-0: #f6f8fa;
+    --ps-surface-1: #ffffff;
+    --ps-surface-2: #eef2f6;
+    --ps-surface-3: #e2e8ef;
+    --ps-border-control: #7d8a9b;
+    --ps-border-strong: #c3ccd7;
+    --ps-text-secondary: #4a5666;
+    --ps-text-tertiary: #5b6878;
+    --ps-accent-hover: #115e59;
+    --ps-accent-subtle: #ddf3ef;
+    --ps-accent-text: #0e6b64;
+    --ps-info: #1d5fd1;
+    --ps-info-subtle: #e5eeff;
+    --ps-success: #0e6b64;
+    --ps-success-subtle: #ddf3ef;
+    --ps-warning: #9a4d00;
+    --ps-warning-subtle: #fff0dd;
+    --ps-danger-subtle: #fde8e4;
+    --ps-data-number: #1d5fd1;
+    --ps-data-string: #3b7309;
+    --ps-data-boolean: #6a45d4;
+    --ps-data-enum: #9a4d00;
+    --ps-data-key: #4a5666;
+    --radius: 8px;
+    --ps-category-1: #1d5fd1;
+    --ps-category-2: #3b7309;
+    --ps-category-3: #9a4d00;
+    --ps-category-4: #6a45d4;
+    --ps-category-5: #0e6b64;
+    --ps-category-6: #ad2a6e;
+    --ps-category-7: #7f6500;
+    color-scheme: light;
+}
+
+/* Night theme, the default. */
+.dark {
     --background: #070a0f;
     --foreground: #e8edf3;
     --card: #0b1017;

@@ -1,4 +1,4 @@
-import type { StyleSpecification } from 'maplibre-gl'
+import type { Map as MapLibre, StyleSpecification } from 'maplibre-gl'
 import { feature, mesh } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import countries from 'world-atlas/countries-50m.json'
@@ -21,9 +21,32 @@ export function selectedFilter(key?: string) {
   return ['==', ['get', 'key'], key ?? NOTHING_SELECTED] as ['==', ['get', string], string]
 }
 
+// MapLibre can't read CSS variables, so the theme's colours are resolved here.
+function themeColors(element: HTMLElement) {
+  const color = (name: string) => getComputedStyle(element).getPropertyValue(name).trim()
+  return {
+    ocean: color('--muted'),
+    land: color('--border'),
+    line: color('--ps-border-control'),
+    selectedFill: color('--background'),
+    selectedStroke: color('--primary'),
+  }
+}
+
+/** Repaints the theme's colours after the day/night theme changes. */
+export function applyTheme(map: MapLibre) {
+  const colors = themeColors(map.getContainer())
+  map.setPaintProperty('ocean', 'background-color', colors.ocean)
+  map.setPaintProperty('land', 'fill-color', colors.land)
+  map.setPaintProperty('borders', 'line-color', colors.line)
+  map.setPaintProperty(LINK_LAYER, 'line-color', colors.line)
+  map.setPaintProperty(SELECTED_LAYER, 'circle-color', colors.selectedFill)
+  map.setPaintProperty(SELECTED_LAYER, 'circle-stroke-color', colors.selectedStroke)
+}
+
 /** The globe's look. Outlines are bundled, so Periscope never needs a map service. */
 export function globeStyle(element: HTMLElement): StyleSpecification {
-  const color = (name: string) => getComputedStyle(element).getPropertyValue(name).trim()
+  const colors = themeColors(element)
   return {
     version: 8,
     projection: { type: 'globe' },
@@ -37,19 +60,19 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
       [LINK_SOURCE]: { type: 'geojson', data: EMPTY },
     },
     layers: [
-      { id: 'ocean', type: 'background', paint: { 'background-color': color('--muted') } },
-      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': color('--border') } },
+      { id: 'ocean', type: 'background', paint: { 'background-color': colors.ocean } },
+      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': colors.land } },
       {
         id: 'borders',
         type: 'line',
         source: 'borders',
-        paint: { 'line-color': color('--ps-border-control'), 'line-width': 0.5, 'line-opacity': 0.6 },
+        paint: { 'line-color': colors.line, 'line-width': 0.5, 'line-opacity': 0.6 },
       },
       {
         id: LINK_LAYER,
         type: 'line',
         source: LINK_SOURCE,
-        paint: { 'line-color': color('--ps-border-control'), 'line-width': 1, 'line-opacity': 0.5 },
+        paint: { 'line-color': colors.line, 'line-width': 1, 'line-opacity': 0.5 },
       },
       {
         id: PULSE_LAYER,
@@ -74,9 +97,9 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         source: ENTITY_SOURCE,
         filter: selectedFilter(),
         paint: {
-          'circle-color': color('--background'),
+          'circle-color': colors.selectedFill,
           'circle-radius': 7,
-          'circle-stroke-color': color('--primary'),
+          'circle-stroke-color': colors.selectedStroke,
           'circle-stroke-width': 2,
         },
       },

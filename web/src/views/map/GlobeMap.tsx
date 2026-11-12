@@ -7,6 +7,7 @@ import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { type Theme, useTheme } from '@/lib/theme'
 import { useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
@@ -14,6 +15,7 @@ import { useRefreshOnChange } from '@/lib/worldChanges'
 import { nodeColor, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpatial'
 import { pickGeoSource, plotBounds, plotEntities, type PlottedEntity } from '@/map/geo'
 import {
+  applyTheme,
   ENTITY_LAYER,
   ENTITY_SOURCE,
   globeStyle,
@@ -52,6 +54,8 @@ const HIT_RADIUS = 10
 /** Flying to a search result zooms in at least this far. */
 const FOCUS_ZOOM = 4
 const FLY_MS = 800
+// MapLibre can't read CSS variables, so each distinct colour is resolved once per theme.
+const RESOLVED: Record<Theme, Map<string, string>> = { day: new Map(), night: new Map() }
 
 setWorkerUrl(workerUrl)
 
@@ -78,6 +82,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const [width, setWidth] = useState(0)
   const [map, setMap] = useState<MapLibre>()
   const [mapError, setMapError] = useState<string>()
+  const theme = useTheme()
   const container = useRef<HTMLDivElement>(null)
 
   const total = spatial.data?.entities.length ?? 0
@@ -87,8 +92,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     total,
   )
   const plot = useMemo(() => {
-    const colors = new Map<string, string>()
-    // MapLibre can't read CSS variables, so each distinct colour is resolved once.
+    const colors = RESOLVED[theme]
     const resolve = (name: string) => {
       if (!colors.has(name)) {
         const style = getComputedStyle(document.documentElement)
@@ -99,7 +103,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     return plotEntities(spatial.data?.entities ?? [], swapped, (key) =>
       resolve(nodeColor(types, key)),
     )
-  }, [spatial.data, swapped, types])
+  }, [spatial.data, swapped, types, theme])
   const plotted = useRef(plot)
   const framed = useRef<string>(undefined)
   const framing = source && `${sourceKey(source)}|${swapped}`
@@ -196,7 +200,13 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       getComputedStyle(map.getContainer()).getPropertyValue('--primary').trim(),
       ['get', 'color'],
     ])
-  }, [everyNodePulses, map, selectedKey])
+  }, [everyNodePulses, map, selectedKey, theme])
+
+  useEffect(() => {
+    if (map) {
+      applyTheme(map)
+    }
+  }, [map, theme])
 
   useEffect(() => {
     map?.setLayoutProperty(LINK_LAYER, 'visibility', showLinks ? 'visible' : 'none')
