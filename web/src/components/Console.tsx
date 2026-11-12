@@ -25,11 +25,14 @@ type ConsoleProps = {
   stats?: Stat[]
   /** Lets menus inside extend past the frame, which would otherwise clip them. */
   overflowVisible?: boolean
+  /** Gives the side rail most of the width, for content that is only a short list. */
+  wideAside?: boolean
   children: ReactNode
 }
 
 /** The main instrument frame: a header, content, optional side rail and a stat strip. */
-export function Console({ header, aside, stats, overflowVisible, children }: ConsoleProps) {
+export function Console(props: ConsoleProps) {
+  const { header, aside, stats, overflowVisible, wideAside, children } = props
   return (
     <section
       className={cn(
@@ -39,11 +42,21 @@ export function Console({ header, aside, stats, overflowVisible, children }: Con
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
       <div className="flex flex-wrap">
-        <div className="min-w-0 flex-[999_1_640px]">{children}</div>
+        <div
+          className={cn(
+            'min-w-0',
+            wideAside ? 'flex-[1_1_360px] lg:max-w-105' : 'flex-[999_1_640px]',
+          )}
+        >
+          {children}
+        </div>
         {aside && (
           <aside
             aria-label="Inspector"
-            className="min-w-0 flex-[1_1_360px] border-t lg:max-w-105 lg:border-t-0 lg:border-l"
+            className={cn(
+              'min-w-0 border-t lg:border-t-0 lg:border-l',
+              wideAside ? 'flex-[999_1_480px]' : 'flex-[1_1_360px] lg:max-w-105',
+            )}
           >
             {aside}
           </aside>
