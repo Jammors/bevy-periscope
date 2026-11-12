@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { Eyebrow, Pill } from '@/components/Console'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useHeartbeat } from '@/lib/useHeartbeat'
@@ -58,6 +59,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
           </TabsList>
           <div className="ml-auto flex items-center gap-3 md:ml-0">
             {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
+            <ThemeToggle />
             <Button variant="outline" onClick={onDisconnect}>
               Disconnect
             </Button>

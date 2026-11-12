@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { Console, Eyebrow, Pill } from '@/components/Console'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,7 +32,10 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
   }
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-7xl flex-col justify-center gap-10 px-4 py-12 md:px-8">
+    <main className="relative mx-auto flex min-h-svh max-w-7xl flex-col justify-center gap-10 px-4 py-12 md:px-8">
+      <div className="absolute top-4 right-4 md:right-8">
+        <ThemeToggle />
+      </div>
       <header className="flex max-w-3xl flex-col gap-5">
         <Eyebrow>Bevy Remote Protocol · Local</Eyebrow>
         <h1 className="text-[44px]/[1.02] font-semibold tracking-[-0.035em] md:text-[68px]/[1.02]">

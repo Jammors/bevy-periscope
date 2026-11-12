@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useTheme } from '@/lib/theme'
 import { useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
@@ -82,6 +83,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const rings = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
+  const theme = useTheme()
   const [chosenPlane, setPlane] = useState<Plane>()
   const [showLinks, setShowLinks] = useState(true)
   const [viewOverride, setViewOverride] = useState<View>()
@@ -140,7 +142,8 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     if (!element || width === 0) {
       return
     }
-    // Waits for the next frame, so a burst of wheel events draws once.
+    // Waits for the next frame, so a burst of wheel events draws once. The canvas reads
+    // the theme's colours as it draws, so a theme change redraws too.
     const frame = requestAnimationFrame(() =>
       drawSpatial(element, {
         entities,
@@ -156,7 +159,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       }),
     )
     return () => cancelAnimationFrame(frame)
-  }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width])
+  }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width, theme])
 
   function pointerAt(event: { clientX: number; clientY: number }) {
     const box = canvas.current!.getBoundingClientRect()
