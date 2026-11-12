@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useMemo, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { pickerGroups, type Registry, type SchemaType } from '@/schema/registry'
@@ -16,15 +16,31 @@ type ComponentPickerProps = {
   onPick: (type: SchemaType) => void
   /** Enter was pressed with nothing highlighted, or focus left the field. */
   onCommit?: () => void
+  /**
+   * Changing this focuses the field without opening the list, ready for typing.
+   * An open list would cover whatever is below the field.
+   */
+  focusRequest?: number
 }
 
 /** Finds a component by name, listing the app's own crates before Bevy's. */
 export function ComponentPicker(props: ComponentPickerProps) {
   const { id, label, registry, value, placeholder, invalid, className } = props
-  const { onChange, onPick, onCommit } = props
+  const { onChange, onPick, onCommit, focusRequest } = props
   const listId = useId()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const input = useRef<HTMLInputElement>(null)
+  // Set while focusing for focusRequest, so that focus doesn't open the list.
+  const quietFocus = useRef(false)
+
+  useEffect(() => {
+    if (focusRequest) {
+      quietFocus.current = true
+      input.current?.focus()
+      quietFocus.current = false
+    }
+  }, [focusRequest])
 
   const { groups, hidden } = useMemo(() => pickerGroups(registry, value), [registry, value])
   const options = useMemo(() => groups.flatMap(({ items }) => items), [groups])
@@ -63,6 +79,7 @@ export function ComponentPicker(props: ComponentPickerProps) {
   return (
     <div className={cn('relative min-w-0', className)}>
       <Input
+        ref={input}
         id={id}
         role="combobox"
         aria-label={label}
@@ -79,7 +96,7 @@ export function ComponentPicker(props: ComponentPickerProps) {
           setOpen(true)
           setActive(-1)
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => setOpen(!quietFocus.current)}
         onBlur={() => {
           close()
           onCommit?.()
