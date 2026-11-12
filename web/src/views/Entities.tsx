@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import {
   entityLabel,
   type EntityId,
@@ -13,11 +14,14 @@ import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
+import { type NameOrder, NEXT_ORDER, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
 const WATCHED_TYPES = [NAME_COMPONENT]
+// Room for the Entity heading, even when every ID is short.
+const MIN_ID_CHARS = 6
 
 export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
@@ -28,6 +32,18 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
   const [search, setSearch] = useState('')
+  const [order, setOrder] = useState<NameOrder>('none')
+  const sorted = useMemo(() => sortByName(entities.data ?? [], order), [entities.data, order])
+  // Sized from every loaded entity, not just this page, so paging and sorting don't move it.
+  const idChars = useMemo(
+    // A loop, since spreading 100k lengths into Math.max can overflow the stack.
+    () =>
+      (entities.data ?? []).reduce(
+        (longest, { id }) => Math.max(longest, entityLabel(id).length),
+        MIN_ID_CHARS,
+      ),
+    [entities.data],
+  )
 
   if (entities.status === 'failed') {
     return (
@@ -45,7 +61,8 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const all = entities.data ?? []
   // Names are already loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
-  const matches = needle ? all.filter(({ name }) => name?.toLowerCase().includes(needle)) : all
+  const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
+  const SortIcon = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown }[order]
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const named = all.filter(({ name }) => name !== undefined).length
 
@@ -103,11 +120,36 @@ export function Entities({ connection, active }: { connection: Connection; activ
         { label: 'BRP methods', value: connection.methods.size },
       ]}
     >
-      <Table>
+      {/* Fixed columns, so a page of short or missing names doesn't move the header. */}
+      <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead>Entity</TableHead>
-            <TableHead>Name</TableHead>
+            {/* Mono like the IDs below, so `ch` measures one ID character. */}
+            <TableHead className="font-mono" style={{ width: `calc(${idChars}ch + 1.5rem)` }}>
+              <span className="font-sans">Entity</span>
+            </TableHead>
+            <TableHead
+              aria-sort={order === 'none' ? undefined : order === 'asc' ? 'ascending' : 'descending'}
+            >
+              <button
+                type="button"
+                aria-label="Sort by name"
+                className="group -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground"
+                onClick={() => {
+                  setOrder(NEXT_ORDER[order])
+                  setPage(0)
+                }}
+              >
+                Name
+                <SortIcon
+                  className={
+                    order === 'none'
+                      ? 'size-3.5 opacity-60 group-hover:opacity-100'
+                      : 'size-3.5 text-primary'
+                  }
+                />
+              </button>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -119,7 +161,9 @@ export function Entities({ connection, active }: { connection: Connection; activ
               onClick={() => setSelected(id)}
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
-              <TableCell>{name ?? <span className="text-text-tertiary">Unnamed</span>}</TableCell>
+              <TableCell className="truncate" title={name}>
+                {name ?? <span className="text-text-tertiary">Unnamed</span>}
+              </TableCell>
             </TableRow>
           ))}
           {needle && matches.length === 0 && (

@@ -204,3 +204,24 @@ test('searches entities by name as you type', async ({ page }) => {
   await search.press('Escape')
   await expect(search).toHaveValue('')
 })
+
+test('sorts entities by name', async ({ page }) => {
+  const sort = page.getByRole('button', { name: 'Sort by name' })
+  const header = page.getByRole('columnheader', { name: 'Sort by name' })
+  const names = () => page.getByRole('row').locator('td:nth-child(2)').allTextContents()
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  await expect(page.getByRole('row')).toHaveCount(51)
+
+  await sort.click()
+  await expect(header).toHaveAttribute('aria-sort', 'ascending')
+  const ascending = await names()
+  expect(ascending).toEqual(ascending.toSorted(collator.compare))
+
+  await sort.click()
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  const descending = await names()
+  expect(descending).toEqual(descending.toSorted((a, b) => collator.compare(b, a)))
+
+  await sort.click()
+  await expect(header).not.toHaveAttribute('aria-sort')
+})
