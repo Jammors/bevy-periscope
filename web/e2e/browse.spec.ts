@@ -345,5 +345,6 @@ test('pins a whole entity from its row', async ({ page }) => {
 
   await entity.click()
   await expect(panel.getByText('Name', { exact: true })).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Edit Mess Hall · Transform' })).toBeVisible()
+  // Exact, since TransformTreeChanged also starts with Transform.
+  await expect(panel.getByRole('button', { name: 'Edit Mess Hall · Transform', exact: true })).toBeVisible()
 })
