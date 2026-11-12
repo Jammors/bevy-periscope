@@ -6,10 +6,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
+const ACTIONS: Record<string, string> = { Columns: 'Show as a column', With: 'Must have' }
+
 async function add(page: Page, list: string, component: string) {
-  const input = page.getByLabel(list, { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
+  await page.getByRole('button', { name: ACTIONS[list], exact: true }).click()
 }
 
 async function run(page: Page) {

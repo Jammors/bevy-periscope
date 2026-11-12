@@ -271,6 +271,8 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   const panel = page.getByRole('region', { name: 'Watching' })
   await expect(panel).toHaveCount(0)
 
+  // Units come after the first page, so search for one.
+  await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Unit')
   await page.getByRole('row', { name: /Unit \d+/ }).first().click()
   const pin = page.getByRole('button', { name: /^Watch Unit \d+ · Health$/ })
   await pin.click()
