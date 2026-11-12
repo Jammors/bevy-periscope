@@ -16,12 +16,13 @@ import {
   type EntityId,
 } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useTheme } from '@/lib/theme'
-import { useLive } from '@/lib/useLive'
+import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
@@ -58,7 +59,6 @@ import { Inspector } from '@/views/Inspector'
 import {
   CustomSourceForm,
   EntitySearch,
-  LiveSelect,
   MapTooltip,
   SourceSelect,
   TypeLegend,
@@ -268,7 +268,11 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             <NativeSelectOption value="xy">XY plane</NativeSelectOption>
             <NativeSelectOption value="xz">XZ plane</NativeSelectOption>
           </NativeSelect>
-          <LiveSelect value={live.intervalMs} onChange={live.choose} />
+          <LiveToggle
+            live={live.intervalMs > 0}
+            running={active}
+            onChange={(on) => live.choose(on ? LIVE_MS : 0)}
+          />
           <Button variant="outline" size="sm" onClick={() => setViewOverride(undefined)}>
             Fit
           </Button>

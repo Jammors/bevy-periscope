@@ -4,11 +4,12 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Connection, EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { type Theme, useTheme } from '@/lib/theme'
-import { useLive } from '@/lib/useLive'
+import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
@@ -39,7 +40,6 @@ import { Inspector } from '@/views/Inspector'
 import {
   CustomSourceForm,
   EntitySearch,
-  LiveSelect,
   MapTooltip,
   SourceSelect,
   TypeLegend,
@@ -280,7 +280,11 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             onChoose={chooseSource}
             onCustom={() => setCustomOpen(true)}
           />
-          <LiveSelect value={live.intervalMs} onChange={live.choose} />
+          <LiveToggle
+            live={live.intervalMs > 0}
+            running={active}
+            onChange={(on) => live.choose(on ? LIVE_MS : 0)}
+          />
           <Button variant="outline" size="sm" onClick={fit}>
             Fit
           </Button>
