@@ -63,6 +63,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
       className="mx-auto max-w-160"
     />
     <Console
+      wideAside
       header={
         <>
           <span className="text-[15px] font-semibold">World</span>
