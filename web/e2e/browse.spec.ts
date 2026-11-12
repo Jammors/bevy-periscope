@@ -113,6 +113,7 @@ test('keeps an unsaved edit when a component is collapsed', async ({ page }) => 
 
 test('keeps field names and values on the same line', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
   const key = await page.getByText('tick', { exact: true }).boundingBox()
   const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
 
@@ -142,6 +143,20 @@ test('searches resources by name', async ({ page }) => {
 
   await search.clear()
   await expect(page.getByText('Difficulty', { exact: true })).toBeVisible()
+})
+
+test('opens a resource in the inspector', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector).toContainText('Select a resource to inspect it.')
+
+  const row = page.getByRole('button', { name: /^GameClock/ })
+  await expect(row).toContainText('tick')
+  await row.click()
+
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(inspector.getByText(/::GameClock$/)).toBeVisible()
+  await expect(inspector.getByRole('button', { name: 'Edit GameClock' })).toBeVisible()
 })
 
 test('groups resources by crate with engine crates collapsed', async ({ page }) => {
