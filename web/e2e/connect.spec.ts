@@ -18,3 +18,26 @@ test('explains how to fix a failed connection', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Could not reach')
   await expect(page.getByText('Access-Control-Allow-Origin')).toBeVisible()
 })
+
+test('reconnects after a reload until you disconnect', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
+})
+
+test('waits for a remembered app that is not running', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('periscope-connection', 'http://127.0.0.1:1'))
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('Waiting for http://127.0.0.1:1')
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('status')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
+})

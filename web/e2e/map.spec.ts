@@ -345,8 +345,8 @@ test('remembers the position source', async ({ page }) => {
   await source.selectOption({ label: 'GeoPosition' })
   await expect(page.getByText('104 entities plotted')).toBeVisible()
 
+  // Reloading reconnects by itself, because Periscope remembers the connection.
   await page.reload()
-  await page.getByRole('button', { name: 'Connect' }).click()
   await page.getByRole('button', { name: 'Spatial' }).click()
 
   await expect(page.getByText('104 entities plotted')).toBeVisible()
