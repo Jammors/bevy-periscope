@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
 import { BrpError } from '@/brp/client'
-import type { QueryRow } from '@/brp/world'
+import { NAME_COMPONENT, type QueryRow } from '@/brp/world'
 import { EMPTY_QUERY, type Query } from './model'
 import { listMatches, loadRows, nextPollDelay } from './run'
 
@@ -30,7 +30,7 @@ function health(entity: number, current: number): QueryRow {
 }
 
 describe('listMatches', () => {
-  test('fetches IDs only when nothing needs values', async () => {
+  test('fetches only IDs and names when nothing needs values', async () => {
     const { client, calls } = fakeClient([{ entity: 1, components: {} }])
     const query: Query = { ...EMPTY_QUERY, columns: [HEALTH], with: ['game::Boss'], has: ['game::X'] }
 
@@ -38,7 +38,7 @@ describe('listMatches', () => {
 
     expect(list.hasValues).toBe(false)
     expect(calls[0].params).toEqual({
-      data: { option: [], has: ['game::X'] },
+      data: { option: [NAME_COMPONENT], has: ['game::X'] },
       filter: { with: ['game::Boss'], without: [] },
     })
   })
@@ -55,7 +55,7 @@ describe('listMatches', () => {
 
     expect(list.hasValues).toBe(true)
     expect(list.rows.map((row) => row.entity)).toEqual([1])
-    expect(calls[0].params).toMatchObject({ data: { option: [HEALTH] } })
+    expect(calls[0].params).toMatchObject({ data: { option: [NAME_COMPONENT, HEALTH] } })
   })
 
   test('sorts the matches', async () => {

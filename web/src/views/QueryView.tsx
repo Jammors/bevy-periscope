@@ -4,6 +4,7 @@ import { entityLabel, type Connection, type EntityId, NAME_COMPONENT } from '@/b
 import { Console, Pill } from '@/components/Console'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
+import { QueryChips } from '@/components/QueryChips'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -11,7 +12,7 @@ import type { NameOrder } from '@/lib/sortByName'
 import type { Query } from '@/query/model'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
-import { canSerialize, type Registry, shortName } from '@/schema/registry'
+import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
 
@@ -22,6 +23,7 @@ const LIVE_OPTIONS = [
   { label: 'Live: 1s', intervalMs: 1000 },
   { label: 'Live: 5s', intervalMs: 5000 },
 ]
+
 
 function fullText(value: unknown) {
   if (value === undefined) {
@@ -38,45 +40,6 @@ function name(row: { components: Record<string, unknown> }) {
 function cellText(value: unknown) {
   const text = fullText(value)
   return text.length > MAX_CELL_LENGTH ? `${text.slice(0, MAX_CELL_LENGTH)}…` : text
-}
-
-/** The query that ran, as chips, so the builder can fold away and leave room for results. */
-function QuerySummary({ query, registry }: { query: Query; registry: Registry }) {
-  const short = (typePath: string) => shortName(registry, typePath)
-  const field = ({ component, path }: { component: string; path: string }) =>
-    path ? `${short(component)}.${path}` : short(component)
-  const parts = [
-    { label: 'Columns', items: query.columns.map(short) },
-    { label: 'With', items: query.with.map(short) },
-    { label: 'Without', items: query.without.map(short) },
-    { label: 'Has', items: query.has.map(short) },
-    {
-      label: 'Where',
-      items: query.filters.map((filter) => `${field(filter)} ${filter.operator} ${filter.value}`),
-    },
-    {
-      label: 'Sorted by',
-      items: query.sort ? [`${field(query.sort)} ${query.sort.descending ? '↓' : '↑'}`] : [],
-    },
-  ].filter(({ items }) => items.length > 0)
-
-  if (parts.length === 0) {
-    return <p className="text-sm text-text-secondary">Every entity</p>
-  }
-  return (
-    <dl className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      {parts.map(({ label, items }) => (
-        <div key={label} className="flex flex-wrap items-center gap-1.5">
-          <dt className="text-[13px] text-text-secondary">{label}</dt>
-          {items.map((item) => (
-            <dd key={item} className="rounded-md bg-accent px-2 py-0.5 font-mono text-xs">
-              {item}
-            </dd>
-          ))}
-        </div>
-      ))}
-    </dl>
-  )
 }
 
 type QueryViewProps = {
@@ -116,6 +79,8 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
   // Every row has a Name column, so a Name picked as a column would repeat it.
   const columns = query?.columns.filter((typePath) => typePath !== NAME_COMPONENT) ?? []
+  // A narrow table, like on Entities, gives the inspector the room. More values need the width.
+  const narrow = columns.length + (query?.has.length ?? 0) <= 1
   const slowed = results?.pollDelayMs !== undefined && results.pollDelayMs > intervalMs
 
   return (
@@ -141,7 +106,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
         </div>
         {!editing && query && (
           <div className="px-5 py-4">
-            <QuerySummary query={query} registry={registry} />
+            <QueryChips query={query} registry={registry} />
           </div>
         )}
       </Console>
@@ -154,6 +119,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
       {query && results && (
         <Console
+          wideAside={narrow}
           header={
             <>
               <span className="text-[15px] font-semibold">Results</span>
@@ -221,7 +187,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   <NameSortHead
                     order={nameOrder}
                     // With other columns beside it, a name gets room for about six words.
-                    className={columns.length + query.has.length > 0 ? 'w-56' : undefined}
+                    className={narrow ? undefined : 'w-56'}
                     onOrderChange={(next) => {
                       setNameOrder(next)
                       setPage(0)

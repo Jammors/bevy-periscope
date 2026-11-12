@@ -15,9 +15,10 @@ test.afterEach(async ({ page }) => {
 
 async function inspect(page: Page, component: string) {
   await page.getByRole('tab', { name: 'Query' }).click()
-  const input = page.getByLabel('With', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
+  await page.getByRole('button', { name: 'Must have' }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
 }
