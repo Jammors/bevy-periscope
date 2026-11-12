@@ -9,6 +9,7 @@ import {
   type Connection,
 } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
+import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
@@ -24,19 +26,32 @@ const WATCHED_TYPES = [NAME_COMPONENT]
 
 export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
-  const load = useCallback(() => listEntities(client), [client])
+  // Timed, so live refresh can slow down on a world that is slow to list.
+  const load = useCallback(async () => {
+    const started = performance.now()
+    const rows = await listEntities(client)
+    return { rows, durationMs: performance.now() - started }
+  }, [client])
   const entities = useLoad(load)
+  const list = entities.data?.rows
+  const live = useLive({
+    count: list?.length ?? 0,
+    loadMs: entities.data?.durationMs,
+    running: active && entities.status === 'ready',
+    onTick: entities.reload,
+    initialMs: 0,
+  })
   const notifyChange = useNotifyWorldChange()
   useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<NameOrder>('none')
-  const sorted = useMemo(() => sortByName(entities.data ?? [], order), [entities.data, order])
+  const sorted = useMemo(() => sortByName(list ?? [], order), [list, order])
   // Sized from every loaded entity, not just this page, so paging and sorting don't move it.
   const idChars = useMemo(
-    () => longestIdChars((entities.data ?? []).map(({ id }) => id)),
-    [entities.data],
+    () => longestIdChars((list ?? []).map(({ id }) => id)),
+    [list],
   )
 
   if (entities.status === 'failed') {
@@ -52,11 +67,12 @@ export function Entities({ connection, active }: { connection: Connection; activ
     notifyChange(ANY_TYPE)
   }
 
-  const all = entities.data ?? []
+  const all = list ?? []
   // Names are already loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
   const { rows, page, pageCount } = paginate(matches, requestedPage)
+  const count = needle ? `${matches.length} of ${all.length}` : all.length
   const named = all.filter(({ name }) => name !== undefined).length
 
   return (
@@ -78,17 +94,20 @@ export function Entities({ connection, active }: { connection: Connection; activ
         <>
           <span className="text-[15px] font-semibold">World</span>
           <p className="flex-1 text-[13px] text-text-secondary">
-            {entities.status === 'loading'
+            {entities.data === undefined
               ? 'Loading…'
-              : needle
-                ? `${matches.length} of ${all.length} entities`
-                : `${all.length} entities`}
+              : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
             <Button variant="outline" size="sm" onClick={spawn}>
               Spawn entity
             </Button>
           )}
+          <LiveToggle
+            live={live.intervalMs > 0}
+            running={active}
+            onChange={(on) => live.choose(on ? LIVE_MS : 0)}
+          />
           <Button variant="outline" size="sm" onClick={entities.reload}>
             Refresh
           </Button>

@@ -98,7 +98,8 @@ test('live refresh updates values and pauses on other tabs', async ({ page }) =>
   await add(page, 'Columns', 'Position')
   await add(page, 'With', 'Boss')
   await run(page)
-  await page.getByLabel('Live refresh').selectOption({ label: 'Live: 1s' })
+  await page.getByRole('button', { name: 'Live' }).click()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
 
   const cell = page.getByRole('cell', { name: /\[/ }).first()
   await expect(cell).toBeVisible()

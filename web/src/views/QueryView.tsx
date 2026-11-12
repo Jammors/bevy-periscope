@@ -1,15 +1,16 @@
 import { useCallback, useState } from 'react'
 import { stringifyJson } from '@/brp/json'
 import { entityLabel, type Connection, type EntityId, NAME_COMPONENT } from '@/brp/world'
-import { Console, Pill } from '@/components/Console'
+import { Console } from '@/components/Console'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
+import { LiveToggle } from '@/components/LiveToggle'
 import { Pager } from '@/components/Pager'
 import { QueryChips } from '@/components/QueryChips'
 import { Button } from '@/components/ui/button'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { NameOrder } from '@/lib/sortByName'
 import type { Query } from '@/query/model'
+import { LIVE_MS } from '@/lib/useLive'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { canSerialize, shortName } from '@/schema/registry'
@@ -17,12 +18,6 @@ import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
 
 const MAX_CELL_LENGTH = 60
-
-const LIVE_OPTIONS = [
-  { label: 'Live: off', intervalMs: 0 },
-  { label: 'Live: 1s', intervalMs: 1000 },
-  { label: 'Live: 5s', intervalMs: 5000 },
-]
 
 
 function fullText(value: unknown) {
@@ -53,7 +48,8 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const [query, setQuery] = useState<Query>()
   const [run, setRun] = useState(0)
   const [requestedPage, setPage] = useState(0)
-  const [intervalMs, setIntervalMs] = useState(0)
+  const [live, setLive] = useState(false)
+  const intervalMs = live ? LIVE_MS : 0
   const [selected, setSelected] = useState<EntityId>()
   const [nameOrder, setNameOrder] = useState<NameOrder>('none')
   // The builder folds into a summary once a query runs, until Edit opens it again.
@@ -123,7 +119,6 @@ export function QueryView({ connection, active }: QueryViewProps) {
           header={
             <>
               <span className="text-[15px] font-semibold">Results</span>
-              {intervalMs > 0 && active && <Pill live>LIVE</Pill>}
               <p className="flex-1 text-[13px] text-text-secondary">
                 {results.total} matches in {Math.round(results.durationMs)}ms
                 {loading && ' · Refreshing…'}
@@ -133,18 +128,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   Run query
                 </Button>
               )}
-              <NativeSelect
-                aria-label="Live refresh"
-                size="sm"
-                value={intervalMs}
-                onChange={(event) => setIntervalMs(Number(event.target.value))}
-              >
-                {LIVE_OPTIONS.map((option) => (
-                  <NativeSelectOption key={option.intervalMs} value={option.intervalMs}>
-                    {option.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              <LiveToggle live={live} running={active} onChange={setLive} />
             </>
           }
           aside={

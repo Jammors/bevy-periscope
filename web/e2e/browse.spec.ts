@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('pages through entities and inspects one', async ({ page }) => {
-  await expect(page.getByText(/^\d+ entities$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ entities in \d+ms$/)).toBeVisible()
   await expect(page.getByRole('row')).toHaveCount(51)
 
   await page.getByRole('button', { name: 'Next' }).click()
@@ -208,7 +208,7 @@ test('searches entities by name as you type', async ({ page }) => {
   await page.keyboard.type('mess')
   await expect(page.getByRole('row')).toHaveCount(2)
   await expect(page.getByRole('row', { name: 'Mess Hall' })).toBeVisible()
-  await expect(page.getByText(/^1 of \d+ entities$/)).toBeVisible()
+  await expect(page.getByText(/^1 of \d+ entities in \d+ms$/)).toBeVisible()
 
   await search.fill('no such entity')
   await expect(page.getByText('No entity names contain “no such entity”.')).toBeVisible()
@@ -241,4 +241,18 @@ test('sorts entities by name', async ({ page }) => {
 
   await sort.click()
   await expect(header).not.toHaveAttribute('aria-sort')
+})
+
+test('refreshes the entity table live', async ({ page }) => {
+  let lists = 0
+  page.on('request', (request) => {
+    if (request.postData()?.includes('world.query')) lists += 1
+  })
+  const live = page.getByRole('button', { name: 'Live', exact: true })
+  await expect(live).toHaveAttribute('aria-pressed', 'false')
+
+  await live.click()
+
+  await expect(live).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => lists, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
 })

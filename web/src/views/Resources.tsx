@@ -122,7 +122,12 @@ function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
 
 export function Resources({ connection, active }: { connection: Connection; active: boolean }) {
   const { client, registry, methods } = connection
-  const load = useCallback(() => loadResources(client), [client])
+  // Timed, so the header can show how long reading every resource took.
+  const load = useCallback(async () => {
+    const started = performance.now()
+    const loaded = await loadResources(client)
+    return { ...loaded, durationMs: performance.now() - started }
+  }, [client])
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>()
@@ -173,21 +178,20 @@ export function Resources({ connection, active }: { connection: Connection; acti
         <>
           <span className="text-[15px] font-semibold">Resources</span>
           <p className="shrink-0 text-[13px] text-text-secondary">
-            {resources.status === 'loading' ? 'Loading…' : `${visible.length} of ${sorted.length}`}
+            {resources.data === undefined
+              ? 'Loading…'
+              : `${visible.length} of ${sorted.length} in ${Math.round(resources.data.durationMs)}ms`}
           </p>
-          {canAdd && (
-            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-              New resource
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canAdd && (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                New resource
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={resources.reload}>
+              Refresh
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn(!canAdd && 'ml-auto')}
-            onClick={resources.reload}
-          >
-            Refresh
-          </Button>
+          </div>
         </>
       }
       aside={
@@ -241,7 +245,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
       ]}
     >
       <div className="flex flex-col gap-3 p-4">
-        {resources.status !== 'loading' && visible.length === 0 && (
+        {resources.data !== undefined && visible.length === 0 && (
           <p className="text-sm text-text-secondary">No resources match this search.</p>
         )}
         {groups.map((group) => (
