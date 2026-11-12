@@ -1,20 +1,83 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Console, Eyebrow, Pill } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BrpError, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
 import { connect, type Connection } from '@/brp/world'
+import { forgetUrl, loadSavedUrl } from '@/lib/savedConnection'
 
-type Status = { kind: 'idle' } | { kind: 'connecting' } | { kind: 'failed'; message: string }
+type Status =
+  | { kind: 'idle' }
+  | { kind: 'connecting' }
+  | { kind: 'waiting' }
+  | { kind: 'failed'; message: string }
+
+/** How often to try a remembered app that isn't running yet. */
+const RETRY_MS = 1000
 
 const SETUP_SNIPPET = `RemoteHttpPlugin::default()
     .with_header("Access-Control-Allow-Origin", "${window.location.origin}")
     .with_header("Access-Control-Allow-Headers", "Content-Type")`
 
+function failureMessage(error: unknown, url: string) {
+  return error instanceof BrpError
+    ? error.message
+    : `Could not reach ${url}. Check the app is running and allows this origin.`
+}
+
 export function Connect({ onConnected }: { onConnected: (connection: Connection) => void }) {
-  const [url, setUrl] = useState(DEFAULT_BRP_URL)
-  const [status, setStatus] = useState<Status>({ kind: 'idle' })
+  // A remembered app is connected to straight away, and waited for if it isn't running.
+  const [remembered, setRemembered] = useState(loadSavedUrl)
+  const [url, setUrl] = useState(remembered ?? DEFAULT_BRP_URL)
+  const [status, setStatus] = useState<Status>(
+    remembered ? { kind: 'connecting' } : { kind: 'idle' },
+  )
+  const connected = useRef(onConnected)
+
+  useEffect(() => {
+    connected.current = onConnected
+  })
+
+  useEffect(() => {
+    if (!remembered) {
+      return
+    }
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+
+    async function attempt(target: string) {
+      try {
+        const connection = await connect(createBrpClient(target), target)
+        if (!stopped) {
+          connected.current(connection)
+        }
+      } catch (error) {
+        if (stopped) {
+          return
+        }
+        // A refused request means the app isn't running yet. Anything else won't fix itself.
+        if (error instanceof TypeError) {
+          setStatus({ kind: 'waiting' })
+          timer = setTimeout(() => void attempt(target), RETRY_MS)
+        } else {
+          setStatus({ kind: 'failed', message: failureMessage(error, target) })
+        }
+      }
+    }
+
+    void attempt(remembered)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [remembered])
+
+  function stopWaiting() {
+    forgetUrl()
+    setRemembered(undefined)
+    setStatus({ kind: 'idle' })
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -22,11 +85,7 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
     try {
       onConnected(await connect(createBrpClient(url), url))
     } catch (error) {
-      const message =
-        error instanceof BrpError
-          ? error.message
-          : `Could not reach ${url}. Check the app is running and allows this origin.`
-      setStatus({ kind: 'failed', message })
+      setStatus({ kind: 'failed', message: failureMessage(error, url) })
     }
   }
 
@@ -71,11 +130,25 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
               onChange={(event) => setUrl(event.target.value)}
             />
           </div>
-          <div>
-            <Button type="submit" className="h-12 px-6" disabled={status.kind === 'connecting'}>
+          <div className="flex gap-3">
+            <Button
+              type="submit"
+              className="h-12 px-6"
+              disabled={status.kind === 'connecting' || status.kind === 'waiting'}
+            >
               {status.kind === 'connecting' ? 'Connecting…' : 'Connect'}
             </Button>
+            {status.kind === 'waiting' && (
+              <Button type="button" variant="outline" className="h-12 px-6" onClick={stopWaiting}>
+                Cancel
+              </Button>
+            )}
           </div>
+          {status.kind === 'waiting' && (
+            <p role="status" className="text-sm text-text-secondary">
+              Waiting for {remembered} to start. Periscope connects when it does.
+            </p>
+          )}
           {status.kind === 'failed' && (
             <p role="alert" className="text-sm text-destructive">
               {status.message}
