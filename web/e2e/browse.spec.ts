@@ -182,3 +182,25 @@ test('disconnects back to the connect screen', async ({ page }) => {
 
   await expect(page.getByLabel('BRP URL')).toBeVisible()
 })
+
+test('searches entities by name as you type', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await expect(page.getByRole('row')).toHaveCount(51)
+  await page.keyboard.press('/')
+  await expect(search).toBeFocused()
+  await page.keyboard.type('mess')
+  await expect(page.getByRole('row')).toHaveCount(2)
+  await expect(page.getByRole('row', { name: 'Mess Hall' })).toBeVisible()
+  await expect(page.getByText(/^1 of \d+ entities$/)).toBeVisible()
+
+  await search.fill('no such entity')
+  await expect(page.getByText('No entity names contain “no such entity”.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('row')).toHaveCount(51)
+
+  await search.fill('drone')
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+})

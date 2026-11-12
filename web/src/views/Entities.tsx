@@ -9,6 +9,7 @@ import {
 } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Pager } from '@/components/Pager'
+import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
@@ -26,6 +27,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
   useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
+  const [search, setSearch] = useState('')
 
   if (entities.status === 'failed') {
     return (
@@ -41,16 +43,35 @@ export function Entities({ connection, active }: { connection: Connection; activ
   }
 
   const all = entities.data ?? []
-  const { rows, page, pageCount } = paginate(all, requestedPage)
+  // Names are already loaded for the table, so searching costs the app nothing.
+  const needle = search.trim().toLowerCase()
+  const matches = needle ? all.filter(({ name }) => name?.toLowerCase().includes(needle)) : all
+  const { rows, page, pageCount } = paginate(matches, requestedPage)
   const named = all.filter(({ name }) => name !== undefined).length
 
   return (
+    <div className="flex flex-col gap-6">
+    <SearchBar
+      label="Search entities by name"
+      placeholder="Search entities by name…"
+      value={search}
+      onChange={(next) => {
+        setSearch(next)
+        setPage(0)
+      }}
+      shortcut={active}
+      className="mx-auto max-w-160"
+    />
     <Console
       header={
         <>
           <span className="text-[15px] font-semibold">World</span>
           <p className="flex-1 text-[13px] text-text-secondary">
-            {entities.status === 'loading' ? 'Loading…' : `${all.length} entities`}
+            {entities.status === 'loading'
+              ? 'Loading…'
+              : needle
+                ? `${matches.length} of ${all.length} entities`
+                : `${all.length} entities`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
             <Button variant="outline" size="sm" onClick={spawn}>
@@ -100,11 +121,19 @@ export function Entities({ connection, active }: { connection: Connection; activ
               <TableCell>{name ?? <span className="text-text-tertiary">Unnamed</span>}</TableCell>
             </TableRow>
           ))}
+          {needle && matches.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={2} className="text-text-secondary">
+                No entity names contain “{search.trim()}”.
+              </TableCell>
+            </TableRow>
+          )}
         </TableBody>
       </Table>
       <div className="p-3">
         <Pager page={page} pageCount={pageCount} onPageChange={setPage} />
       </div>
     </Console>
+    </div>
   )
 }

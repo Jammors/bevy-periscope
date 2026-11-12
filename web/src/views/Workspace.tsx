@@ -89,7 +89,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
           <Entities connection={connection} active={isActive('entities')} />
         </TabsContent>
         <TabsContent value="resources" keepMounted>
-          <Resources connection={connection} />
+          <Resources connection={connection} active={isActive('resources')} />
         </TabsContent>
         <TabsContent value="query" keepMounted>
           <QueryView connection={connection} active={isActive('query')} />

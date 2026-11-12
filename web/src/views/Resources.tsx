@@ -13,10 +13,10 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
 import { useLoad } from '@/lib/useLoad'
 import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
@@ -84,7 +84,7 @@ function CrateSection({ group, connection, searching, onSaved }: CrateSectionPro
   )
 }
 
-export function Resources({ connection }: { connection: Connection }) {
+export function Resources({ connection, active }: { connection: Connection; active: boolean }) {
   const { client, registry, methods } = connection
   const load = useCallback(() => loadResources(client), [client])
   const resources = useLoad(load)
@@ -112,6 +112,15 @@ export function Resources({ connection }: { connection: Connection }) {
   const unreadable = sorted.filter((resource) => resource.error !== undefined).length
 
   return (
+    <div className="flex flex-col gap-6">
+    <SearchBar
+      label="Search resources"
+      placeholder="Search resources…"
+      value={search}
+      onChange={setSearch}
+      shortcut={active}
+      className="mx-auto max-w-160"
+    />
     <Console
       header={
         <>
@@ -119,14 +128,7 @@ export function Resources({ connection }: { connection: Connection }) {
           <p className="shrink-0 text-[13px] text-text-secondary">
             {resources.status === 'loading' ? 'Loading…' : `${visible.length} of ${sorted.length}`}
           </p>
-          <Input
-            aria-label="Search resources"
-            className="ml-auto max-w-sm"
-            placeholder="Search resources"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <Button variant="outline" size="sm" onClick={resources.reload}>
+          <Button variant="outline" size="sm" className="ml-auto" onClick={resources.reload}>
             Refresh
           </Button>
         </>
@@ -175,5 +177,6 @@ export function Resources({ connection }: { connection: Connection }) {
         )}
       </div>
     </Console>
+    </div>
   )
 }

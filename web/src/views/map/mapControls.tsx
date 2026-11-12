@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
+import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -123,9 +124,13 @@ export function CustomSourceForm({ connection: { registry }, onUse }: CustomSour
   )
 }
 
-type EntitySearchProps = { entities: SpatialEntity[]; onPick: (entity: SpatialEntity) => void }
+type EntitySearchProps = {
+  entities: SpatialEntity[]
+  onPick: (entity: SpatialEntity) => void
+  active: boolean
+}
 
-export function EntitySearch({ entities, onPick }: EntitySearchProps) {
+export function EntitySearch({ entities, onPick, active }: EntitySearchProps) {
   const [search, setSearch] = useState('')
   const results = useMemo(() => searchEntities(entities, search), [entities, search])
 
@@ -135,16 +140,16 @@ export function EntitySearch({ entities, onPick }: EntitySearchProps) {
   }
 
   return (
-    <div className="absolute top-3 left-9 flex w-60 flex-col gap-1">
-      <Input
-        aria-label="Find an entity"
-        className="bg-card"
-        placeholder="Find an entity"
+    // Centred, and narrow enough on smaller maps to clear the type legend.
+    <div className="absolute top-3 left-1/2 flex w-[clamp(12rem,calc(100%-31rem),28rem)] -translate-x-1/2 flex-col gap-1">
+      <SearchBar
+        compact
+        label="Find an entity"
+        placeholder="Find an entity…"
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && results[0]) pick(results[0])
-        }}
+        onChange={setSearch}
+        onEnter={() => results[0] && pick(results[0])}
+        shortcut={active}
       />
       {search.trim() !== '' && results.length === 0 && (
         <p className="rounded-md border bg-popover p-2 text-[13px] text-text-secondary">

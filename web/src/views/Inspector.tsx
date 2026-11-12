@@ -15,10 +15,10 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
 import { valuePreview } from '@/lib/preview'
 import { useEntityWatch } from '@/lib/useEntityWatch'
 import { useLoad } from '@/lib/useLoad'
@@ -232,11 +232,12 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
           </div>
         </div>
         {total > FILTER_THRESHOLD && (
-          <Input
-            aria-label="Filter components"
+          <SearchBar
+            compact
+            label="Filter components"
             placeholder={`Filter ${total} components`}
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={setFilter}
           />
         )}
       </div>
