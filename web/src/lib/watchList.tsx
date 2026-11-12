@@ -4,13 +4,19 @@ import type { EntityId } from '@/brp/world'
 
 /** A value pinned to the Watch panel, which keeps it live on every tab. */
 export type WatchItem =
+  | { kind: 'entity'; entity: EntityId; label: string }
   | { kind: 'component'; entity: EntityId; component: string; label: string }
   | { kind: 'resource'; resource: string; label: string }
 
 export function watchKey(item: WatchItem) {
-  return item.kind === 'component'
-    ? `component:${String(item.entity)}:${item.component}`
-    : `resource:${item.resource}`
+  switch (item.kind) {
+    case 'entity':
+      return `entity:${String(item.entity)}`
+    case 'component':
+      return `component:${String(item.entity)}:${item.component}`
+    case 'resource':
+      return `resource:${item.resource}`
+  }
 }
 
 // Per app, since another app's entities and resources won't match.
@@ -28,6 +34,9 @@ function isWatchItem(value: unknown): value is WatchItem {
     return typeof item.resource === 'string'
   }
   const hasEntity = typeof item.entity === 'number' || typeof item.entity === 'bigint'
+  if (item.kind === 'entity') {
+    return hasEntity
+  }
   return item.kind === 'component' && typeof item.component === 'string' && hasEntity
 }
 

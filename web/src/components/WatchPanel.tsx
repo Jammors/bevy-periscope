@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight, Pin, X } from 'lucide-react'
-import { type Connection, displayValue } from '@/brp/world'
+import { type Connection, displayValue, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
 import { valuePreview } from '@/lib/preview'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { useWatchList, type WatchItem, watchKey } from '@/lib/watchList'
 import { useNotifyWorldChange } from '@/lib/worldChanges'
 import { labelVectors } from '@/schema/edit'
+import { type Registry, shortName } from '@/schema/registry'
 
 type WatchPanelProps = {
   connection: Connection
@@ -18,40 +19,85 @@ type WatchPanelProps = {
   className?: string
 }
 
-/** The values pinned from inspectors, kept live above every tab. Hidden while empty. */
 type WatchEditorProps = { connection: Connection; item: WatchItem; value: unknown }
 
 /** The pinned value with the inspector's editor. A draft survives the value changing live. */
 function WatchEditor({ connection, item, value }: WatchEditorProps) {
   const { client, registry, methods } = connection
   const notifyChange = useNotifyWorldChange()
-  const typePath = item.kind === 'component' ? item.component : item.resource
-  return item.kind === 'component' ? (
+
+  if (item.kind === 'entity') {
+    // A whole entity reads as its components, each editable like a pinned component.
+    const components = Object.entries(value as Record<string, unknown>).toSorted(([a], [b]) =>
+      shortName(registry, a).localeCompare(shortName(registry, b)),
+    )
+    return (
+      <div className="flex flex-col divide-y">
+        {components.map(([component, componentValue]) => {
+          const name = shortName(registry, component)
+          return (
+            <div key={component} className="flex flex-col gap-1 py-2 first:pt-0">
+              <p title={component} className="text-[13px] font-medium">
+                {name}
+              </p>
+              <WatchEditor
+                connection={connection}
+                item={{
+                  kind: 'component',
+                  entity: item.entity,
+                  component,
+                  label: `${item.label} · ${name}`,
+                }}
+                value={componentValue}
+              />
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+  if (item.kind === 'component') {
+    return (
+      <EditableValue
+        client={client}
+        registry={registry}
+        target={{ entity: item.entity, component: item.component }}
+        typePath={item.component}
+        name={item.label}
+        value={value}
+        display={labelVectors(registry, item.component, displayValue(item.component, value))}
+        readOnly={!methods.has('world.mutate_components')}
+        onSaved={() => notifyChange(item.component)}
+      />
+    )
+  }
+  return (
     <EditableValue
       client={client}
       registry={registry}
-      target={{ entity: item.entity, component: typePath }}
-      typePath={typePath}
-      name={item.label}
-      value={value}
-      display={labelVectors(registry, typePath, displayValue(typePath, value))}
-      readOnly={!methods.has('world.mutate_components')}
-      onSaved={() => notifyChange(typePath)}
-    />
-  ) : (
-    <EditableValue
-      client={client}
-      registry={registry}
-      target={{ resource: typePath }}
-      typePath={typePath}
+      target={{ resource: item.resource }}
+      typePath={item.resource}
       name={item.label}
       value={value}
       readOnly={!methods.has('world.mutate_resources')}
-      onSaved={() => notifyChange(typePath)}
+      onSaved={() => notifyChange(item.resource)}
     />
   )
 }
 
+/** A one-line summary. A whole entity lists its components by short name. */
+function preview(registry: Registry, item: WatchItem, value: unknown) {
+  if (item.kind !== 'entity') {
+    return valuePreview(value)
+  }
+  const components = Object.entries(value as Record<string, unknown>)
+    .filter(([component]) => component !== NAME_COMPONENT)
+    .map(([component, componentValue]): [string, unknown] => [shortName(registry, component), componentValue])
+    .toSorted(([a], [b]) => a.localeCompare(b))
+  return valuePreview(Object.fromEntries(components))
+}
+
+/** The values pinned from inspectors, kept live above every tab. Hidden while empty. */
 export function WatchPanel({ connection, active, className }: WatchPanelProps) {
   const { items, remove, clear } = useWatchList()
   const watched = useWatchedValues(connection.client, items, active)
@@ -119,7 +165,7 @@ export function WatchPanel({ connection, active, className }: WatchPanelProps) {
                         >
                           {reading === undefined
                             ? 'Reading…'
-                            : (reading.error ?? valuePreview(reading.value))}
+                            : (reading.error ?? preview(connection.registry, item, reading.value))}
                         </span>
                       )}
                     </button>

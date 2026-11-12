@@ -330,3 +330,18 @@ test('Enter opens the only matching resource', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: /^GameClock/ })).toHaveAttribute('aria-current', 'true')
 })
+
+test('pins a whole entity from its row', async ({ page }) => {
+  const row = page.getByRole('row', { name: /Mess Hall/ })
+  await row.getByRole('button', { name: 'Watch Mess Hall' }).click()
+
+  // Pinning doesn't select the row.
+  await expect(row).not.toHaveAttribute('data-state', 'selected')
+  const panel = page.getByRole('region', { name: 'Watching' })
+  const entity = panel.getByRole('button', { name: 'Mess Hall value' })
+  await expect(entity).toContainText('ChildOf')
+
+  await entity.click()
+  await expect(panel.getByText('Name', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Edit Mess Hall · Transform' })).toBeVisible()
+})

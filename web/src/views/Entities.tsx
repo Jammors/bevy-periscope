@@ -13,8 +13,9 @@ import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
+import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
@@ -146,6 +147,9 @@ export function Entities({ connection, active }: { connection: Connection; activ
                 setPage(0)
               }}
             />
+            <TableHead className="w-12">
+              <span className="sr-only">Watch</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -160,11 +164,15 @@ export function Entities({ connection, active }: { connection: Connection; activ
               <TableCell className="truncate" title={name}>
                 <NameCellContent name={name} search={search} />
               </TableCell>
+              {/* Pinning watches the whole entity, without selecting the row. */}
+              <TableCell className="py-0 text-right" onClick={(event) => event.stopPropagation()}>
+                <WatchButton item={{ kind: 'entity', entity: id, label: name ?? entityLabel(id) }} />
+              </TableCell>
             </TableRow>
           ))}
           {needle && matches.length === 0 && (
             <TableRow>
-              <TableCell colSpan={2} className="text-text-secondary">
+              <TableCell colSpan={3} className="text-text-secondary">
                 No entity names contain “{search.trim()}”.
               </TableCell>
             </TableRow>
