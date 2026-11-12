@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import {
   entityLabel,
+  longestIdChars,
   type EntityId,
   listEntities,
   NAME_COMPONENT,
@@ -9,19 +9,18 @@ import {
   type Connection,
 } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
-import { type NameOrder, NEXT_ORDER, sortByName } from '@/lib/sortByName'
+import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
 const WATCHED_TYPES = [NAME_COMPONENT]
-// Room for the Entity heading, even when every ID is short.
-const MIN_ID_CHARS = 6
 
 export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
@@ -36,12 +35,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const sorted = useMemo(() => sortByName(entities.data ?? [], order), [entities.data, order])
   // Sized from every loaded entity, not just this page, so paging and sorting don't move it.
   const idChars = useMemo(
-    // A loop, since spreading 100k lengths into Math.max can overflow the stack.
-    () =>
-      (entities.data ?? []).reduce(
-        (longest, { id }) => Math.max(longest, entityLabel(id).length),
-        MIN_ID_CHARS,
-      ),
+    () => longestIdChars((entities.data ?? []).map(({ id }) => id)),
     [entities.data],
   )
 
@@ -62,7 +56,6 @@ export function Entities({ connection, active }: { connection: Connection; activ
   // Names are already loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
-  const SortIcon = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown }[order]
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const named = all.filter(({ name }) => name !== undefined).length
 
@@ -124,32 +117,14 @@ export function Entities({ connection, active }: { connection: Connection; activ
       <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            {/* Mono like the IDs below, so `ch` measures one ID character. */}
-            <TableHead className="font-mono" style={{ width: `calc(${idChars}ch + 1.5rem)` }}>
-              <span className="font-sans">Entity</span>
-            </TableHead>
-            <TableHead
-              aria-sort={order === 'none' ? undefined : order === 'asc' ? 'ascending' : 'descending'}
-            >
-              <button
-                type="button"
-                aria-label="Sort by name"
-                className="group -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-surface-hover hover:text-foreground"
-                onClick={() => {
-                  setOrder(NEXT_ORDER[order])
-                  setPage(0)
-                }}
-              >
-                Name
-                <SortIcon
-                  className={
-                    order === 'none'
-                      ? 'size-3.5 opacity-60 group-hover:opacity-100'
-                      : 'size-3.5 text-primary'
-                  }
-                />
-              </button>
-            </TableHead>
+            <EntityIdHead chars={idChars} />
+            <NameSortHead
+              order={order}
+              onOrderChange={(next) => {
+                setOrder(next)
+                setPage(0)
+              }}
+            />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -162,7 +137,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>
-                {name ?? <span className="text-text-tertiary">Unnamed</span>}
+                <NameCellContent name={name} />
               </TableCell>
             </TableRow>
           ))}

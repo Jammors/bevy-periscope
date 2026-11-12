@@ -10,12 +10,6 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query, type Sort, type ValueFilter } from '@/query/model'
 import { canSerialize, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
-const LIVE_OPTIONS = [
-  { label: 'Live: off', intervalMs: 0 },
-  { label: 'Live: 1s', intervalMs: 1000 },
-  { label: 'Live: 5s', intervalMs: 5000 },
-]
-
 type ListKey = 'columns' | 'with' | 'without' | 'has'
 
 const LISTS: { key: ListKey; label: string }[] = [
@@ -142,12 +136,10 @@ function resolveDrafts(registry: Registry, query: Query) {
 
 type QueryBuilderProps = {
   connection: Connection
-  intervalMs: number
-  onIntervalChange: (intervalMs: number) => void
   onRun: (query: Query) => void
 }
 
-export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }: QueryBuilderProps) {
+export function QueryBuilder({ connection, onRun }: QueryBuilderProps) {
   const { registry } = connection
   const [draft, setDraft] = useState<Query>(EMPTY_QUERY)
   const [error, setError] = useState<string>()
@@ -265,17 +257,6 @@ export function QueryBuilder({ connection, intervalMs, onIntervalChange, onRun }
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit">Run query</Button>
-        <NativeSelect
-          aria-label="Live refresh"
-          value={intervalMs}
-          onChange={(event) => onIntervalChange(Number(event.target.value))}
-        >
-          {LIVE_OPTIONS.map((option) => (
-            <NativeSelectOption key={option.intervalMs} value={option.intervalMs}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

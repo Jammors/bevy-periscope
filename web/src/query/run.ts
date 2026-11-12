@@ -1,5 +1,5 @@
 import type { BrpClient } from '@/brp/client'
-import type { EntityDetails, QueryRow } from '@/brp/world'
+import { type EntityDetails, NAME_COMPONENT, type QueryRow } from '@/brp/world'
 import { matchesFilter, needsAllValues, type Query, sortRows } from '@/query/model'
 
 /**
@@ -16,12 +16,15 @@ export type MatchList = {
   durationMs: number
 }
 
-/** Finds the rows matching a query. Only fetches values if it needs all of them. */
+/**
+ * Finds the rows matching a query. Only fetches values if it needs all of them,
+ * but always fetches names, which are short, so results can show and sort by them.
+ */
 export async function listMatches(client: BrpClient, query: Query): Promise<MatchList> {
   const hasValues = needsAllValues(query)
   const started = performance.now()
   const found = await client.call<QueryRow[]>('world.query', {
-    data: { option: hasValues ? fieldsToFetch(query) : [], has: query.has },
+    data: { option: [...new Set([NAME_COMPONENT, ...(hasValues ? fieldsToFetch(query) : [])])], has: query.has },
     filter: { with: query.with, without: query.without },
   })
   const durationMs = performance.now() - started
@@ -51,7 +54,8 @@ export async function loadRows(client: BrpClient, query: Query, rows: QueryRow[]
   // An entity despawned since the match list was fetched keeps its empty row.
   return rows.map((row, i) => {
     const result = results[i]
-    return result.ok ? { ...row, components: result.value.components } : row
+    // Merged, so the name fetched with the match list stays.
+    return result.ok ? { ...row, components: { ...row.components, ...result.value.components } } : row
   })
 }
 

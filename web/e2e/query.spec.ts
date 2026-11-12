@@ -159,3 +159,28 @@ test('shows the picker above the results below it', async ({ page }) => {
   await page.getByRole('option', { name: 'Stance', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Remove Stance from Columns' })).toBeVisible()
 })
+
+test('folds the builder into a summary after running', async ({ page }) => {
+  await add(page, 'Columns', 'Health')
+  await add(page, 'With', 'Boss')
+  await run(page)
+
+  await expect(page.getByLabel('Columns', { exact: true })).toBeHidden()
+  await expect(page.getByText('Health', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByLabel('With', { exact: true })).toBeVisible()
+  await expect(page.getByText('Boss', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+})
+
+test('shows and sorts by entity name', async ({ page }) => {
+  await add(page, 'With', 'Health')
+  await run(page)
+  await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toBeVisible()
+  const names = () => page.getByRole('row').locator('td:nth-child(2)').allTextContents()
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+  await page.getByRole('button', { name: 'Sort by name' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toHaveAttribute('aria-sort', 'ascending')
+  const ascending = await names()
+  expect(ascending).toEqual(ascending.toSorted(collator.compare))
+})
