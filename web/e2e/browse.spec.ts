@@ -332,6 +332,8 @@ test('Enter opens the only matching resource', async ({ page }) => {
 })
 
 test('pins a whole entity from its row', async ({ page }) => {
+  // Mess Hall may not be on the first page, so search for it.
+  await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Mess Hall')
   const row = page.getByRole('row', { name: /Mess Hall/ })
   await row.getByRole('button', { name: 'Watch Mess Hall' }).click()
 
