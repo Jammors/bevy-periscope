@@ -9,9 +9,10 @@ test.beforeEach(async ({ page }) => {
 /** Opens an entity with the given component in the inspector. */
 async function inspect(page: Page, component: string) {
   await page.getByRole('tab', { name: 'Query' }).click()
-  const input = page.getByLabel('With', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
+  await page.getByRole('button', { name: 'Must have' }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
   await page.getByRole('button', { name: `${component} details` }).click()
@@ -252,4 +253,19 @@ test('replaces an immutable component without crashing the app', async ({ page }
   await expect(geo).toContainText('12.5')
   await page.getByRole('button', { name: 'Run query' }).click()
   await expect(page.getByText(/^\d+ matches/)).toBeVisible()
+})
+
+test('edits a pinned value from the Watch panel', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^Difficulty/ }).click()
+  await page.getByRole('button', { name: 'Watch Difficulty' }).click()
+  const panel = page.getByRole('region', { name: 'Watching' })
+
+  await panel.getByRole('button', { name: 'Difficulty value' }).click()
+  await panel.getByRole('button', { name: 'Edit Difficulty' }).click()
+  await panel.getByLabel('Variant').selectOption('Easy')
+  await panel.getByRole('button', { name: 'Save' }).click()
+  await panel.getByRole('button', { name: 'Stop editing Difficulty' }).click()
+
+  await expect(panel).toContainText('"Easy"')
 })

@@ -11,30 +11,34 @@ import {
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
-import { Console, Tag } from '@/components/Console'
+import { Console, Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
+import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { valuePreview } from '@/lib/preview'
 import { useLoad } from '@/lib/useLoad'
+import { useWatchedValues } from '@/lib/useWatchedValues'
 import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
+import { watchKey } from '@/lib/watchList'
 import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/registry'
 
 type CrateSectionProps = {
   group: CrateGroup<ResourceEntry>
   registry: Connection['registry']
-  searching: boolean
+  search: string
   selected: string | undefined
   onSelect: (typePath: string) => void
 }
 
 /** Engine crates start collapsed, and a search expands any section with a match. */
-function CrateSection({ group, registry, searching, selected, onSelect }: CrateSectionProps) {
+function CrateSection({ group, registry, search, selected, onSelect }: CrateSectionProps) {
   const [expanded, setExpanded] = useState(!group.engine)
-  const open = searching || expanded
+  const open = search.trim() !== '' || expanded
 
   return (
     <Collapsible open={open} onOpenChange={setExpanded} className="flex flex-col gap-1">
@@ -54,7 +58,9 @@ function CrateSection({ group, registry, searching, selected, onSelect }: CrateS
             className="flex h-10 w-full min-w-0 items-center gap-4 rounded-md px-3 text-left hover:bg-surface-hover aria-[current]:bg-accent"
             onClick={() => onSelect(resource.typePath)}
           >
-            <span className="shrink-0 text-sm font-medium">{shortName(registry, resource.typePath)}</span>
+            <span className="shrink-0 text-sm font-medium">
+              <Highlight text={shortName(registry, resource.typePath)} search={search} />
+            </span>
             {resource.error === undefined ? (
               <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
                 {valuePreview(resource.value)}
@@ -74,18 +80,30 @@ function CrateSection({ group, registry, searching, selected, onSelect }: CrateS
 type ResourcePanelProps = {
   resource: ResourceEntry
   connection: Connection
+  /** Whether the panel is on screen, and so worth keeping live. */
+  active: boolean
   onSaved: () => void
 }
 
-function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
+/** Follows the selected resource live, by reading only that one, like the entity inspector. */
+function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelProps) {
   const { client, registry, methods } = connection
   const name = shortName(registry, resource.typePath)
+  const item = { kind: 'resource', resource: resource.typePath, label: name } as const
+  const readable = resource.error === undefined
+  const watched = useWatchedValues(client, readable ? [item] : [], active)
+  const reading = watched?.readings.get(watchKey(item))
 
   return (
     <div className="p-4">
       <Card size="sm" className="bg-muted/50">
         <CardHeader>
-          <CardTitle title={resource.typePath}>{name}</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle title={resource.typePath}>{name}</CardTitle>
+            {reading && <Pill live>LIVE</Pill>}
+            <span className="flex-1" />
+            {readable && <WatchButton item={item} />}
+          </div>
           <p className="font-mono text-xs break-all text-text-tertiary">{resource.typePath}</p>
         </CardHeader>
         <CardContent>
@@ -96,7 +114,8 @@ function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
               target={{ resource: resource.typePath }}
               typePath={resource.typePath}
               name={name}
-              value={resource.value}
+              // The live reading, until the first one arrives.
+              value={reading && reading.error === undefined ? reading.value : resource.value}
               readOnly={!methods.has('world.mutate_resources')}
               onSaved={onSaved}
             />
@@ -122,7 +141,12 @@ function ResourcePanel({ resource, connection, onSaved }: ResourcePanelProps) {
 
 export function Resources({ connection, active }: { connection: Connection; active: boolean }) {
   const { client, registry, methods } = connection
-  const load = useCallback(() => loadResources(client), [client])
+  // Timed, so the header can show how long reading every resource took.
+  const load = useCallback(async () => {
+    const started = performance.now()
+    const loaded = await loadResources(client)
+    return { ...loaded, durationMs: performance.now() - started }
+  }, [client])
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>()
@@ -164,6 +188,8 @@ export function Resources({ connection, active }: { connection: Connection; acti
       placeholder="Search resources…"
       value={search}
       onChange={setSearch}
+      // With only one match, Enter opens it, like on Entities.
+      onEnter={() => visible.length === 1 && select(visible[0].typePath)}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -173,21 +199,20 @@ export function Resources({ connection, active }: { connection: Connection; acti
         <>
           <span className="text-[15px] font-semibold">Resources</span>
           <p className="shrink-0 text-[13px] text-text-secondary">
-            {resources.status === 'loading' ? 'Loading…' : `${visible.length} of ${sorted.length}`}
+            {resources.data === undefined
+              ? 'Loading…'
+              : `${visible.length} of ${sorted.length} in ${Math.round(resources.data.durationMs)}ms`}
           </p>
-          {canAdd && (
-            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-              New resource
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canAdd && (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                New resource
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={resources.reload}>
+              Refresh
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn(!canAdd && 'ml-auto')}
-            onClick={resources.reload}
-          >
-            Refresh
-          </Button>
+          </div>
         </>
       }
       aside={
@@ -223,6 +248,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
             key={selectedResource.typePath}
             resource={selectedResource}
             connection={connection}
+            active={active}
             onSaved={resources.reload}
           />
         ) : (
@@ -241,7 +267,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
       ]}
     >
       <div className="flex flex-col gap-3 p-4">
-        {resources.status !== 'loading' && visible.length === 0 && (
+        {resources.data !== undefined && visible.length === 0 && (
           <p className="text-sm text-text-secondary">No resources match this search.</p>
         )}
         {groups.map((group) => (
@@ -249,7 +275,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
             key={group.crate}
             group={group}
             registry={registry}
-            searching={search.trim() !== ''}
+            search={search}
             selected={selected}
             onSelect={select}
           />

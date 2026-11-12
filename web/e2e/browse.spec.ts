@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('pages through entities and inspects one', async ({ page }) => {
-  await expect(page.getByText(/^\d+ entities$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ entities in \d+ms$/)).toBeVisible()
   await expect(page.getByRole('row')).toHaveCount(51)
 
   await page.getByRole('button', { name: 'Next' }).click()
@@ -65,9 +65,10 @@ test('expands and collapses every component', async ({ page }) => {
 
 test('filters a long component list and groups Bevy types', async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
-  const input = page.getByLabel('With', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('NativeHandle')
   await input.press('Enter')
+  await page.getByRole('button', { name: 'Must have' }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
 
@@ -80,9 +81,10 @@ test('filters a long component list and groups Bevy types', async ({ page }) => 
 
 test('scrolls a long component list without squashing rows', async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
-  const input = page.getByLabel('With', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('NativeHandle')
   await input.press('Enter')
+  await page.getByRole('button', { name: 'Must have' }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
   await page.getByRole('button', { name: 'Expand all' }).click()
@@ -206,7 +208,7 @@ test('searches entities by name as you type', async ({ page }) => {
   await page.keyboard.type('mess')
   await expect(page.getByRole('row')).toHaveCount(2)
   await expect(page.getByRole('row', { name: 'Mess Hall' })).toBeVisible()
-  await expect(page.getByText(/^1 of \d+ entities$/)).toBeVisible()
+  await expect(page.getByText(/^1 of \d+ entities in \d+ms$/)).toBeVisible()
 
   await search.fill('no such entity')
   await expect(page.getByText('No entity names contain “no such entity”.')).toBeVisible()
@@ -239,4 +241,92 @@ test('sorts entities by name', async ({ page }) => {
 
   await sort.click()
   await expect(header).not.toHaveAttribute('aria-sort')
+})
+
+test('refreshes the entity table live', async ({ page }) => {
+  let lists = 0
+  page.on('request', (request) => {
+    if (request.postData()?.includes('world.query')) lists += 1
+  })
+  const live = page.getByRole('button', { name: 'Live', exact: true })
+  await expect(live).toHaveAttribute('aria-pressed', 'false')
+
+  await live.click()
+
+  await expect(live).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => lists, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
+})
+
+test('follows the open resource live', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.getByText('LIVE', { exact: true })).toBeVisible()
+
+  const before = await inspector.innerText()
+  await expect.poll(() => inspector.innerText(), { timeout: 5000 }).not.toBe(before)
+})
+
+test('pins values to the Watch panel, which stays across tabs', async ({ page }) => {
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel).toHaveCount(0)
+
+  // Units come after the first page, so search for one.
+  await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Unit')
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+  const pin = page.getByRole('button', { name: /^Watch Unit \d+ · Health$/ })
+  await pin.click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByText(/^Unit \d+ · Health$/)).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('tab', { name: 'Query' }).click()
+  await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
+
+  const clock = panel.getByRole('button', { name: 'GameClock value' })
+  const before = await clock.textContent()
+  await expect.poll(() => clock.textContent(), { timeout: 5000 }).not.toBe(before)
+
+  await panel.getByRole('button', { name: 'Stop watching GameClock' }).click()
+  await expect(panel.getByText('GameClock', { exact: true })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Clear all' }).click()
+  await expect(panel).toHaveCount(0)
+})
+
+test('keeps pins after a reload', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+
+  // Reloading reconnects by itself, because Periscope remembers the connection.
+  await page.reload()
+
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
+})
+
+test('marks search matches, and Enter opens the only one', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('mess')
+  const row = page.getByRole('row', { name: 'Mess Hall' })
+  await expect(row.locator('mark')).toHaveText('Mess')
+
+  await search.press('Enter')
+
+  await expect(row).toHaveAttribute('data-state', 'selected')
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })).toContainText('Name')
+})
+
+test('Enter opens the only matching resource', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const search = page.getByRole('searchbox', { name: 'Search resources' })
+  await search.fill('gameclock')
+  await expect(page.getByRole('button', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
+
+  await search.press('Enter')
+
+  await expect(page.getByRole('button', { name: /^GameClock/ })).toHaveAttribute('aria-current', 'true')
 })

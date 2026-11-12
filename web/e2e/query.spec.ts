@@ -6,18 +6,31 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
 })
 
-async function add(page: Page, list: string, component: string) {
-  const input = page.getByLabel(list, { exact: true })
+const ACTIONS: Record<string, string> = {
+  Columns: 'Show as a column',
+  With: 'Must have',
+  Without: 'Must not have',
+  Has: 'Show if it has it',
+}
+
+async function pick(page: Page, component: string) {
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
 }
 
+async function add(page: Page, list: string, component: string) {
+  await pick(page, component)
+  await page.getByRole('button', { name: ACTIONS[list], exact: true }).click()
+}
+
 async function addFilter(page: Page, component: string, path: string, operator: string, value: string) {
+  await pick(page, component)
+  await page.getByRole('button', { name: 'Filter on a field…' }).click()
+  await page.getByLabel('Filter field').fill(path)
+  await page.getByLabel('Filter operator').selectOption(operator)
+  await page.getByLabel('Filter value').fill(value)
   await page.getByRole('button', { name: 'Add filter' }).click()
-  await page.getByLabel('Filter component').last().fill(component)
-  await page.getByLabel('Filter field').last().fill(path)
-  await page.getByLabel('Filter operator').last().selectOption(operator)
-  await page.getByLabel('Filter value').last().fill(value)
 }
 
 async function run(page: Page) {
@@ -58,9 +71,11 @@ test('filters on values', async ({ page }) => {
 
 test('sorts on a value', async ({ page }) => {
   await add(page, 'Columns', 'Health')
-  await page.getByLabel('Sort component').fill('Health')
+  await pick(page, 'Health')
+  await page.getByRole('button', { name: 'Sort by a field…' }).click()
   await page.getByLabel('Sort field').fill('current')
   await page.getByLabel('Sort direction').selectOption('descending')
+  await page.getByRole('button', { name: 'Sort by this' }).click()
   await run(page)
 
   await expect(page.getByRole('row').nth(1)).toContainText('"current":100')
@@ -83,7 +98,8 @@ test('live refresh updates values and pauses on other tabs', async ({ page }) =>
   await add(page, 'Columns', 'Position')
   await add(page, 'With', 'Boss')
   await run(page)
-  await page.getByLabel('Live refresh').selectOption({ label: 'Live: 1s' })
+  await page.getByRole('button', { name: 'Live' }).click()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
 
   const cell = page.getByRole('cell', { name: /\[/ }).first()
   await expect(cell).toBeVisible()
@@ -100,14 +116,14 @@ test('live refresh updates values and pauses on other tabs', async ({ page }) =>
 })
 
 test('rejects an unknown component', async ({ page }) => {
-  await addFilter(page, 'Nope', '', '=', '1')
-  await run(page)
+  await pick(page, 'Nope')
 
-  await expect(page.getByRole('alert')).toContainText('Unknown component: Nope')
+  await expect(page.getByRole('alert')).toContainText('No component is called Nope.')
+  await expect(page.getByRole('button', { name: 'Must have' })).toHaveCount(0)
 })
 
 test('groups the picker by crate, with the app first', async ({ page }) => {
-  await page.getByLabel('Columns', { exact: true }).focus()
+  await page.getByLabel('Add a component', { exact: true }).focus()
 
   const groups = page.getByRole('listbox').getByRole('group')
   await expect(groups.first()).toHaveAttribute('aria-label', 'periscope_fixture')
@@ -115,24 +131,29 @@ test('groups the picker by crate, with the app first', async ({ page }) => {
 })
 
 test('picks a component from the list with the mouse', async ({ page }) => {
-  await page.getByLabel('With', { exact: true }).fill('Bos')
+  await page.getByLabel('Add a component', { exact: true }).fill('Bos')
   await page.getByRole('option', { name: 'Boss', exact: true }).click()
+  await page.getByRole('button', { name: 'Must have' }).click()
 
   await expect(page.getByRole('button', { name: 'Remove Boss from With' })).toBeVisible()
-  await expect(page.getByLabel('With', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Add a component', { exact: true })).toHaveValue('')
 })
 
 test('picks a component with the keyboard', async ({ page }) => {
-  const input = page.getByLabel('Has', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('Inven')
   await input.press('ArrowDown')
   await input.press('Enter')
+  // The first choice has focus, and Show if it has it is the fourth.
+  await expect(page.getByRole('button', { name: 'Show as a column' })).toBeFocused()
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
 
   await expect(page.getByRole('button', { name: 'Remove Inventory from Has' })).toBeVisible()
 })
 
 test('closes the picker with Escape', async ({ page }) => {
-  const input = page.getByLabel('Columns', { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.focus()
   await expect(page.getByRole('listbox')).toBeVisible()
 
@@ -141,12 +162,24 @@ test('closes the picker with Escape', async ({ page }) => {
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
 
-test('picks a filter component into its field', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add filter' }).click()
-  await page.getByLabel('Filter component').fill('Heal')
-  await page.getByRole('option', { name: 'Health', exact: true }).click()
+test('suggests field names for a filter', async ({ page }) => {
+  await pick(page, 'Health')
+  await page.getByRole('button', { name: 'Filter on a field…' }).click()
 
-  await expect(page.getByLabel('Filter component')).toHaveValue('Health')
+  await expect(page.getByLabel('Filter field')).toBeFocused()
+  await expect(page.locator('datalist option[value="current"]')).toHaveCount(1)
+})
+
+test('adds a filter with Enter, and shows it as a chip', async ({ page }) => {
+  await pick(page, 'Health')
+  await page.getByRole('button', { name: 'Filter on a field…' }).click()
+  await page.getByLabel('Filter field').fill('current')
+  await page.getByLabel('Filter operator').selectOption('<')
+  await page.getByLabel('Filter value').fill('10')
+  await page.getByLabel('Filter value').press('Enter')
+
+  await expect(page.getByRole('button', { name: 'Remove Health.current < 10 from Where' })).toBeVisible()
+  await expect(page.getByText(/^\d+ matches/)).toHaveCount(0)
 })
 
 test('shows the picker above the results below it', async ({ page }) => {
@@ -154,8 +187,35 @@ test('shows the picker above the results below it', async ({ page }) => {
   await run(page)
   await expect(page.getByText(/^2 matches/)).toBeVisible()
 
-  await page.getByLabel('Columns', { exact: true }).focus()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Add a component', { exact: true }).focus()
 
   await page.getByRole('option', { name: 'Stance', exact: true }).click()
+  await page.getByRole('button', { name: 'Show as a column' }).click()
   await expect(page.getByRole('button', { name: 'Remove Stance from Columns' })).toBeVisible()
+})
+
+test('folds the builder into a summary after running', async ({ page }) => {
+  await add(page, 'Columns', 'Health')
+  await add(page, 'With', 'Boss')
+  await run(page)
+
+  await expect(page.getByLabel('Add a component', { exact: true })).toBeHidden()
+  await expect(page.getByText('Health', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByLabel('Add a component', { exact: true })).toBeVisible()
+  await expect(page.getByText('Boss', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+})
+
+test('shows and sorts by entity name', async ({ page }) => {
+  await add(page, 'With', 'Health')
+  await run(page)
+  await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toBeVisible()
+  const names = () => page.getByRole('row').locator('td:nth-child(2)').allTextContents()
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+  await page.getByRole('button', { name: 'Sort by name' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toHaveAttribute('aria-sort', 'ascending')
+  const ascending = await names()
+  expect(ascending).toEqual(ascending.toSorted(collator.compare))
 })

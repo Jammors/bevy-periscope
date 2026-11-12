@@ -6,10 +6,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
+const ACTIONS: Record<string, string> = { Columns: 'Show as a column', With: 'Must have' }
+
 async function add(page: Page, list: string, component: string) {
-  const input = page.getByLabel(list, { exact: true })
+  const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
+  await page.getByRole('button', { name: ACTIONS[list], exact: true }).click()
 }
 
 async function run(page: Page) {
@@ -45,12 +48,12 @@ test('labels unreadable components in query results and the inspector', async ({
 
 test('refuses to filter on an unreadable component', async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
-  await page.getByRole('button', { name: 'Add filter' }).click()
-  await page.getByLabel('Filter component').fill('NativeHandle')
-  await page.getByLabel('Filter value').fill('1')
-  await run(page)
+  const input = page.getByLabel('Add a component', { exact: true })
+  await input.fill('NativeHandle')
+  await input.press('Enter')
 
-  await expect(page.getByRole('alert')).toContainText('NativeHandle has no serde support')
+  await expect(page.getByText("NativeHandle has no serde support, so its values can't be filtered or sorted.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter on a field…' })).toHaveCount(0)
 })
 
 test('shows resources that exist but cannot be read', async ({ page }) => {

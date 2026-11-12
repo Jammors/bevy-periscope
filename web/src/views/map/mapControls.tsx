@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
+import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,33 +11,10 @@ import { type PositionSource, sourceKey, sourceLabel } from '@/map/positionSourc
 import { AUTO_TYPE_LIMIT, searchEntities, type SpatialEntity, type TypeMap } from '@/map/spatial'
 import { resolveComponent } from '@/schema/registry'
 
-const LIVE_OPTIONS = [
-  { label: 'Live: off', intervalMs: 0 },
-  { label: 'Live: 250ms', intervalMs: 250 },
-  { label: 'Live: 1s', intervalMs: 1000 },
-  { label: 'Live: 5s', intervalMs: 5000 },
-]
-
 const CUSTOM_SOURCE = 'custom'
 const TOOLTIP_OFFSET = { x: 12, y: -30 }
 /** Past this far across the map, a tooltip flips to the point's left so it stays on screen. */
 const FLIP_MARGIN = 260
-
-export function LiveSelect({ value, onChange }: { value: number; onChange: (ms: number) => void }) {
-  return (
-    <NativeSelect
-      aria-label="Live map"
-      value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
-    >
-      {LIVE_OPTIONS.map((option) => (
-        <NativeSelectOption key={option.intervalMs} value={option.intervalMs}>
-          {option.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
-  )
-}
 
 type SourceSelectProps = {
   connection: Connection
@@ -165,7 +143,9 @@ export function EntitySearch({ entities, onPick, active }: EntitySearchProps) {
                 className="flex w-full justify-between gap-2 rounded-sm px-2 py-1 text-left text-[13px] hover:bg-accent"
                 onClick={() => pick(entity)}
               >
-                <span className="truncate">{entity.name}</span>
+                <span className="truncate">
+                  <Highlight text={entity.name ?? entityLabel(entity.id)} search={search} />
+                </span>
                 <span className="font-mono text-[11px] text-text-tertiary">
                   {entityLabel(entity.id)}
                 </span>

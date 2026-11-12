@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import {
   entityLabel,
+  longestIdChars,
   type EntityId,
   listEntities,
   NAME_COMPONENT,
@@ -9,40 +9,49 @@ import {
   type Connection,
 } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { LiveToggle } from '@/components/LiveToggle'
+import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
-import { type NameOrder, NEXT_ORDER, sortByName } from '@/lib/sortByName'
+import { type NameOrder, sortByName } from '@/lib/sortByName'
+import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
 const WATCHED_TYPES = [NAME_COMPONENT]
-// Room for the Entity heading, even when every ID is short.
-const MIN_ID_CHARS = 6
 
 export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client } = connection
-  const load = useCallback(() => listEntities(client), [client])
+  // Timed, so live refresh can slow down on a world that is slow to list.
+  const load = useCallback(async () => {
+    const started = performance.now()
+    const rows = await listEntities(client)
+    return { rows, durationMs: performance.now() - started }
+  }, [client])
   const entities = useLoad(load)
+  const list = entities.data?.rows
+  const live = useLive({
+    count: list?.length ?? 0,
+    loadMs: entities.data?.durationMs,
+    running: active && entities.status === 'ready',
+    onTick: entities.reload,
+    initialMs: 0,
+  })
   const notifyChange = useNotifyWorldChange()
   useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
   const [selected, setSelected] = useState<EntityId>()
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<NameOrder>('none')
-  const sorted = useMemo(() => sortByName(entities.data ?? [], order), [entities.data, order])
+  const sorted = useMemo(() => sortByName(list ?? [], order), [list, order])
   // Sized from every loaded entity, not just this page, so paging and sorting don't move it.
   const idChars = useMemo(
-    // A loop, since spreading 100k lengths into Math.max can overflow the stack.
-    () =>
-      (entities.data ?? []).reduce(
-        (longest, { id }) => Math.max(longest, entityLabel(id).length),
-        MIN_ID_CHARS,
-      ),
-    [entities.data],
+    () => longestIdChars((list ?? []).map(({ id }) => id)),
+    [list],
   )
 
   if (entities.status === 'failed') {
@@ -58,12 +67,12 @@ export function Entities({ connection, active }: { connection: Connection; activ
     notifyChange(ANY_TYPE)
   }
 
-  const all = entities.data ?? []
+  const all = list ?? []
   // Names are already loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
-  const SortIcon = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown }[order]
   const { rows, page, pageCount } = paginate(matches, requestedPage)
+  const count = needle ? `${matches.length} of ${all.length}` : all.length
   const named = all.filter(({ name }) => name !== undefined).length
 
   return (
@@ -76,6 +85,8 @@ export function Entities({ connection, active }: { connection: Connection; activ
         setSearch(next)
         setPage(0)
       }}
+      // With only one match, Enter opens it, so a search can go straight to the inspector.
+      onEnter={() => matches.length === 1 && setSelected(matches[0].id)}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -85,17 +96,20 @@ export function Entities({ connection, active }: { connection: Connection; activ
         <>
           <span className="text-[15px] font-semibold">World</span>
           <p className="flex-1 text-[13px] text-text-secondary">
-            {entities.status === 'loading'
+            {entities.data === undefined
               ? 'Loading…'
-              : needle
-                ? `${matches.length} of ${all.length} entities`
-                : `${all.length} entities`}
+              : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
             <Button variant="outline" size="sm" onClick={spawn}>
               Spawn entity
             </Button>
           )}
+          <LiveToggle
+            live={live.intervalMs > 0}
+            running={active}
+            onChange={(on) => live.choose(on ? LIVE_MS : 0)}
+          />
           <Button variant="outline" size="sm" onClick={entities.reload}>
             Refresh
           </Button>
@@ -124,32 +138,14 @@ export function Entities({ connection, active }: { connection: Connection; activ
       <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            {/* Mono like the IDs below, so `ch` measures one ID character. */}
-            <TableHead className="font-mono" style={{ width: `calc(${idChars}ch + 1.5rem)` }}>
-              <span className="font-sans">Entity</span>
-            </TableHead>
-            <TableHead
-              aria-sort={order === 'none' ? undefined : order === 'asc' ? 'ascending' : 'descending'}
-            >
-              <button
-                type="button"
-                aria-label="Sort by name"
-                className="group -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-surface-hover hover:text-foreground"
-                onClick={() => {
-                  setOrder(NEXT_ORDER[order])
-                  setPage(0)
-                }}
-              >
-                Name
-                <SortIcon
-                  className={
-                    order === 'none'
-                      ? 'size-3.5 opacity-60 group-hover:opacity-100'
-                      : 'size-3.5 text-primary'
-                  }
-                />
-              </button>
-            </TableHead>
+            <EntityIdHead chars={idChars} />
+            <NameSortHead
+              order={order}
+              onOrderChange={(next) => {
+                setOrder(next)
+                setPage(0)
+              }}
+            />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -162,7 +158,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>
-                {name ?? <span className="text-text-tertiary">Unnamed</span>}
+                <NameCellContent name={name} search={search} />
               </TableCell>
             </TableRow>
           ))}

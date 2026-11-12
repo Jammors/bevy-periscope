@@ -7,6 +7,7 @@ import {
   entityLabel,
   insertComponent,
   inspectEntity,
+  NAME_COMPONENT,
   removeComponent,
   type Connection,
   type EntityId,
@@ -15,6 +16,7 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { WatchButton } from '@/components/WatchPanel'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -51,6 +53,8 @@ type InspectorProps = {
 type ComponentRowProps = {
   connection: Connection
   entity: EntityId
+  /** How the Watch panel names the entity, if it has a Name. */
+  entityName?: string
   typePath: string
   value: unknown
   open: boolean
@@ -59,7 +63,7 @@ type ComponentRowProps = {
 }
 
 function ComponentRow(props: ComponentRowProps) {
-  const { connection, entity, typePath, value, open, onOpenChange, onChanged } = props
+  const { connection, entity, entityName, typePath, value, open, onOpenChange, onChanged } = props
   const { client, registry, methods } = connection
   const name = shortName(registry, typePath)
   const display = labelVectors(registry, typePath, displayValue(typePath, value))
@@ -67,24 +71,34 @@ function ComponentRow(props: ComponentRowProps) {
   return (
     <Card size="sm" className={ROW_CLASS}>
       <Collapsible open={open} onOpenChange={onOpenChange}>
-        <CollapsibleTrigger
-          aria-label={`${name} details`}
-          className="flex h-10 w-full items-center gap-2 px-5 text-left hover:bg-surface-hover"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('size-3.5 shrink-0 text-text-tertiary', open && 'rotate-90')}
+        <div className="flex items-center pr-3">
+          <CollapsibleTrigger
+            aria-label={`${name} details`}
+            className="flex h-10 min-w-0 flex-1 items-center gap-2 px-5 text-left hover:bg-surface-hover"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn('size-3.5 shrink-0 text-text-tertiary', open && 'rotate-90')}
+            />
+            <Tag>{kindLabel(registry, typePath)}</Tag>
+            <CardTitle title={typePath} className="shrink-0 text-[13px] font-medium">
+              {name}
+            </CardTitle>
+            {!open && (
+              <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
+                {valuePreview(display)}
+              </span>
+            )}
+          </CollapsibleTrigger>
+          <WatchButton
+            item={{
+              kind: 'component',
+              entity,
+              component: typePath,
+              label: `${entityName ?? entityLabel(entity)} · ${name}`,
+            }}
           />
-          <Tag>{kindLabel(registry, typePath)}</Tag>
-          <CardTitle title={typePath} className="shrink-0 text-[13px] font-medium">
-            {name}
-          </CardTitle>
-          {!open && (
-            <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
-              {valuePreview(display)}
-            </span>
-          )}
-        </CollapsibleTrigger>
+        </div>
         {/* Stays mounted, so collapsing a row keeps any unsaved edit. */}
         <CollapsibleContent keepMounted>
           <CardContent className="px-5 pt-1 pb-3">
@@ -157,6 +171,8 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
   }
 
   const { components, errors } = details.data
+  const named = components[NAME_COMPONENT]
+  const entityName = typeof named === 'string' ? named : undefined
   const entries = Object.entries({ ...components, ...pick(watch.values, components) }).toSorted(([a], [b]) =>
     shortName(registry, a).localeCompare(shortName(registry, b)),
   )
@@ -188,6 +204,7 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
         key={typePath}
         connection={connection}
         entity={entity}
+        entityName={entityName}
         typePath={typePath}
         value={value}
         open={open.has(typePath)}

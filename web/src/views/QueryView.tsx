@@ -1,10 +1,16 @@
 import { useCallback, useState } from 'react'
 import { stringifyJson } from '@/brp/json'
-import { entityLabel, type Connection, type EntityId } from '@/brp/world'
-import { Console, Pill } from '@/components/Console'
+import { entityLabel, type Connection, type EntityId, NAME_COMPONENT } from '@/brp/world'
+import { Console } from '@/components/Console'
+import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
+import { LiveToggle } from '@/components/LiveToggle'
 import { Pager } from '@/components/Pager'
+import { QueryChips } from '@/components/QueryChips'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import type { NameOrder } from '@/lib/sortByName'
 import type { Query } from '@/query/model'
+import { LIVE_MS } from '@/lib/useLive'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { canSerialize, shortName } from '@/schema/registry'
@@ -13,11 +19,21 @@ import { QueryBuilder } from '@/views/QueryBuilder'
 
 const MAX_CELL_LENGTH = 60
 
-function cellText(value: unknown) {
+
+function fullText(value: unknown) {
   if (value === undefined) {
     return ''
   }
-  const text = typeof value === 'string' ? value : stringifyJson(value)
+  return typeof value === 'string' ? value : stringifyJson(value)
+}
+
+function name(row: { components: Record<string, unknown> }) {
+  const value = row.components[NAME_COMPONENT]
+  return typeof value === 'string' ? value : undefined
+}
+
+function cellText(value: unknown) {
+  const text = fullText(value)
   return text.length > MAX_CELL_LENGTH ? `${text.slice(0, MAX_CELL_LENGTH)}…` : text
 }
 
@@ -32,12 +48,17 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const [query, setQuery] = useState<Query>()
   const [run, setRun] = useState(0)
   const [requestedPage, setPage] = useState(0)
-  const [intervalMs, setIntervalMs] = useState(0)
+  const [live, setLive] = useState(false)
+  const intervalMs = live ? LIVE_MS : 0
   const [selected, setSelected] = useState<EntityId>()
+  const [nameOrder, setNameOrder] = useState<NameOrder>('none')
+  // The builder folds into a summary once a query runs, until Edit opens it again.
+  const [editing, setEditing] = useState(true)
   const { results, error, loading } = useQueryResults({
     client,
     query,
     page: requestedPage,
+    nameOrder,
     intervalMs: active ? intervalMs : 0,
     run,
   })
@@ -49,24 +70,41 @@ export function QueryView({ connection, active }: QueryViewProps) {
     setQuery(next)
     setPage(0)
     setRun((count) => count + 1)
+    setEditing(false)
   }
 
+  // Every row has a Name column, so a Name picked as a column would repeat it.
+  const columns = query?.columns.filter((typePath) => typePath !== NAME_COMPONENT) ?? []
+  // A narrow table, like on Entities, gives the inspector the room. More values need the width.
+  const narrow = columns.length + (query?.has.length ?? 0) <= 1
   const slowed = results?.pollDelayMs !== undefined && results.pollDelayMs > intervalMs
 
   return (
     <div className="flex flex-col gap-4">
       <Console
         overflowVisible
-        header={<span className="text-[15px] font-semibold">Build a query</span>}
+        header={
+          <>
+            <span className="flex-1 text-[15px] font-semibold">
+              {editing ? 'Build a query' : 'Query'}
+            </span>
+            {query && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
+                {editing ? 'Hide builder' : 'Edit'}
+              </Button>
+            )}
+          </>
+        }
       >
-        <div className="p-5">
-          <QueryBuilder
-            connection={connection}
-            intervalMs={intervalMs}
-            onIntervalChange={setIntervalMs}
-            onRun={runQuery}
-          />
+        {/* Stays mounted while folded, so the draft survives. */}
+        <div hidden={!editing} className="p-5">
+          <QueryBuilder connection={connection} onRun={runQuery} />
         </div>
+        {!editing && query && (
+          <div className="px-5 py-4">
+            <QueryChips query={query} registry={registry} />
+          </div>
+        )}
       </Console>
 
       {error && (
@@ -77,14 +115,20 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
       {query && results && (
         <Console
+          wideAside={narrow}
           header={
             <>
               <span className="text-[15px] font-semibold">Results</span>
-              {intervalMs > 0 && active && <Pill live>LIVE</Pill>}
               <p className="flex-1 text-[13px] text-text-secondary">
                 {results.total} matches in {Math.round(results.durationMs)}ms
                 {loading && ' · Refreshing…'}
               </p>
+              {!editing && (
+                <Button size="sm" onClick={refresh}>
+                  Run query
+                </Button>
+              )}
+              <LiveToggle live={live} running={active} onChange={setLive} />
             </>
           }
           aside={
@@ -119,11 +163,21 @@ export function QueryView({ connection, active }: QueryViewProps) {
               stalls the app while it runs.
             </p>
           )}
-          <Table>
+          {/* Fixed columns, so values on one page can't resize them, like on Entities. */}
+          <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Entity</TableHead>
-                  {query.columns.map((typePath) => (
+                  <EntityIdHead chars={results.idChars} />
+                  <NameSortHead
+                    order={nameOrder}
+                    // With other columns beside it, a name gets room for about six words.
+                    className={narrow ? undefined : 'w-56'}
+                    onOrderChange={(next) => {
+                      setNameOrder(next)
+                      setPage(0)
+                    }}
+                  />
+                  {columns.map((typePath) => (
                     <TableHead key={typePath} title={typePath}>
                       {shortName(registry, typePath)}
                     </TableHead>
@@ -144,8 +198,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
                     onClick={() => setSelected(row.entity)}
                   >
                     <TableCell className="font-mono text-xs">{entityLabel(row.entity)}</TableCell>
-                    {query.columns.map((typePath) => (
-                      <TableCell key={typePath} className="font-mono text-xs">
+                    <TableCell className="truncate" title={name(row)}>
+                      <NameCellContent name={name(row)} />
+                    </TableCell>
+                    {columns.map((typePath) => (
+                      <TableCell
+                        key={typePath}
+                        className="truncate font-mono text-xs"
+                        title={fullText(row.components[typePath])}
+                      >
                         {row.components[typePath] === undefined &&
                         !canSerialize(registry, typePath) ? (
                           <span className="font-sans text-muted-foreground">Can't be read</span>

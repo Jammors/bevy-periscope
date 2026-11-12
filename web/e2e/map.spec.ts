@@ -136,7 +136,8 @@ test('explains an empty hierarchy', async ({ page }) => {
 test('moves points while the app runs, without shifting the view', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
   await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
-  await page.getByLabel('Live map').selectOption({ label: 'Live: 250ms' })
+  // A small world starts live.
+  await expect(page.getByRole('button', { name: 'Live', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const canvas = page.getByRole('img', { name: /Top-down map/ })
   const scale = page.getByText(/^[\d.]+ units$/)
 
@@ -152,7 +153,8 @@ test('moves points while the app runs, without shifting the view', async ({ page
 test('stops moving points when live is off', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
   await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
-  await page.getByLabel('Live map').selectOption({ label: 'Live: off' })
+  await page.getByRole('button', { name: 'Live', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Live', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await page.waitForTimeout(100)
 
   const seen: string[] = []

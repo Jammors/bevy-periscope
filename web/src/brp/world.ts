@@ -210,6 +210,19 @@ export function describeReadError(message: string) {
   return NOT_SERIALIZABLE.test(message) ? "Can't be read: this type has no serde support." : message
 }
 
+// Room for an "Entity" column heading, even when every ID is short.
+const MIN_ID_CHARS = 6
+
+/** The length of the longest ID, so an ID column fits every row on every page. */
+export function longestIdChars(ids: Iterable<EntityId>) {
+  let longest = MIN_ID_CHARS
+  // A loop, since spreading 100k lengths into Math.max can overflow the stack.
+  for (const id of ids) {
+    longest = Math.max(longest, entityLabel(id).length)
+  }
+  return longest
+}
+
 /** Formats an entity the way Bevy prints it, such as `37v0`. */
 export function entityLabel(id: EntityId) {
   const bits = BigInt(id)
