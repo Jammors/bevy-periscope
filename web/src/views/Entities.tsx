@@ -134,7 +134,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               <button
                 type="button"
                 aria-label="Sort by name"
-                className="group -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground"
+                className="group -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors hover:bg-surface-hover hover:text-foreground"
                 onClick={() => {
                   setOrder(NEXT_ORDER[order])
                   setPage(0)
