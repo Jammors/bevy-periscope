@@ -51,7 +51,7 @@ function CrateSection({ group, registry, searching, selected, onSelect }: CrateS
             type="button"
             title={resource.typePath}
             aria-current={resource.typePath === selected || undefined}
-            className="flex h-10 w-full min-w-0 items-center gap-4 rounded-md px-3 text-left hover:bg-muted aria-[current]:bg-accent"
+            className="flex h-10 w-full min-w-0 items-center gap-4 rounded-md px-3 text-left hover:bg-surface-hover aria-[current]:bg-accent"
             onClick={() => onSelect(resource.typePath)}
           >
             <span className="shrink-0 text-sm font-medium">{shortName(registry, resource.typePath)}</span>
