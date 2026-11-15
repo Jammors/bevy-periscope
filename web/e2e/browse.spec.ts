@@ -431,11 +431,12 @@ test('? lists the shortcuts, and number keys switch tabs', async ({ page }) => {
   await page.keyboard.press('?')
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await expect(dialog).toContainText('Pin the row to the Watch panel')
-  // Shortcuts are off while the list is open.
+  // Shortcuts are off while the list is open. The page behind it is hidden from the
+  // accessibility tree, so the tab is checked once the list closes.
   await page.keyboard.press('3')
-  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
 
   await page.keyboard.press('3')
   await expect(page.getByRole('tab', { name: 'Resources' })).toHaveAttribute('aria-selected', 'true')
@@ -464,18 +465,27 @@ test('pins the focused row with p, and turns pages with brackets', async ({ page
 
 test("lists your entities apart from Bevy's own", async ({ page }) => {
   const owner = page.getByRole('group', { name: 'Whose entities' })
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  // An entity's row, not the one saying nothing matched.
+  const messHall = page.getByRole('row', { name: /^\d+v\d+ Mess Hall/ })
   await expect(owner.getByRole('button', { name: /^Yours/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeVisible()
   await expect(page.getByText('RESOURCE', { exact: true })).toHaveCount(0)
+  // Searched for, since there are more of your entities than fit on a page.
+  await search.fill('Mess Hall')
+  await expect(messHall).toBeVisible()
 
+  // Esc clears the search, then leaves it, so b reaches the page.
+  await search.press('Escape')
+  await search.press('Escape')
   // b switches to Bevy's: resource holders, then systems and observers BRP can't see into.
   await page.keyboard.press('b')
   await expect(owner.getByRole('button', { name: /^Bevy/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('RESOURCE', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('row', { name: /Mess Hall/ })).toHaveCount(0)
+  await search.fill('Mess Hall')
+  await expect(messHall).toHaveCount(0)
 
   await owner.getByRole('button', { name: /^Yours/ }).click()
-  await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeVisible()
+  await expect(messHall).toBeVisible()
 })
 
 test('pinning keeps the page still, and w opens the Watch sidebar', async ({ page }) => {
