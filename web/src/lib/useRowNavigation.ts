@@ -33,11 +33,18 @@ const STEPS: Record<string, 1 | -1> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }
 const GG_MS = 500
 
 /**
- * Arrow keys, and Vim's j, k, gg, G, h and l, for moving through a table's rows. Only one
- * row is in the tab order at a time, so Tab enters and leaves the table in one step.
+ * Arrow keys, and Vim's j, k, gg, G, h and l, for moving through a table's rows, or any
+ * list of rows inside `body`. Only one row is in the tab order at a time, so Tab enters
+ * and leaves the list in one step.
  */
-export function useRowNavigation({ keys, selected, onAction, onEdge, rowKeys }: Options) {
-  const body = useRef<HTMLTableSectionElement>(null)
+export function useRowNavigation<Body extends HTMLElement = HTMLTableSectionElement>({
+  keys,
+  selected,
+  onAction,
+  onEdge,
+  rowKeys,
+}: Options) {
+  const body = useRef<Body>(null)
   const [current, setCurrent] = useState<string>()
   // A row to focus once it renders, after a crate expands or a page turns.
   const pending = useRef<'first' | 'last' | string>(undefined)
@@ -109,6 +116,7 @@ export function useRowNavigation({ keys, selected, onAction, onEdge, rowKeys }: 
     body,
     /** Moves focus to the first row, for leaving the search bar with ↓. */
     focusFirst: () => focus(keys[0]),
+    focusRow: focus,
     rowProps: (key: string) => ({
       'data-row-key': key,
       tabIndex: key === active ? 0 : -1,
@@ -116,4 +124,9 @@ export function useRowNavigation({ keys, selected, onAction, onEdge, rowKeys }: 
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => handleKeyDown(event, key),
     }),
   }
+}
+
+/** Focuses the row a list would start from, such as the inspector's, from outside it. */
+export function focusActiveRow(container: HTMLElement | null) {
+  container?.querySelector<HTMLElement>('[data-row-key][tabindex="0"]')?.focus()
 }

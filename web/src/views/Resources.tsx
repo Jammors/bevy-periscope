@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   describeAddError,
@@ -10,7 +10,7 @@ import {
   type Connection,
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
-import { ConfirmButton } from '@/components/ConfirmButton'
+import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
 import { NameSortHead } from '@/components/EntityTable'
@@ -20,7 +20,7 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useShortcuts } from '@/lib/shortcuts'
+import { isTyping, useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
 import { type RowAction, useRowNavigation } from '@/lib/useRowNavigation'
@@ -94,16 +94,29 @@ function CrateRows({ group, open, onToggle, search, selected, onSelect, rowProps
   )
 }
 
+/** The confirmation for removing a resource, shared by its Remove button and the d key. */
+function removePrompt(name: string) {
+  return {
+    label: `Remove ${name}`,
+    title: `Remove ${name}?`,
+    description:
+      'This removes the resource from the running app. Systems that need it may stop working or panic.',
+  }
+}
+
 type ResourcePanelProps = {
   resource: ResourceRow
   connection: Connection
   /** Whether the panel is on screen, and so worth keeping live. */
   active: boolean
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
   onSaved: () => void
 }
 
 /** Follows the selected resource live, by reading only that one, like the entity inspector. */
-function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelProps) {
+function ResourcePanel(props: ResourcePanelProps) {
+  const { resource, connection, active, onSaved } = props
   const { client, registry, methods } = connection
   const { name, readable } = resource
   const item = { kind: 'resource', resource: resource.typePath, label: name } as const
@@ -142,13 +155,13 @@ function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelP
               value={reading.value}
               readOnly={!methods.has('world.mutate_resources')}
               onSaved={onSaved}
+              editing={props.editing}
+              onEditingChange={props.onEditingChange}
             />
           )}
           {methods.has('world.remove_resources') && (
             <ConfirmButton
-              label={`Remove ${name}`}
-              title={`Remove ${name}?`}
-              description="This removes the resource from the running app. Systems that need it may stop working or panic."
+              {...removePrompt(name)}
               onConfirm={() => removeResource(client, resource.typePath)}
               onDone={onSaved}
             />
@@ -208,17 +221,37 @@ export function Resources({ connection, active }: { connection: Connection; acti
   ])
   const { toggle } = useWatchList()
   useShortcuts({ r: resources.reload }, active)
-  const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
+  const panel = useRef<HTMLDivElement>(null)
+  const [editing, setEditing] = useState(false)
+  // The resource d asked to remove, while its confirmation is open.
+  const [removing, setRemoving] = useState<string>()
+
+  /** p, e and d work the same on a resource's row and in its panel. */
+  const resourceKeys: Record<string, (typePath: string) => void> = {
+    p: (typePath) => {
+      const resource = visible.find((candidate) => candidate.typePath === typePath)
+      if (resource?.readable) {
+        toggle({ kind: 'resource', resource: resource.typePath, label: resource.name })
+      }
+    },
+    e: (typePath) => {
+      const resource = visible.find((candidate) => candidate.typePath === typePath)
+      if (resource?.readable && methods.has('world.mutate_resources')) {
+        select(typePath)
+        setEditing(true)
+      }
+    },
+    d: (typePath) => {
+      if (visible.some((candidate) => candidate.typePath === typePath) && methods.has('world.remove_resources')) {
+        setRemoving(typePath)
+      }
+    },
+  }
+
+  const { body: tableBody, focusFirst, focusRow, rowProps } = useRowNavigation({
     keys,
     selected,
-    rowKeys: {
-      p: (key) => {
-        const resource = visible.find(({ typePath }) => typePath === key)
-        if (resource?.readable) {
-          toggle({ kind: 'resource', resource: resource.typePath, label: resource.name })
-        }
-      },
-    },
+    rowKeys: resourceKeys,
     onAction: (key: string, action: RowAction) => {
       const group = groups.find((candidate) => crateKey(candidate.crate) === key)
       if (group) {
@@ -230,9 +263,27 @@ export function Resources({ connection, active }: { connection: Connection; acti
         const parent = groups.find((candidate) => candidate.items.some(({ typePath }) => typePath === key))
         return parent && crateKey(parent.crate)
       }
-      select(key)
+      // Opening the open resource again moves into its panel, like on Entities.
+      if (key === selected) {
+        panel.current?.focus()
+      } else {
+        select(key)
+      }
     },
   })
+
+  function handlePanelKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (selected === undefined || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
+      return
+    }
+    if (event.key === 'h' || event.key === 'ArrowLeft') {
+      event.preventDefault()
+      focusRow(selected)
+    } else if (event.target === event.currentTarget && resourceKeys[event.key]) {
+      event.preventDefault()
+      resourceKeys[event.key](selected)
+    }
+  }
 
   if (resources.status === 'failed') {
     return (
@@ -249,6 +300,9 @@ export function Resources({ connection, active }: { connection: Connection; acti
   const canAdd = absent.length > 0 && methods.has('world.insert_resources')
 
   function select(typePath: string) {
+    if (typePath !== selected) {
+      setEditing(false)
+    }
     setSelected(typePath)
     setAdding(false)
   }
@@ -317,13 +371,24 @@ export function Resources({ connection, active }: { connection: Connection; acti
             />
           </div>
         ) : selectedResource ? (
-          <ResourcePanel
-            key={selectedResource.typePath}
-            resource={selectedResource}
-            connection={connection}
-            active={active}
-            onSaved={resources.reload}
-          />
+          // Focusable, so l can move here from the table and h back again.
+          <div
+            ref={panel}
+            tabIndex={-1}
+            aria-label={`${selectedResource.name} panel`}
+            className="outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            onKeyDown={handlePanelKeys}
+          >
+            <ResourcePanel
+              key={selectedResource.typePath}
+              resource={selectedResource}
+              connection={connection}
+              active={active}
+              editing={editing}
+              onEditingChange={setEditing}
+              onSaved={resources.reload}
+            />
+          </div>
         ) : (
           <p className="p-5 text-sm text-text-secondary">Select a resource to inspect it.</p>
         )
@@ -373,6 +438,14 @@ export function Resources({ connection, active }: { connection: Connection; acti
         </TableBody>
       </Table>
     </Console>
+    {/* For d, which asks first, just like the panel's Remove button. */}
+    <ConfirmDialog
+      {...removePrompt(removing === undefined ? '' : shortName(registry, removing))}
+      open={removing !== undefined}
+      onOpenChange={(isOpen) => !isOpen && setRemoving(undefined)}
+      onConfirm={() => removeResource(client, removing!)}
+      onDone={resources.reload}
+    />
     </div>
   )
 }

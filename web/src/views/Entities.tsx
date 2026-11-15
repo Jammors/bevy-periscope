@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   entityLabel,
   longestIdChars,
   type EntityId,
   listEntities,
   NAME_COMPONENT,
+  despawnEntity,
   spawnEntity,
   type Connection,
 } from '@/brp/world'
+import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
 import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
@@ -17,11 +19,12 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
+import { despawnPrompt } from '@/lib/prompts'
 import { useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
-import { useRowNavigation } from '@/lib/useRowNavigation'
+import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
@@ -64,6 +67,9 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const { toggle } = useWatchList()
   useShortcuts({ r: entities.reload }, active)
+  const inspector = useRef<HTMLDivElement>(null)
+  // The entity d asked to despawn, while its confirmation is open.
+  const [despawning, setDespawning] = useState<EntityId>()
 
   /** Returns whether there was a page to turn to. */
   function turnPage(direction: 1 | -1) {
@@ -75,13 +81,19 @@ export function Entities({ connection, active }: { connection: Connection; activ
     return true
   }
 
-  const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
+  const { body: tableBody, focusFirst, focusRow, rowProps } = useRowNavigation({
     keys: rows.map(({ id }) => String(id)),
     selected: selected === undefined ? undefined : String(selected),
-    // Rows have nothing to expand or collapse, so l and → open them too.
+    // Rows have nothing to expand or collapse, so l and → open them too, and again to
+    // move into the inspector.
     onAction: (key, action) => {
       const row = rows.find(({ id }) => String(id) === key)
-      if (row && action !== 'collapse') {
+      if (!row || action === 'collapse') {
+        return
+      }
+      if (row.id === selected) {
+        focusActiveRow(inspector.current)
+      } else {
         setSelected(row.id)
       }
     },
@@ -92,6 +104,12 @@ export function Entities({ connection, active }: { connection: Connection; activ
         const row = rows.find(({ id }) => String(id) === key)
         if (row) {
           toggle({ kind: 'entity', entity: row.id, label: row.name ?? entityLabel(row.id) })
+        }
+      },
+      d: (key) => {
+        const row = rows.find(({ id }) => String(id) === key)
+        if (row && connection.methods.has('world.despawn_entity')) {
+          setDespawning(row.id)
         }
       },
       ']': () => (turnPage(1) ? 'first' : undefined),
@@ -161,12 +179,15 @@ export function Entities({ connection, active }: { connection: Connection; activ
         selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
-          <Inspector
-            active={active}
-            connection={connection}
-            entity={selected}
-            onDespawned={() => setSelected(undefined)}
-          />
+          <div ref={inspector}>
+            <Inspector
+              active={active}
+              connection={connection}
+              entity={selected}
+              onDespawned={() => setSelected(undefined)}
+              onBack={() => focusRow(String(selected))}
+            />
+          </div>
         )
       }
       stats={[
@@ -225,6 +246,19 @@ export function Entities({ connection, active }: { connection: Connection; activ
         <Pager page={page} pageCount={pageCount} onPageChange={setPage} />
       </div>
     </Console>
+    {/* For d, which asks first, just like the inspector's Despawn button. */}
+    <ConfirmDialog
+      {...despawnPrompt(despawning ?? 0)}
+      open={despawning !== undefined}
+      onOpenChange={(isOpen) => !isOpen && setDespawning(undefined)}
+      onConfirm={() => despawnEntity(client, despawning!)}
+      onDone={() => {
+        if (despawning === selected) {
+          setSelected(undefined)
+        }
+        notifyChange(ANY_TYPE)
+      }}
+    />
     </div>
   )
 }

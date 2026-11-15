@@ -268,3 +268,47 @@ test('edits a pinned value from the Watch panel', async ({ page }) => {
 
   await expect(panel).toContainText('"Easy"')
 })
+
+test('edits a component from the keyboard, starting in the table', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('Unit')
+  await search.press('ArrowDown')
+  const row = page.getByRole('row', { name: /Unit \d+/ }).first()
+
+  // Enter opens the row, and Enter again moves into its inspector.
+  await page.keyboard.press('Enter')
+  await expect(row).toHaveAttribute('data-state', 'selected')
+  await expect(page.getByRole('button', { name: 'Health details' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.locator('[data-row-key]:focus')).toHaveCount(1)
+
+  // e opens the focused component and puts the cursor in its first field.
+  await page.keyboard.press('e')
+  await expect(inspector.getByRole('button', { name: /^Stop editing/ })).toBeVisible()
+  await expect(inspector.locator('input:focus, textarea:focus, select:focus')).toHaveCount(1)
+})
+
+test('d asks before removing a resource, and n or y answer', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('button', { name: 'New resource' }).click()
+  await page.getByLabel('Add resource', { exact: true }).fill('Weather')
+  await page.getByLabel('Add resource value').fill('{"wind": 1.5}')
+  await page.getByRole('button', { name: 'Add resource' }).click()
+  const row = page.getByRole('row', { name: /^Weather/ })
+  await expect(row).toBeVisible()
+
+  await row.focus()
+  await page.keyboard.press('d')
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Remove Weather?')
+  await page.keyboard.press('n')
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toBeVisible()
+
+  await row.focus()
+  await page.keyboard.press('d')
+  await page.keyboard.press('y')
+  await expect(row).toHaveCount(0)
+})

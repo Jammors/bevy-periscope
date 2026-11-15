@@ -25,17 +25,37 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     ],
   },
   {
-    title: 'Entities and Resources tables',
+    title: 'Tables',
     shortcuts: [
       { keys: ['j', '↓'], does: 'Next row' },
       { keys: ['k', '↑'], does: 'Previous row' },
       { keys: ['gg', 'Home'], does: 'First row' },
       { keys: ['G', 'End'], does: 'Last row' },
-      { keys: ['Enter'], does: 'Open the row, or open or close a crate' },
-      { keys: ['l', '→'], does: 'Open the row or crate' },
+      { keys: ['Enter', 'l', '→'], does: 'Open the row or crate, or move into the open row' },
       { keys: ['h', '←'], does: 'Close a crate, or go back to it from a resource' },
       { keys: ['p'], does: 'Pin the row to the Watch panel, or unpin it' },
-      { keys: ['[', ']'], does: 'Previous or next page of entities' },
+      { keys: ['e'], does: 'Edit a resource' },
+      { keys: ['d'], does: 'Despawn an entity or remove a resource, after asking' },
+      { keys: ['[', ']'], does: 'Previous or next page of entities or results' },
+    ],
+  },
+  {
+    title: 'Inspector',
+    shortcuts: [
+      { keys: ['j', 'k'], does: 'Next or previous component' },
+      { keys: ['Enter'], does: 'Open or close the component' },
+      { keys: ['l', '→'], does: 'Open the component' },
+      { keys: ['h', '←'], does: 'Close the component, or go back to the table' },
+      { keys: ['e'], does: 'Edit the component' },
+      { keys: ['p'], does: 'Pin the component, or unpin it' },
+      { keys: ['d'], does: 'Remove the component, after asking' },
+    ],
+  },
+  {
+    title: 'Confirmations',
+    shortcuts: [
+      { keys: ['y'], does: 'Go ahead' },
+      { keys: ['n', 'Esc'], does: 'Cancel' },
     ],
   },
 ]

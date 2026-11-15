@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BrpClient } from '@/brp/client'
 import type { WriteTarget } from '@/brp/world'
 import { ValueEditor } from '@/components/ValueEditor'
@@ -18,18 +18,32 @@ type EditableValueProps = {
   /** Set when the app doesn't offer the method that writes this value. */
   readOnly?: boolean
   onSaved: () => void
+  /** Set with `onEditingChange` to start and stop editing from outside, such as with e. */
+  editing?: boolean
+  onEditingChange?: (editing: boolean) => void
 }
 
 /** Shows a value, with a button to edit it. */
-export function EditableValue({ name, display, readOnly = false, ...editor }: EditableValueProps) {
-  const [editing, setEditing] = useState(false)
+export function EditableValue(props: EditableValueProps) {
+  const { name, display, readOnly = false, editing: shown, onEditingChange, ...editor } = props
+  const [own, setOwn] = useState(false)
+  const editing = shown ?? own
+  const setEditing = onEditingChange ?? setOwn
+  const box = useRef<HTMLDivElement>(null)
+
+  // Starting an edit puts the cursor in the first field, so typing can begin at once.
+  useEffect(() => {
+    if (editing) {
+      box.current?.querySelector<HTMLElement>('input, textarea, select')?.focus()
+    }
+  }, [editing])
 
   if (readOnly) {
     return <ValueView value={display ?? editor.value} />
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={box} className="flex flex-col gap-3">
       {editing ? <ValueEditor {...editor} /> : <ValueView value={display ?? editor.value} />}
       <div>
         <Button

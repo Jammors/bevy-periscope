@@ -13,7 +13,7 @@ import {
   type EntityId,
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
-import { ConfirmButton } from '@/components/ConfirmButton'
+import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
 import { WatchButton } from '@/components/WatchPanel'
@@ -23,7 +23,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { valuePreview } from '@/lib/preview'
 import { useEntityWatch } from '@/lib/useEntityWatch'
+import { despawnPrompt } from '@/lib/prompts'
 import { useLoad } from '@/lib/useLoad'
+import { useRowNavigation } from '@/lib/useRowNavigation'
+import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
 import { defaultValue, labelVectors } from '@/schema/edit'
@@ -48,6 +51,25 @@ type InspectorProps = {
   /** Whether this inspector is on screen, and so worth watching live. */
   active: boolean
   onDespawned?: () => void
+  /** Called on h or ← from a closed component, to go back to the list beside the inspector. */
+  onBack?: () => void
+}
+
+function removePrompt(name: string, entity: EntityId) {
+  return {
+    label: `Remove ${name}`,
+    title: `Remove ${name}?`,
+    description: `This removes ${name} from ${entityLabel(entity)} in the running app, and its value is lost.`,
+  }
+}
+
+function watchItem(entity: EntityId, entityName: string | undefined, typePath: string, name: string) {
+  return {
+    kind: 'component',
+    entity,
+    component: typePath,
+    label: `${entityName ?? entityLabel(entity)} · ${name}`,
+  } as const
 }
 
 type ComponentRowProps = {
@@ -59,7 +81,10 @@ type ComponentRowProps = {
   value: unknown
   open: boolean
   onOpenChange: (open: boolean) => void
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
   onChanged: () => void
+  rowProps: ReturnType<typeof useRowNavigation>['rowProps']
 }
 
 function ComponentRow(props: ComponentRowProps) {
@@ -73,6 +98,7 @@ function ComponentRow(props: ComponentRowProps) {
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <div className="flex items-center pr-3">
           <CollapsibleTrigger
+            {...props.rowProps(typePath)}
             aria-label={`${name} details`}
             className="flex h-10 min-w-0 flex-1 items-center gap-2 px-5 text-left hover:bg-surface-hover"
           >
@@ -90,14 +116,7 @@ function ComponentRow(props: ComponentRowProps) {
               </span>
             )}
           </CollapsibleTrigger>
-          <WatchButton
-            item={{
-              kind: 'component',
-              entity,
-              component: typePath,
-              label: `${entityName ?? entityLabel(entity)} · ${name}`,
-            }}
-          />
+          <WatchButton item={watchItem(entity, entityName, typePath, name)} />
         </div>
         {/* Stays mounted, so collapsing a row keeps any unsaved edit. */}
         <CollapsibleContent keepMounted>
@@ -112,12 +131,12 @@ function ComponentRow(props: ComponentRowProps) {
               display={display}
               readOnly={!methods.has('world.mutate_components')}
               onSaved={onChanged}
+              editing={props.editing}
+              onEditingChange={props.onEditingChange}
             />
             {methods.has('world.remove_components') && (
               <ConfirmButton
-                label={`Remove ${name}`}
-                title={`Remove ${name}?`}
-                description={`This removes ${name} from ${entityLabel(entity)} in the running app, and its value is lost.`}
+                {...removePrompt(name, entity)}
                 onConfirm={() => removeComponent(client, entity, typePath)}
                 onDone={onChanged}
               />
@@ -129,6 +148,17 @@ function ComponentRow(props: ComponentRowProps) {
   )
 }
 
+/** A copy of `set` with `member` in it or not. */
+function withMember(set: Set<string>, member: string, present: boolean) {
+  const next = new Set(set)
+  if (present) {
+    next.add(member)
+  } else {
+    next.delete(member)
+  }
+  return next
+}
+
 /** Ignores values for components the entity has since lost. */
 function pick(values: Record<string, unknown> | undefined, components: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => key in components))
@@ -138,7 +168,7 @@ function isEngineType(typePath: string) {
   return isEngineCrate(typePath.split('::')[0])
 }
 
-export function Inspector({ connection, entity, active, onDespawned }: InspectorProps) {
+export function Inspector({ connection, entity, active, onDespawned, onBack }: InspectorProps) {
   const { client, registry, methods } = connection
   const load = useCallback(() => inspectEntity(client, entity), [client, entity])
   const details = useLoad(load)
@@ -157,20 +187,16 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
   })
   // Kept by type, so a component stays open while moving between entities.
   const [open, setOpen] = useState<Set<string>>(new Set())
+  // Kept by type like `open`, so e can start an edit from outside the row.
+  const [editing, setEditing] = useState<Set<string>>(new Set())
+  // The component d asked to remove, while its confirmation is open.
+  const [removing, setRemoving] = useState<string>()
   const [filter, setFilter] = useState('')
+  const { toggle } = useWatchList()
 
-  if (details.status === 'failed') {
-    return (
-      <p role="alert" className="p-5 text-sm text-destructive">
-        {details.error}
-      </p>
-    )
-  }
-  if (!details.data) {
-    return <p className="p-5 text-sm text-text-secondary">Loading…</p>
-  }
-
-  const { components, errors } = details.data
+  // Worked out before the early returns below, since the row keys feed a hook.
+  const components = details.data?.components ?? {}
+  const errors = details.data?.errors ?? {}
   const named = components[NAME_COMPONENT]
   const entityName = typeof named === 'string' ? named : undefined
   const entries = Object.entries({ ...components, ...pick(watch.values, components) }).toSorted(([a], [b]) =>
@@ -185,13 +211,43 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
   const allOpen = visible.length > 0 && visible.every(([typePath]) => open.has(typePath))
 
   function setRowOpen(typePath: string, isOpen: boolean) {
-    const next = new Set(open)
-    if (isOpen) {
-      next.add(typePath)
-    } else {
-      next.delete(typePath)
-    }
-    setOpen(next)
+    setOpen((current) => withMember(current, typePath, isOpen))
+  }
+
+  const { body, rowProps } = useRowNavigation<HTMLDivElement>({
+    keys: [...own, ...engine].map(([typePath]) => typePath),
+    onAction: (typePath, action) => {
+      if (action === 'collapse' && !open.has(typePath)) {
+        onBack?.()
+      } else {
+        setRowOpen(typePath, action === 'open' ? !open.has(typePath) : action === 'expand')
+      }
+    },
+    rowKeys: {
+      e: (typePath) => {
+        if (methods.has('world.mutate_components')) {
+          setRowOpen(typePath, true)
+          setEditing((current) => withMember(current, typePath, true))
+        }
+      },
+      p: (typePath) => toggle(watchItem(entity, entityName, typePath, shortName(registry, typePath))),
+      d: (typePath) => {
+        if (methods.has('world.remove_components')) {
+          setRemoving(typePath)
+        }
+      },
+    },
+  })
+
+  if (details.status === 'failed') {
+    return (
+      <p role="alert" className="p-5 text-sm text-destructive">
+        {details.error}
+      </p>
+    )
+  }
+  if (!details.data) {
+    return <p className="p-5 text-sm text-text-secondary">Loading…</p>
   }
 
   function toggleAll() {
@@ -209,13 +265,16 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
         value={value}
         open={open.has(typePath)}
         onOpenChange={(isOpen) => setRowOpen(typePath, isOpen)}
+        editing={editing.has(typePath)}
+        onEditingChange={(isEditing) => setEditing((current) => withMember(current, typePath, isEditing))}
         onChanged={() => notifyChange(typePath)}
+        rowProps={rowProps}
       />
     ))
   }
 
   return (
-    <div className="flex flex-col lg:max-h-180 lg:overflow-y-auto">
+    <div ref={body} className="flex flex-col lg:max-h-180 lg:overflow-y-auto">
       <div className="sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b bg-card px-5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex items-center gap-2">
@@ -230,9 +289,7 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
           <div className="flex items-center gap-1">
             {methods.has('world.despawn_entity') && (
               <ConfirmButton
-                label="Despawn"
-                title={`Despawn ${entityLabel(entity)}?`}
-                description="This removes the entity and its children from the running app. It can't be undone."
+                {...despawnPrompt(entity)}
                 onConfirm={() => despawnEntity(client, entity)}
                 onDone={() => {
                   onDespawned?.()
@@ -296,6 +353,14 @@ export function Inspector({ connection, entity, active, onDespawned }: Inspector
           />
         </div>
       )}
+      {/* For d, which asks first, just like each component's Remove button. */}
+      <ConfirmDialog
+        {...removePrompt(removing === undefined ? '' : shortName(registry, removing), entity)}
+        open={removing !== undefined}
+        onOpenChange={(isOpen) => !isOpen && setRemoving(undefined)}
+        onConfirm={() => removeComponent(client, entity, removing!)}
+        onDone={() => notifyChange(removing!)}
+      />
     </div>
   )
 }
