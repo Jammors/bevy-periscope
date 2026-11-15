@@ -3,7 +3,6 @@ import type { Connection } from '@/brp/world'
 import { Button } from '@/components/ui/button'
 import { useRouteParam } from '@/lib/route'
 import { ArchetypeMapView } from '@/views/map/ArchetypeMapView'
-import { DataFlowMap } from '@/views/map/DataFlowMap'
 import { HierarchyMap } from '@/views/map/HierarchyMap'
 import { SpatialMap } from '@/views/map/SpatialMap'
 
@@ -17,25 +16,26 @@ export const MODES = [
   { id: 'archetypes', label: 'Archetypes', View: ArchetypeMapView },
   { id: 'spatial', label: 'Spatial', View: SpatialMap },
   { id: 'globe', label: 'Globe', View: GlobeMap },
-  { id: 'dataflow', label: 'Data flow', View: DataFlowMap, requires: 'schedule.graph' },
 ]
 
-type MapViewProps = { connection: Connection; active: boolean }
+type VisualizeViewProps = { connection: Connection; active: boolean }
 
-/** Each mode loads the first time it is opened, because some are costly on big worlds. */
-export function MapView({ connection, active }: MapViewProps) {
+/**
+ * Pictures of the world's entities: as a tree, by archetype, and by position. Each loads the
+ * first time it's opened, because some are costly on big worlds.
+ */
+export function VisualizeView({ connection, active }: VisualizeViewProps) {
   // In the URL, so a reload or a link opens the same view.
-  const [param, setMode] = useRouteParam('map', 'mode')
+  const [param, setMode] = useRouteParam('visualize', 'mode')
   const [opened, setOpened] = useState<string[]>([])
-  const modes = MODES.filter(({ requires }) => !requires || connection.methods.has(requires))
-  const mode = modes.find(({ id }) => id === param)?.id ?? 'hierarchy'
+  const mode = MODES.find(({ id }) => id === param)?.id ?? 'hierarchy'
   if (active && !opened.includes(mode)) {
     setOpened([...opened, mode])
   }
 
   const switcher = (
-    <div role="group" aria-label="Map view" className="flex flex-wrap gap-1">
-      {modes.map(({ id, label }) => (
+    <div role="group" aria-label="Visualize as" className="flex flex-wrap gap-1">
+      {MODES.map(({ id, label }) => (
         <Button
           key={id}
           size="sm"
@@ -51,7 +51,7 @@ export function MapView({ connection, active }: MapViewProps) {
     </div>
   )
 
-  return modes.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
+  return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
       <Suspense fallback={<p className="text-sm text-text-secondary">Loading…</p>}>
         <View connection={connection} switcher={switcher} active={active && id === mode} />

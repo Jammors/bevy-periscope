@@ -18,9 +18,10 @@ import { WatchListProvider } from '@/lib/watchList'
 import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
 import { Home } from '@/views/Home'
-import { MapView } from '@/views/map/MapView'
+import { VisualizeView } from '@/views/map/VisualizeView'
 import { QueryView } from '@/views/QueryView'
 import { Resources } from '@/views/Resources'
+import { SystemsView } from '@/views/SystemsView'
 
 type WorkspaceProps = {
   connection: Connection
@@ -33,10 +34,11 @@ const PAGE_WIDTH = 'mx-auto w-full max-w-[max(80rem,80vw)]'
 
 const VIEWS: { value: Tab; label: string; title: string }[] = [
   { value: 'home', label: 'Home', title: 'Your app at a glance.' },
-  { value: 'map', label: 'Map', title: 'How your world fits together.' },
   { value: 'entities', label: 'Entities', title: 'Every entity, as it runs.' },
   { value: 'resources', label: 'Resources', title: 'The state your systems share.' },
+  { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
+  { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
 ]
 
 /** The views and everything they share, with what's open kept in the URL. */
@@ -88,7 +90,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     {
       '?': () => setShowShortcuts(true),
       a: () => setShowAsk((shown) => !shown),
-      // Home is 0, so the others keep the keys they had before it.
+      // Home is 0, then the rest 1 to 5 in the order they're shown.
       ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
     true,
@@ -200,17 +202,20 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
         <TabsContent value="home">
           <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
         </TabsContent>
-        <TabsContent value="map" keepMounted>
-          <MapView connection={connection} active={isActive('map')} />
-        </TabsContent>
         <TabsContent value="entities" keepMounted>
           <Entities connection={connection} active={isActive('entities')} />
         </TabsContent>
         <TabsContent value="resources" keepMounted>
           <Resources connection={connection} active={isActive('resources')} />
         </TabsContent>
+        <TabsContent value="systems" keepMounted>
+          <SystemsView connection={connection} active={isActive('systems')} />
+        </TabsContent>
         <TabsContent value="query" keepMounted>
           <QueryView connection={connection} active={isActive('query')} />
+        </TabsContent>
+        <TabsContent value="visualize" keepMounted>
+          <VisualizeView connection={connection} active={isActive('visualize')} />
         </TabsContent>
       </main>
       <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />

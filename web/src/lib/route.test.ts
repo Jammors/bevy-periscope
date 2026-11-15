@@ -5,7 +5,7 @@ describe('route hashes', () => {
   test('read back what they write', () => {
     const params = { entity: '37v0', q: '{"with":["game::Health"]}' }
     expect(parseHash(formatHash('query', params))).toEqual({ tab: 'query', params })
-    expect(formatHash('map')).toBe('#/map')
+    expect(formatHash('visualize')).toBe('#/visualize')
   })
 
   test('open Home for anything unknown', () => {
@@ -18,5 +18,11 @@ describe('route hashes', () => {
       tab: 'resources',
       params: { resource: 'game::Clock' },
     })
+  })
+
+  test('open old Map links where their views went', () => {
+    expect(parseHash('#/map?mode=spatial')).toEqual({ tab: 'visualize', params: { mode: 'spatial' } })
+    expect(parseHash('#/map')).toEqual({ tab: 'visualize', params: {} })
+    expect(parseHash('#/map?mode=dataflow')).toEqual({ tab: 'systems', params: {} })
   })
 })

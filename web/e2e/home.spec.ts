@@ -15,7 +15,8 @@ test('opens on Home, and the logo, the tab and 0 return to it', async ({ page })
   await page.getByRole('link', { name: 'Bevy Periscope' }).click()
   await expect(home).toHaveAttribute('aria-selected', 'true')
 
-  await page.keyboard.press('2')
+  await page.keyboard.press('5')
+  await expect(page.getByRole('tab', { name: 'Visualize' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('0')
   await expect(home).toHaveAttribute('aria-selected', 'true')
 

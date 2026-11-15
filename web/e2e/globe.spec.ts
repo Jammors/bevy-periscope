@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Connect' }).click()
-  await page.getByRole('tab', { name: 'Map' }).click()
+  await page.getByRole('tab', { name: 'Visualize' }).click()
 })
 
 // The app polls, so a mocked request can still be running when a test ends.
@@ -11,8 +11,13 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
+function details(page: Page) {
+  return page.getByRole('complementary', { name: 'Details' }).filter({ visible: true })
+}
+
 async function openGlobe(page: Page) {
-  await page.getByRole('button', { name: 'Globe' }).click()
+  // The view switcher's, not the Projection switch's, which is also called Globe.
+  await page.getByRole('group', { name: 'Visualize as' }).getByRole('button', { name: 'Globe' }).click()
   await expect(page.getByTestId('globe')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 })
   await expect(page.getByText(/^[1-9]\d* entities on the globe$/)).toBeVisible()
 }
@@ -55,7 +60,7 @@ test('opens the inspector from a point on the globe', async ({ page }) => {
   const middle = { x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 }
   await expect(async () => {
     await globe.click({ position: middle })
-    await expect(page.getByRole('button', { name: 'GeoPosition details' }).filter({ visible: true })).toBeVisible({ timeout: 500 })
+    await expect(details(page).getByRole('list', { name: 'Components', exact: true })).toContainText('GeoPosition', { timeout: 500 })
   }).toPass({ timeout: 10_000 })
 })
 
@@ -75,7 +80,8 @@ test('finds an entity on the globe and opens it', async ({ page }) => {
   await page.getByLabel('Find an entity').filter({ visible: true }).fill('Unit 5')
   await page.getByLabel('Find an entity').filter({ visible: true }).press('Enter')
 
-  await expect(page.getByRole('button', { name: 'GeoPosition details' }).filter({ visible: true })).toBeVisible()
+  await expect(details(page)).toContainText('Unit 5')
+  await expect(details(page).getByRole('list', { name: 'Components', exact: true })).toContainText('GeoPosition')
 })
 
 test('colours the globe by type', async ({ page }) => {
@@ -83,6 +89,9 @@ test('colours the globe by type', async ({ page }) => {
 
   const legend = page.getByTestId('legend-swatch').filter({ visible: true })
   await expect(legend.first()).toBeVisible()
+  // The fixture's two armies have marker components, so each side gets its own colour.
+  await expect(page.getByText('Allies', { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByText('Axis', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
 test('names a point on the globe when hovering it', async ({ page }) => {
@@ -109,4 +118,92 @@ test('keeps the Globe usable with a custom source', async ({ page }) => {
 
   await expect(page.getByLabel('Coordinates from')).toHaveValue(/Site\|location$/)
   await expect(page.getByText(/^[1-9]\d* entities on the globe$/)).toBeVisible()
+})
+
+test('switches between globe and flat, and how points show, and remembers both', async ({ page }) => {
+  await openGlobe(page)
+  const projection = page.getByRole('group', { name: 'Projection' })
+  const showAs = page.getByRole('group', { name: 'Show as' })
+
+  await projection.getByRole('button', { name: 'Flat' }).click()
+  await showAs.getByRole('button', { name: 'Heat' }).click()
+  await expect(showAs.getByRole('button', { name: 'Heat' })).toHaveAttribute('aria-pressed', 'true')
+
+  // The address keeps the Globe open across the reload.
+  await page.reload()
+  await expect(projection.getByRole('button', { name: 'Flat' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(showAs.getByRole('button', { name: 'Heat' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('groups close points, with their counts', async ({ page }) => {
+  await openGlobe(page)
+
+  await page.getByRole('group', { name: 'Show as' }).getByRole('button', { name: 'Groups' }).click()
+
+  // The fixture's drones are close together, so at least one group forms.
+  await expect(page.getByTestId('group-count').first()).toHaveText(/^\d+$/, { timeout: 10_000 })
+})
+
+test('measures the distance between two places', async ({ page }) => {
+  await openGlobe(page)
+  const globe = page.getByTestId('globe')
+  const box = (await globe.boundingBox())!
+
+  await page.getByRole('button', { name: 'Measure' }).click()
+  const readout = page.getByRole('status').filter({ hasText: 'Esc to stop' })
+  await expect(readout).toContainText('Click a place or an entity to start.')
+  await globe.click({ position: { x: box.width / 2 - 60, y: box.height / 2 } })
+  await expect(readout).toContainText('Click a second one.')
+  await globe.click({ position: { x: box.width / 2 + 60, y: box.height / 2 } })
+
+  await expect(readout).toContainText(/\d[\d,]* (km|m) · [\d.,]+ mi/)
+  await page.keyboard.press('Escape')
+  await expect(readout).toHaveCount(0)
+})
+
+test('follows only once an entity is selected', async ({ page }) => {
+  await openGlobe(page)
+  const follow = page.getByRole('button', { name: 'Follow' })
+  await expect(follow).toBeDisabled()
+
+  await page.getByLabel('Find an entity').filter({ visible: true }).fill('Unit 5')
+  await page.getByLabel('Find an entity').filter({ visible: true }).press('Enter')
+
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+})
+
+const OPENFREEMAP = 'https://tiles.openfreemap.org/**'
+
+test('loads the detailed map only once chosen, keeping the points', async ({ page }) => {
+  // A tiny stand-in for OpenFreeMap's style, so the test doesn't need the internet.
+  const requested: string[] = []
+  await page.route(OPENFREEMAP, (route) => {
+    requested.push(route.request().url())
+    return route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#ddd' } }] },
+    })
+  })
+  await openGlobe(page)
+  expect(requested).toEqual([])
+
+  const map = page.getByRole('group', { name: 'Map' })
+  await map.getByRole('button', { name: 'Detailed' }).click()
+
+  await expect(map.getByRole('button', { name: 'Detailed' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => requested.length).toBeGreaterThan(0)
+  expect(requested[0]).toMatch(/\/styles\/(positron|dark)$/)
+  await expect(page.getByText(/^[1-9]\d* entities on the globe$/)).toBeVisible()
+})
+
+test('falls back to the outlines when the detailed map can\'t load', async ({ page }) => {
+  await page.route(OPENFREEMAP, (route) => route.abort())
+  await openGlobe(page)
+
+  const map = page.getByRole('group', { name: 'Map' })
+  await map.getByRole('button', { name: 'Detailed' }).click()
+
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the detailed map" })).toBeVisible()
+  await expect(map.getByRole('button', { name: 'Outlines' })).toHaveAttribute('aria-pressed', 'true')
 })

@@ -54,7 +54,7 @@ import {
   zoomAt,
 } from '@/map/spatial'
 import { useEntityTypes } from '@/map/useEntityTypes'
-import { Inspector } from '@/views/Inspector'
+import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
   CustomSourceForm,
   EntitySearch,
@@ -300,18 +300,6 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           </Button>
         </>
       }
-      aside={
-        selected === undefined ? (
-          <p className="p-5 text-sm text-text-secondary">Click a point to inspect it.</p>
-        ) : (
-          <Inspector
-            active={active}
-            connection={connection}
-            entity={selected}
-            onDespawned={() => setSelected(undefined)}
-          />
-        )
-      }
       stats={[
         { label: 'Plotted', value: entities.length },
         { label: 'With a parent', value: linked },
@@ -324,7 +312,8 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       ]}
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
-      <div className="relative overflow-hidden" style={{ height: CANVAS_HEIGHT }}>
+      <div className="flex" style={{ height: CANVAS_HEIGHT }}>
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         <canvas
           ref={canvas}
           role="img"
@@ -381,6 +370,13 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             type={types?.labels.get(hovered.key)}
           />
         )}
+      </div>
+      <EntityDetailsSidebar
+        connection={connection}
+        entity={selected}
+        active={active}
+        hint="Click a point to see its details."
+      />
       </div>
     </Console>
   )

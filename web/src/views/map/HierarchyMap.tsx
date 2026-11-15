@@ -5,6 +5,7 @@ import {
   entityLabel,
   listHierarchy,
   NAME_COMPONENT,
+  parseEntityLabel,
   type Connection,
   type EntityId,
 } from '@/brp/world'
@@ -16,22 +17,21 @@ import {
   layoutTree,
   NODE_HEIGHT,
   NODE_WIDTH,
+  autoExpanded,
   PAGE_SIZE,
   pathTo,
   summarize,
   type TreeNode,
 } from '@/hierarchy/tree'
+import { useRoute } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
+import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import { cn } from '@/lib/utils'
-import { Inspector } from '@/views/Inspector'
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT]
-
-/** Below this many roots, the map opens with each one expanded. */
-const AUTO_EXPAND_ROOTS = 10
 
 function edgePath({ from, to }: Edge) {
   const startX = from.x + NODE_WIDTH
@@ -65,6 +65,7 @@ function NodeCard({ node, x, y, selected, onPath, open, onSelect, onToggle }: No
       <button
         type="button"
         aria-pressed={selected}
+        title={`Show ${label}'s details`}
         className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left hover:bg-surface-hover"
         onClick={onSelect}
       >
@@ -96,16 +97,18 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
   useRefreshOnChange(hierarchy.reload, active, WATCHED_TYPES)
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map())
   const [shown, setShown] = useState<Map<string, number>>(new Map())
-  const [selected, setSelected] = useState<EntityId>()
+  // Starts on whichever entity the Entities tab has open, so coming back shows where it sits.
+  const { route } = useRoute()
+  const [selected, setSelected] = useState<EntityId | undefined>(() => {
+    const open = route.params.entities?.entity
+    return open === undefined ? undefined : parseEntityLabel(open)
+  })
 
   const forest = useMemo(() => buildForest(hierarchy.data ?? []), [hierarchy.data])
   const stats = useMemo(() => summarize(forest.roots), [forest])
 
   const expanded = useMemo(() => {
-    const open = new Set<string>()
-    if (forest.roots.length <= AUTO_EXPAND_ROOTS) {
-      forest.roots.forEach(({ key }) => open.add(key))
-    }
+    const open = autoExpanded(forest.roots)
     toggled.forEach((isOpen, key) => (isOpen ? open.add(key) : open.delete(key)))
     return open
   }, [forest, toggled])
@@ -149,18 +152,6 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
           </Button>
         </>
       }
-      aside={
-        selected === undefined ? (
-          <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
-        ) : (
-          <Inspector
-            active={active}
-            connection={connection}
-            entity={selected}
-            onDespawned={() => setSelected(undefined)}
-          />
-        )
-      }
       stats={[
         { label: 'In hierarchies', value: stats.entities },
         { label: 'Trees', value: stats.roots },
@@ -168,8 +159,9 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
         { label: 'Most children', value: stats.widest },
       ]}
     >
+      <div className="flex h-180">
       {!loading && stats.entities === 0 ? (
-        <div className="flex h-96 flex-col items-center justify-center gap-1 p-6 text-center">
+        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
           <p className="font-semibold">No parent and child entities yet</p>
           <p className="text-sm text-text-secondary">
             Entities joined with ChildOf appear here, so restart the app if you added them
@@ -177,7 +169,7 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
           </p>
         </div>
       ) : (
-        <div className="h-180 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6">
+        <div className="min-w-0 flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6">
           <div className="relative" style={{ width: layout.width, height: layout.height }}>
             <svg
               aria-hidden="true"
@@ -225,6 +217,13 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
           </div>
         </div>
       )}
+      <EntityDetailsSidebar
+        connection={connection}
+        entity={selected}
+        active={active}
+        hint="Select an entity to see its details."
+      />
+      </div>
     </Console>
   )
 }

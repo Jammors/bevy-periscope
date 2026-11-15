@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { buildForest, layoutTree, NODE_WIDTH, PAGE_SIZE, pathTo, ROOT_GROUP, ROW_HEIGHT, summarize } from './tree'
+import { autoExpanded, buildForest, layoutTree, NODE_WIDTH, PAGE_SIZE, pathTo, ROOT_GROUP, ROW_HEIGHT, summarize } from './tree'
 
 const rows = [
   { id: 1, name: 'Root' },
@@ -107,5 +107,34 @@ describe('layoutTree', () => {
     const layout = layoutTree(buildForest(many).roots, new Set(), none)
 
     expect(layout.more).toMatchObject([{ parentKey: ROOT_GROUP, hidden: 1 }])
+  })
+})
+
+describe('autoExpanded', () => {
+  test('opens a small tree all the way down', () => {
+    const { roots } = buildForest(rows)
+    expect(autoExpanded(roots)).toEqual(new Set(['1', '2']))
+  })
+
+  test('opens level by level, stopping before the budget', () => {
+    // Two roots, each with 3 children, each of those with 3 more.
+    const wide = [1, 2].flatMap((root) => [
+      { id: root * 100 },
+      ...[1, 2, 3].flatMap((child) => [
+        { id: root * 100 + child, parent: root * 100 },
+        ...[1, 2, 3].map((leaf) => ({ id: root * 100 + child * 10 + leaf, parent: root * 100 + child })),
+      ]),
+    ])
+    const { roots } = buildForest(wide)
+
+    // 2 roots + 6 children fit in 10, but no grandchildren.
+    expect(autoExpanded(roots, 10)).toEqual(new Set(['100', '200']))
+    // In 20, the first four children open too, before the budget runs out.
+    expect(autoExpanded(roots, 20).size).toBe(6)
+  })
+
+  test("counts only a page of a big parent's children", () => {
+    const big = [{ id: 1 }, ...Array.from({ length: PAGE_SIZE + 30 }, (_, i) => ({ id: i + 2, parent: 1 }))]
+    expect(autoExpanded(buildForest(big).roots, PAGE_SIZE + 1)).toEqual(new Set(['1']))
   })
 })

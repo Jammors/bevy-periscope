@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-export const TABS = ['home', 'map', 'entities', 'resources', 'query'] as const
+export const TABS = ['home', 'entities', 'resources', 'systems', 'query', 'visualize'] as const
 
 export type Tab = (typeof TABS)[number]
 
@@ -22,10 +22,14 @@ export function parseHash(hash: string): { tab: Tab; params: TabParams } {
   const split = text.indexOf('?')
   const path = split === -1 ? text : text.slice(0, split)
   const search = split === -1 ? '' : text.slice(split + 1)
-  return {
-    tab: isTab(path) ? path : DEFAULT_TAB,
-    params: Object.fromEntries(new URLSearchParams(search)),
+  const params = Object.fromEntries(new URLSearchParams(search))
+  // The Map tab became Visualize, and its Data flow mode became the Systems tab, so old
+  // links and bookmarks still open what they named.
+  if (path === 'map') {
+    const { mode, ...rest } = params
+    return mode === 'dataflow' ? { tab: 'systems', params: rest } : { tab: 'visualize', params }
   }
+  return { tab: isTab(path) ? path : DEFAULT_TAB, params }
 }
 
 export function formatHash(tab: Tab, params: TabParams = {}) {

@@ -1,13 +1,15 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
-import type { Connection, EntityId } from '@/brp/world'
+import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { DetailsSidebar } from '@/components/DetailsSidebar'
 import { Button } from '@/components/ui/button'
+import { useRoute } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
-import { useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
+import { useRefreshOnChange } from '@/lib/worldChanges'
 import { type Archetype, listArchetypes } from '@/map/archetypes'
-import { isEngineCrate, shortName } from '@/schema/registry'
-import { Inspector } from '@/views/Inspector'
+import { EMPTY_QUERY, encodeQuery } from '@/query/model'
+import { isEngineCrate, type Registry, shortName } from '@/schema/registry'
 
 const MAX_CHIPS = 6
 
@@ -26,12 +28,62 @@ function chips(archetype: Archetype) {
   return [...own, ...archetype.components.filter((type) => !isUserComponent(type))]
 }
 
+type ArchetypeDetailsProps = {
+  archetype: Archetype
+  exact: boolean
+  registry: Registry
+  onQuery: () => void
+}
+
+/** How many entities share an archetype, and its components, the app's own first. */
+function ArchetypeDetails({ archetype, exact, registry, onQuery }: ArchetypeDetailsProps) {
+  const own = archetype.components.filter(isUserComponent)
+  const engine = archetype.components.filter((type) => !isUserComponent(type))
+  const list = (types: string[], label: string) =>
+    types.length > 0 && (
+      <div className="flex flex-col gap-1.5">
+        <p className="font-mono text-[11px] tracking-[0.08em] text-text-tertiary uppercase">
+          {label} · {types.length}
+        </p>
+        <ul aria-label={label} className="flex flex-wrap gap-1">
+          {types.map((type) => (
+            <li key={type} title={type} className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px]">
+              {shortName(registry, type)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-2">
+        <p>
+          <span className="text-2xl font-semibold tabular-nums">{archetype.count}</span>{' '}
+          <span className="text-sm text-text-secondary">
+            {archetype.count === 1 ? 'entity' : 'entities'}
+            {exact ? '' : ', estimated'}
+          </span>
+        </p>
+        {/* Entities with more components match too, since a query can't say "nothing else". */}
+        <div>
+          <Button variant="outline" size="xs" title="Entities with more components match too" onClick={onQuery}>
+            Query these
+          </Button>
+        </div>
+      </div>
+      {list(own, 'Yours')}
+      {list(engine, 'Bevy')}
+    </div>
+  )
+}
+
 export function ArchetypeMapView({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const load = useCallback(() => listArchetypes(client), [client])
   const map = useLoad(load)
   useRefreshOnChange(map.reload, active, WATCHED_TYPES)
-  const [selected, setSelected] = useState<{ key: string; entity: EntityId }>()
+  const { go } = useRoute()
+  const [selectedKey, setSelectedKey] = useState<string>()
   const largest = useMemo(
     () => Math.max(1, ...(map.data?.archetypes.map(({ sampled }) => sampled) ?? [])),
     [map.data],
@@ -46,6 +98,8 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
   }
 
   const data = map.data
+  // Found again after a reload, by its set of components, or gone if no entity has it now.
+  const selected = data?.archetypes.find(({ key }) => key === selectedKey)
   return (
     <Console
       header={
@@ -61,20 +115,6 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
           </Button>
         </>
       }
-      aside={
-        selected ? (
-          <Inspector
-            active={active}
-            connection={connection}
-            entity={selected.entity}
-            onDespawned={() => setSelected(undefined)}
-          />
-        ) : (
-          <p className="p-5 text-sm text-text-secondary">
-            Select an archetype to inspect an entity from it.
-          </p>
-        )
-      }
       stats={[
         { label: 'Archetypes', value: data?.archetypes.length ?? '–' },
         { label: 'Entities', value: data?.total ?? '–' },
@@ -85,21 +125,22 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
         },
       ]}
     >
-      <div className="flex h-180 flex-wrap content-start gap-2 overflow-auto p-4">
+      <div className="flex h-180">
+      <div className="flex min-w-0 flex-1 flex-wrap content-start gap-2 overflow-auto p-4">
         {data?.archetypes.map((archetype) => {
           const list = chips(archetype)
           return (
             <button
               key={archetype.key}
               type="button"
-              aria-pressed={selected?.key === archetype.key}
+              aria-pressed={archetype.key === selectedKey}
               // Tile area follows entity count, within a readable range.
               style={{ flexGrow: Math.sqrt(archetype.sampled / largest) * 8 + 1 }}
               className={cn(
                 'flex max-w-full min-w-48 flex-col gap-2 overflow-hidden rounded-lg border bg-muted/50 p-3 text-left hover:bg-surface-hover',
-                selected?.key === archetype.key && 'border-primary',
+                archetype.key === selectedKey && 'border-primary',
               )}
-              onClick={() => setSelected({ key: archetype.key, entity: archetype.example })}
+              onClick={() => setSelectedKey(archetype.key)}
             >
               <span className="text-2xl font-semibold tabular-nums">{archetype.count}</span>
               <span className="flex max-w-full flex-wrap gap-1">
@@ -121,6 +162,20 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
             </button>
           )
         })}
+      </div>
+      <DetailsSidebar>
+        {selected && data ? (
+          <ArchetypeDetails
+            archetype={selected}
+            exact={data.exact}
+            registry={registry}
+            // On Query, like a component on Home.
+            onQuery={() => go('query', { q: encodeQuery({ ...EMPTY_QUERY, with: selected.components }) })}
+          />
+        ) : (
+          <p className="p-4 text-sm text-text-secondary">Select an archetype to see its details.</p>
+        )}
+      </DetailsSidebar>
       </div>
     </Console>
   )

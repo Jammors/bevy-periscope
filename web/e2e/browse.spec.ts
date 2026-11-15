@@ -433,12 +433,12 @@ test('? lists the shortcuts, and number keys switch tabs', async ({ page }) => {
   await expect(dialog).toContainText('Pin the row to the Watch panel')
   // Shortcuts are off while the list is open. The page behind it is hidden from the
   // accessibility tree, so the tab is checked once the list closes.
-  await page.keyboard.press('3')
+  await page.keyboard.press('2')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
 
-  await page.keyboard.press('3')
+  await page.keyboard.press('2')
   await expect(page.getByRole('tab', { name: 'Resources' })).toHaveAttribute('aria-selected', 'true')
 
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
