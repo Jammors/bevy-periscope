@@ -280,7 +280,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
   }
 
   return (
-    <div ref={body} className="flex flex-col lg:max-h-180 lg:overflow-y-auto">
+    <div ref={body} className="flex flex-col">
       <div className="sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b bg-card px-5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex items-center gap-2">
