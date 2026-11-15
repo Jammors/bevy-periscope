@@ -1,4 +1,4 @@
-<img src="brand/bird-2048.png" alt="" width="128">
+<img src="web/src/assets/brand/bird-2048.png" alt="" width="128">
 
 # Bevy Periscope
 
