@@ -455,3 +455,19 @@ test('pins the focused row with p, and turns pages with brackets', async ({ page
   await page.keyboard.press('[')
   await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible()
 })
+
+test("lists your entities apart from Bevy's own", async ({ page }) => {
+  const owner = page.getByRole('group', { name: 'Whose entities' })
+  await expect(owner.getByRole('button', { name: /^Yours/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeVisible()
+  await expect(page.getByText('RESOURCE', { exact: true })).toHaveCount(0)
+
+  // b switches to Bevy's: resource holders, then systems and observers BRP can't see into.
+  await page.keyboard.press('b')
+  await expect(owner.getByRole('button', { name: /^Bevy/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('RESOURCE', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('row', { name: /Mess Hall/ })).toHaveCount(0)
+
+  await owner.getByRole('button', { name: /^Yours/ }).click()
+  await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeVisible()
+})

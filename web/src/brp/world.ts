@@ -1,5 +1,5 @@
 import type { BrpClient } from '@/brp/client'
-import type { Registry } from '@/schema/registry'
+import { componentTypes, type Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
@@ -35,7 +35,13 @@ export type Connection = {
   registry: Registry
 }
 
-export type EntitySummary = { id: EntityId; name?: string }
+/**
+ * Bevy's own entities: `resource` holds one of the app's resources, and `hidden` has no
+ * component BRP can see, which in practice means a one-shot system or an observer.
+ */
+export type EngineKind = 'resource' | 'hidden'
+
+export type EntitySummary = { id: EntityId; name?: string; engine?: EngineKind }
 
 export type HierarchyRow = EntitySummary & { parent?: EntityId }
 
@@ -72,13 +78,29 @@ export async function connect(client: BrpClient, url: string): Promise<Connectio
   return { client, url, methods, registry }
 }
 
-export async function listEntities(client: BrpClient): Promise<EntitySummary[]> {
-  const rows = await client.call<QueryRow[]>('world.query', {
-    data: { option: [NAME_COMPONENT] },
-  })
-  return rows.map(({ entity, components }) => {
+/**
+ * Lists every entity, marking Bevy's own. Resource holders come from the same query, and
+ * one more finds entities with none of the registry's components, which BRP can't show
+ * anything of. Apps without `IsResource` just get no marks.
+ */
+export async function listEntities(client: BrpClient, registry: Registry): Promise<EntitySummary[]> {
+  const without = componentTypes(registry).map(({ typePath }) => typePath)
+  const [rows, hidden] = await Promise.all([
+    client
+      .call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT], has: [IS_RESOURCE] } })
+      .catch(() => client.call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT] } })),
+    client.call<QueryRow[]>('world.query', { data: {}, filter: { without } }).catch(() => []),
+  ])
+  const hiddenIds = new Set(hidden.map(({ entity }) => String(entity)))
+
+  return rows.map(({ entity, components, has }): EntitySummary => {
     const name = components[NAME_COMPONENT]
-    return typeof name === 'string' ? { id: entity, name } : { id: entity }
+    const engine = has?.[IS_RESOURCE] ? 'resource' : hiddenIds.has(String(entity)) ? 'hidden' : undefined
+    return {
+      id: entity,
+      ...(typeof name === 'string' && { name }),
+      ...(engine && { engine }),
+    }
   })
 }
 

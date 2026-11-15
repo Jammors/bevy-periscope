@@ -14,6 +14,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: ['1', '2', '3', '4'], does: 'Go to Map, Entities, Resources or Query' },
       { keys: ['/'], does: 'Search this page' },
       { keys: ['r'], does: 'Refresh Entities or Resources' },
+      { keys: ['b'], does: "Switch Entities between yours and Bevy's" },
     ],
   },
   {

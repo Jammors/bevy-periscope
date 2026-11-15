@@ -57,17 +57,59 @@ describe('connect', () => {
 })
 
 describe('listEntities', () => {
-  test('includes entities with and without a name', async () => {
-    const client = fakeClient({
-      call: {
-        'world.query': [
-          { entity: 1, components: { 'bevy_ecs::name::Name': 'Unit 0' } },
-          { entity: 2, components: {} },
-        ],
-      },
-    })
+  const NAME = 'bevy_ecs::name::Name'
+  const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+  const registry = {
+    'game::Health': { typePath: 'game::Health', shortPath: 'Health', kind: 'Struct', reflectTypes: ['Component'] },
+  }
 
-    expect(await listEntities(client)).toEqual([{ id: 1, name: 'Unit 0' }, { id: 2 }])
+  /** Answers the main query and the query for entities without any component in turn. */
+  function client(main: unknown, hidden: unknown) {
+    const fake = fakeClient({})
+    fake.call = async <T,>(_method: string, params?: unknown) => {
+      fake.params.push(params)
+      const result = (params as { filter?: unknown }).filter ? hidden : main
+      if (result instanceof Error) {
+        throw result
+      }
+      return result as T
+    }
+    return fake
+  }
+
+  test("marks Bevy's own entities, and keeps the app's whether named or not", async () => {
+    const fake = client(
+      [
+        { entity: 1, components: { [NAME]: 'Unit 0' }, has: { [IS_RESOURCE]: false } },
+        { entity: 2, components: {}, has: { [IS_RESOURCE]: false } },
+        { entity: 3, components: {}, has: { [IS_RESOURCE]: true } },
+        { entity: 4, components: {}, has: { [IS_RESOURCE]: false } },
+      ],
+      [{ entity: 4, components: {} }],
+    )
+
+    expect(await listEntities(fake, registry)).toEqual([
+      { id: 1, name: 'Unit 0' },
+      { id: 2 },
+      { id: 3, engine: 'resource' },
+      { id: 4, engine: 'hidden' },
+    ])
+    expect(fake.params).toContainEqual({ data: {}, filter: { without: ['game::Health'] } })
+  })
+
+  test('still lists entities when the app has no IsResource', async () => {
+    const fake = fakeClient({})
+    let calls = 0
+    fake.call = async <T,>(_method: string, params?: unknown) => {
+      calls++
+      if ((params as { data: { has?: unknown } }).data.has) {
+        throw new BrpError(-23402, 'Unknown component type: `bevy_ecs::resource::IsResource`')
+      }
+      return ((params as { filter?: unknown }).filter ? [] : [{ entity: 1, components: {} }]) as T
+    }
+
+    expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
+    expect(calls).toBe(3)
   })
 })
 
