@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
 import {
   connect,
+  despawnEntity,
   describeAddError,
   describeReadError,
   displayValue,
   entityLabel,
   findResources,
   inspectEntity,
+  removeComponent,
   listEntities,
   listHierarchy,
   listResources,
@@ -150,6 +152,33 @@ describe('loadResources', () => {
       entries: [{ typePath: 'game::Present', value: 3 }],
       absent: ['game::Absent'],
     })
+  })
+})
+
+describe('resource entities', () => {
+  test("won't despawn an entity that holds a resource, since Bevy would crash", async () => {
+    const client = fakeClient({
+      call: { 'world.list_components': ['game::Clock', 'bevy_ecs::resource::IsResource'] },
+    })
+
+    await expect(despawnEntity(client, 4)).rejects.toThrow('holds one of the app')
+    // Only the check went out, not the despawn.
+    expect(client.params).toEqual([{ entity: 4 }])
+  })
+
+  test('despawns any other entity', async () => {
+    const client = fakeClient({ call: { 'world.list_components': ['game::Health'] } })
+
+    await despawnEntity(client, 9)
+
+    expect(client.params).toEqual([{ entity: 9 }, { entity: 9 }])
+  })
+
+  test("won't remove IsResource", async () => {
+    const client = fakeClient({})
+
+    await expect(removeComponent(client, 4, 'bevy_ecs::resource::IsResource')).rejects.toThrow('holds one of the app')
+    expect(client.params).toEqual([])
   })
 })
 

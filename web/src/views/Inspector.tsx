@@ -7,6 +7,7 @@ import {
   entityLabel,
   insertComponent,
   inspectEntity,
+  IS_RESOURCE,
   NAME_COMPONENT,
   removeComponent,
   type Connection,
@@ -83,6 +84,7 @@ type ComponentRowProps = {
   onOpenChange: (open: boolean) => void
   editing: boolean
   onEditingChange: (editing: boolean) => void
+  canRemove: boolean
   onChanged: () => void
   rowProps: ReturnType<typeof useRowNavigation>['rowProps']
 }
@@ -134,7 +136,7 @@ function ComponentRow(props: ComponentRowProps) {
               editing={props.editing}
               onEditingChange={props.onEditingChange}
             />
-            {methods.has('world.remove_components') && (
+            {props.canRemove && (
               <ConfirmButton
                 {...removePrompt(name, entity)}
                 onConfirm={() => removeComponent(client, entity, typePath)}
@@ -197,6 +199,9 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
   // Worked out before the early returns below, since the row keys feed a hook.
   const components = details.data?.components ?? {}
   const errors = details.data?.errors ?? {}
+  // Bevy crashes the app if a resource's entity is despawned or loses IsResource.
+  const holdsResource = IS_RESOURCE in components || IS_RESOURCE in errors
+  const canRemove = methods.has('world.remove_components') && !holdsResource
   const named = components[NAME_COMPONENT]
   const entityName = typeof named === 'string' ? named : undefined
   const entries = Object.entries({ ...components, ...pick(watch.values, components) }).toSorted(([a], [b]) =>
@@ -232,7 +237,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
       },
       p: (typePath) => toggle(watchItem(entity, entityName, typePath, shortName(registry, typePath))),
       d: (typePath) => {
-        if (methods.has('world.remove_components')) {
+        if (canRemove) {
           setRemoving(typePath)
         }
       },
@@ -268,6 +273,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
         editing={editing.has(typePath)}
         onEditingChange={(isEditing) => setEditing((current) => withMember(current, typePath, isEditing))}
         onChanged={() => notifyChange(typePath)}
+        canRemove={canRemove}
         rowProps={rowProps}
       />
     ))
@@ -287,7 +293,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
             {watch.live && <Pill live>LIVE</Pill>}
           </div>
           <div className="flex items-center gap-1">
-            {methods.has('world.despawn_entity') && (
+            {methods.has('world.despawn_entity') && !holdsResource && (
               <ConfirmButton
                 {...despawnPrompt(entity)}
                 onConfirm={() => despawnEntity(client, entity)}
@@ -316,6 +322,12 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
         )}
       </div>
 
+      {holdsResource && (
+        <p className="shrink-0 border-b bg-muted/50 px-5 py-3 text-xs text-text-secondary">
+          This entity holds one of the app's resources, so it can't be despawned and its
+          components can't be removed here. Change the resource on the Resources tab.
+        </p>
+      )}
       {rows(own)}
       {unreadable.map(([typePath, error]) => (
         <Card key={typePath} size="sm" className={ROW_CLASS}>

@@ -5,7 +5,12 @@ export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
 export const CHILD_OF_COMPONENT = 'bevy_ecs::hierarchy::ChildOf'
 export const CHILDREN_COMPONENT = 'bevy_ecs::hierarchy::Children'
-const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+/** Marks the entity that holds a resource. Bevy panics if one is despawned or loses this. */
+export const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+
+const RESOURCE_ENTITY_ERROR =
+  "This entity holds one of the app's resources. Bevy crashes the app if it's despawned or loses IsResource, so Periscope doesn't send that. Change the resource on the Resources tab instead."
+
 
 /**
  * BRP reports a resource that is absent from the world in one of two ways, depending
@@ -164,7 +169,12 @@ export async function spawnEntity(client: BrpClient, name: string) {
   return entity
 }
 
-export function despawnEntity(client: BrpClient, entity: EntityId) {
+/** Despawns an entity, unless it holds a resource. Checking first costs one small request. */
+export async function despawnEntity(client: BrpClient, entity: EntityId) {
+  const components = await client.call<string[]>('world.list_components', { entity })
+  if (components.includes(IS_RESOURCE)) {
+    throw new Error(RESOURCE_ENTITY_ERROR)
+  }
   return client.call('world.despawn_entity', { entity })
 }
 
@@ -177,7 +187,10 @@ export function insertComponent(
   return client.call('world.insert_components', { entity, components: { [component]: value } })
 }
 
-export function removeComponent(client: BrpClient, entity: EntityId, component: string) {
+export async function removeComponent(client: BrpClient, entity: EntityId, component: string) {
+  if (component === IS_RESOURCE) {
+    throw new Error(RESOURCE_ENTITY_ERROR)
+  }
   return client.call('world.remove_components', { entity, components: [component] })
 }
 
