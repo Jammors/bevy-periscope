@@ -19,9 +19,10 @@ Periscope is a static web app that talks directly to your app through the [Bevy 
 - **Watch:** pin entities, components and resources to a sidebar that stays live on every tab, where you can also edit them. Pins are kept for each app.
 - **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn, duplicate and despawn entities. Values light up when they change, and numbers count to their new value.
 - **Copy and paste:** copy a component, resource or whole entity as JSON, from its copy button or with `y`. Spawn an entity from that JSON again, in this app or another run of it, with **Spawn from JSON** or the palette.
+- **Ask:** chat with a model on your own server about your game, which it knows by its types' names. It has no tools yet, so it can't look at the world: those are planned to come from a separate MCP server. See [Asking about your game](#asking-about-your-game).
 - **Search everything:** `Ctrl K` (`⌘K` on a Mac) opens one search across entities, resources, components, saved queries, views and commands.
 - **Links:** the URL keeps the app, the open tab, the selected entity or resource, the map view and the query, so reloading, Back and bookmarks all work. A link opened in another browser connects to the app it names.
-- **Keyboard:** move through tables and the inspector with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`. Pin with `p`, edit with `e`, copy with `y`, and delete with `d` after confirming with `y`. Go Home with `0`, switch tabs with `1` to `4`, and press `?` for every shortcut.
+- **Keyboard:** move through tables and the inspector with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`. Pin with `p`, edit with `e`, copy with `y`, and delete with `d` after confirming with `y`. Go Home with `0`, switch tabs with `1` to `4`, open Ask with `a`, and press `?` for every shortcut.
 - **Reconnect:** Periscope remembers the last app it connected to, notices when your app stops, and reloads when it comes back.
 
 Features your app's BRP doesn't offer are hidden, based on `rpc.discover`.
@@ -40,6 +41,29 @@ The Globe needs WebGL. Its country outlines are bundled, so it doesn't call a ma
 - Immutable components are replaced instead of changed in place, which runs their hooks.
 - Duplicating an entity or spawning one from JSON leaves out `Children`, so no other entity loses its children. Entity references, such as `ChildOf`, are kept as they are, so JSON from another run of your app points at whichever entity has that ID now. If your app refuses a component, the others are still added, and Periscope names the ones it left out.
 - The inspector follows the components the entity had when it loaded. A component your app adds later appears after **Refresh** or a save, and a removal made outside Periscope can be missed while another tab is watching.
+
+## Asking about your game
+
+Ask uses a model on your own server, through the OpenAI-compatible chat API, so nothing about your game goes to a hosted service. Periscope calls the server straight from the page.
+
+With [llama.cpp](https://github.com/ggml-org/llama.cpp), start `llama-server` with `--jinja`, which it needs for tool calls, and a model that supports them:
+
+```sh
+llama-server -m your-model.gguf --jinja --port 8080
+```
+
+With [vLLM](https://docs.vllm.ai), turn on tool calls, with the parser that fits your model, such as `hermes` for Qwen. vLLM refuses requests from any web page unless told otherwise, so allow Periscope's origin too:
+
+```sh
+vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
+  --allowed-origins '["http://localhost:5173"]'
+```
+
+Then open Ask with `a` or the Ask button, and set the server to `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. Leave the model empty to use the first one the server lists. Other OpenAI-compatible servers work too, as long as they allow requests from Periscope's page. An API key, if your server needs one, is kept in your browser and sent only to that server.
+
+Thinking models, like Qwen3, show their thinking folded away above each answer. Turn **Let the model think first** off in Ask's settings to skip it, which makes small models answer far faster. vLLM's `--reasoning-parser qwen3` sends thinking apart from the answer, but Periscope folds it either way.
+
+The model knows the names of your game's own components and resources, but has no tools, so it can't read entities or values, and is told to say so rather than guess. Tools are planned to come from a separate MCP server. Ask is ready for them: each tool call shows in the conversation, and a tool not marked read-only waits for you to allow it.
 
 ## Performance
 
