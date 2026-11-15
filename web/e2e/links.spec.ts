@@ -47,6 +47,7 @@ test('a link opens a resource', async ({ page }) => {
 })
 
 test('a reload keeps the map view', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Map' }).click()
   await page.getByRole('button', { name: 'Archetypes' }).click()
 
   await page.reload()
@@ -100,7 +101,7 @@ test('saves a query, runs it from the palette, and forgets it', async ({ page })
 })
 
 test('names the app, so a link connects to it in a browser that never has', async ({ page }) => {
-  await expect(page).toHaveURL(/\?app=http:\/\/127\.0\.0\.1:15702#\/map$/)
+  await expect(page).toHaveURL(/\?app=http:\/\/127\.0\.0\.1:15702#\/home$/)
 
   // As if in another browser, with no app remembered.
   await page.evaluate(() => localStorage.clear())

@@ -34,6 +34,8 @@ export type Connection = {
   url: string
   methods: Set<string>
   registry: Registry
+  /** When this connection was made, in ms since the epoch. A reconnection is a new one. */
+  connectedAt: number
 }
 
 /**
@@ -76,7 +78,7 @@ export async function connect(client: BrpClient, url: string): Promise<Connectio
     client.call<Registry>('registry.schema'),
   ])
   const methods = new Set(discovery.methods.map((method) => method.name))
-  return { client, url, methods, registry }
+  return { client, url, methods, registry, connectedAt: Date.now() }
 }
 
 /**

@@ -12,9 +12,10 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { keys: ['Ctrl K', '⌘K'], does: 'Search everything, and run commands' },
       { keys: ['?'], does: 'Show these shortcuts' },
+      { keys: ['0'], does: 'Go to Home' },
       { keys: ['1', '2', '3', '4'], does: 'Go to Map, Entities, Resources or Query' },
       { keys: ['/'], does: 'Search this page' },
-      { keys: ['r'], does: 'Refresh Entities or Resources' },
+      { keys: ['r'], does: 'Refresh Home, Entities or Resources' },
       { keys: ['b'], does: "Switch Entities between yours and Bevy's" },
       { keys: ['w'], does: 'Open or close the Watch sidebar' },
     ],

@@ -85,6 +85,11 @@ export function decodeQuery(text: string): Query | undefined {
   return query
 }
 
+/** A query for the entities with a component, showing it as a column if its values can be read. */
+export function entitiesWith(typePath: string, readable: boolean): Query {
+  return { ...EMPTY_QUERY, with: [typePath], columns: readable ? [typePath] : [] }
+}
+
 /** BRP can't filter or sort on values, so these queries must fetch them all. */
 export function needsAllValues(query: Query) {
   return query.filters.length > 0 || query.sort !== undefined

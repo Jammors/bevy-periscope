@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-export const TABS = ['map', 'entities', 'resources', 'query'] as const
+export const TABS = ['home', 'map', 'entities', 'resources', 'query'] as const
 
 export type Tab = (typeof TABS)[number]
 
@@ -10,13 +10,13 @@ export type TabParams = Record<string, string>
 /** The open tab, and what each tab has open, so switching back finds it as it was. */
 export type Route = { tab: Tab; params: Partial<Record<Tab, TabParams>> }
 
-const DEFAULT_TAB: Tab = 'map'
+const DEFAULT_TAB: Tab = 'home'
 
 function isTab(value: string): value is Tab {
   return (TABS as readonly string[]).includes(value)
 }
 
-/** Reads a hash like `#/entities?entity=37v0`. Anything unknown opens the Map. */
+/** Reads a hash like `#/entities?entity=37v0`. Anything unknown opens Home. */
 export function parseHash(hash: string): { tab: Tab; params: TabParams } {
   const text = hash.replace(/^#\/?/, '')
   const split = text.indexOf('?')

@@ -52,7 +52,7 @@ test('moves with the arrow keys and runs commands', async ({ page }) => {
   await page.getByRole('button', { name: 'Search and commands' }).click()
   // Before a search, it lists places and commands.
   const options = palette(page).getByRole('option')
-  await expect(options.first()).toHaveText(/^Map/)
+  await expect(options.first()).toHaveText(/^Home/)
 
   await page.keyboard.press('ArrowDown')
   await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')

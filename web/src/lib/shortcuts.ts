@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
 
+/** The palette's key, the way each system writes it. */
+export const PALETTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+
 export function isTyping(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&

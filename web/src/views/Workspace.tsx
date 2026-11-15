@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RouteProvider, type Tab, TABS, useRoute } from '@/lib/route'
 import { SavedQueriesProvider } from '@/lib/savedQueries'
-import { useShortcuts } from '@/lib/shortcuts'
+import { PALETTE_KEY, useShortcuts } from '@/lib/shortcuts'
 import { ToastProvider } from '@/lib/toast'
 import { useHeartbeat } from '@/lib/useHeartbeat'
 import { WatchListProvider } from '@/lib/watchList'
 import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
+import { Home } from '@/views/Home'
 import { MapView } from '@/views/map/MapView'
 import { QueryView } from '@/views/QueryView'
 import { Resources } from '@/views/Resources'
@@ -30,14 +31,12 @@ type WorkspaceProps = {
 const PAGE_WIDTH = 'mx-auto w-full max-w-[max(80rem,80vw)]'
 
 const VIEWS: { value: Tab; label: string; title: string }[] = [
+  { value: 'home', label: 'Home', title: 'Your app at a glance.' },
   { value: 'map', label: 'Map', title: 'How your world fits together.' },
   { value: 'entities', label: 'Entities', title: 'Every entity, as it runs.' },
   { value: 'resources', label: 'Resources', title: 'The state your systems share.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
 ]
-
-// Shown on the search button the way each system writes it.
-const PALETTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 
 /** The views and everything they share, with what's open kept in the URL. */
 export function Workspace(props: WorkspaceProps) {
@@ -86,7 +85,8 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
   useShortcuts(
     {
       '?': () => setShowShortcuts(true),
-      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i + 1), () => setTab(value)])),
+      // Home is 0, so the others keep the keys they had before it.
+      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
     true,
   )
@@ -99,9 +99,22 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
       <header className="border-b">
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
-          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <img src="/logo.png" alt="" className="size-7" />
-            Bevy Periscope
+          <h1 className="text-lg font-semibold tracking-tight">
+            {/* A real link, so it can open in a new tab, but handled here to keep every tab's place. */}
+            <a
+              href="#/home"
+              title="Home (0)"
+              className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
+              onClick={(event) => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+                  event.preventDefault()
+                  go('home')
+                }
+              }}
+            >
+              <img src="/logo.png" alt="" className="size-7" />
+              Bevy Periscope
+            </a>
           </h1>
           <TabsList
             variant="line"
@@ -167,6 +180,11 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
             {view?.title}
           </h2>
         </div>
+        {/* Not kept mounted, unlike the others: it reads the world afresh on each visit anyway,
+            and reads nothing while hidden. */}
+        <TabsContent value="home">
+          <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
+        </TabsContent>
         <TabsContent value="map" keepMounted>
           <MapView connection={connection} active={isActive('map')} />
         </TabsContent>

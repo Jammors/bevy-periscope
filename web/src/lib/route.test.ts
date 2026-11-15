@@ -8,9 +8,9 @@ describe('route hashes', () => {
     expect(formatHash('map')).toBe('#/map')
   })
 
-  test('open the Map for anything unknown', () => {
-    expect(parseHash('')).toEqual({ tab: 'map', params: {} })
-    expect(parseHash('#/nowhere?entity=1v0')).toEqual({ tab: 'map', params: { entity: '1v0' } })
+  test('open Home for anything unknown', () => {
+    expect(parseHash('')).toEqual({ tab: 'home', params: {} })
+    expect(parseHash('#/nowhere?entity=1v0')).toEqual({ tab: 'home', params: { entity: '1v0' } })
   })
 
   test('take a hash without its slash', () => {

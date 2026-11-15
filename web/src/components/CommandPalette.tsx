@@ -9,6 +9,7 @@ import {
   Database,
   Eye,
   Globe,
+  House,
   Keyboard,
   LayoutGrid,
   ListFilter,
@@ -41,7 +42,7 @@ import { setTheme, useTheme } from '@/lib/theme'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
-import { EMPTY_QUERY, encodeQuery } from '@/query/model'
+import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, componentTypes, shortName } from '@/schema/registry'
 import { MODES } from '@/views/map/MapView'
 
@@ -120,6 +121,7 @@ function Matched({ text, indices }: { text: string; indices: number[] }) {
 }
 
 const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
+  { tab: 'home', label: 'Home', icon: House },
   { tab: 'map', label: 'Map', icon: MapIcon },
   { tab: 'entities', label: 'Entities', icon: Boxes },
   { tab: 'resources', label: 'Resources', icon: Database },
@@ -202,7 +204,8 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
       })
     }
     TAB_ITEMS.forEach(({ tab, label, icon }, i) => {
-      list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(i + 1), run: () => go(tab) })
+      // Home is 0, then the rest 1 to 4 in order, like the keys.
+      list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(i), run: () => go(tab) })
     })
     for (const { id, label, requires } of MODES) {
       if (!requires || methods.has(requires)) {
@@ -298,8 +301,7 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
       })
     }
     for (const { typePath, shortPath } of components) {
-      // Shows the component as a column too, when its values can be read.
-      const query = { ...EMPTY_QUERY, with: [typePath], columns: canSerialize(registry, typePath) ? [typePath] : [] }
+      const query = entitiesWith(typePath, canSerialize(registry, typePath))
       list.push({
         id: `component:${typePath}`,
         group: 'Components',
