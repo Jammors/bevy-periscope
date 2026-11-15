@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
-import { Bookmark, X } from 'lucide-react'
+import { Bookmark, Download, X } from 'lucide-react'
 import { stringifyJson } from '@/brp/json'
 import {
   despawnEntity,
@@ -26,6 +26,9 @@ import { despawnPrompt } from '@/lib/prompts'
 import { useRouteParam } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
 import { useCopy } from '@/lib/useCopy'
+import { useToast } from '@/lib/toast'
+import { download, exportFileName, type ExportFormat, toCsv, toJson } from '@/query/export'
+import { byName, listMatches } from '@/query/run'
 import { LIVE_MS } from '@/lib/useLive'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
@@ -135,6 +138,26 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const saved = useSavedQueries()
   const savedName = query && saved.nameOf(query)
   const copy = useCopy()
+  const toast = useToast()
+  const [exporting, setExporting] = useState(false)
+
+  /** Downloads every match, not just this page, with every column, in the order shown. */
+  async function exportResults(format: ExportFormat) {
+    if (!query) {
+      return
+    }
+    setExporting(true)
+    try {
+      const rows = byName((await listMatches(client, query, true)).rows, nameOrder)
+      const text = format === 'json' ? toJson(rows, query) : toCsv(rows, query, registry)
+      download(exportFileName(savedName, format), text, format)
+      toast(`Exported ${rows.length} ${rows.length === 1 ? 'match' : 'matches'} as ${format.toUpperCase()}`)
+    } catch (error) {
+      toast(`Couldn't export: ${error instanceof Error ? error.message : String(error)}`, { error: true })
+    } finally {
+      setExporting(false)
+    }
+  }
   const { results, error, loading } = useQueryResults({
     client,
     query,
@@ -324,6 +347,24 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   Run query
                 </Button>
               )}
+              {/* Every match, like a query that sorts, so it stalls the app once while it runs. */}
+              <div role="group" aria-label="Export" className="flex items-center rounded-md border p-0.5">
+                <Download aria-hidden className="mx-1.5 size-3.5 text-text-tertiary" />
+                {(['json', 'csv'] as const).map((format) => (
+                  <Button
+                    key={format}
+                    variant="ghost"
+                    size="xs"
+                    disabled={exporting}
+                    aria-label={`Export as ${format.toUpperCase()}`}
+                    title={`Download all ${results.total} matches as ${format.toUpperCase()}`}
+                    className="font-mono text-[11px] text-text-secondary"
+                    onClick={() => exportResults(format)}
+                  >
+                    {format.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
               <LiveToggle live={live} running={active} onChange={setLive} />
             </>
           }

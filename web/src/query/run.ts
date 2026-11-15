@@ -1,6 +1,7 @@
 import type { BrpClient } from '@/brp/client'
 import { type EntityDetails, NAME_COMPONENT, type QueryRow } from '@/brp/world'
 import { matchesFilter, needsAllValues, type Query, sortRows } from '@/query/model'
+import { type NameOrder, sortByName } from '@/lib/sortByName'
 
 /**
  * Large queries freeze the app while they run, for about half of the request
@@ -17,11 +18,12 @@ export type MatchList = {
 }
 
 /**
- * Finds the rows matching a query. Only fetches values if it needs all of them,
- * but always fetches names, which are short, so results can show and sort by them.
+ * Finds the rows matching a query. Only fetches values if it needs all of them, or
+ * `withValues` asks for them, but always fetches names, which are short, so results
+ * can show and sort by them.
  */
-export async function listMatches(client: BrpClient, query: Query): Promise<MatchList> {
-  const hasValues = needsAllValues(query)
+export async function listMatches(client: BrpClient, query: Query, withValues = false): Promise<MatchList> {
+  const hasValues = withValues || needsAllValues(query)
   const started = performance.now()
   const found = await client.call<QueryRow[]>('world.query', {
     data: { option: [...new Set([NAME_COMPONENT, ...(hasValues ? fieldsToFetch(query) : [])])], has: query.has },
@@ -61,4 +63,16 @@ export async function loadRows(client: BrpClient, query: Query, rows: QueryRow[]
 
 export function nextPollDelay(intervalMs: number, durationMs: number) {
   return Math.max(intervalMs, durationMs * STALL_BACKOFF)
+}
+
+/** Sorts rows by their Name, keeping the query's own order among equal names. */
+export function byName(rows: QueryRow[], order: NameOrder) {
+  if (order === 'none') {
+    return rows
+  }
+  const named = rows.map((row) => {
+    const name = row.components[NAME_COMPONENT]
+    return { row, name: typeof name === 'string' ? name : undefined }
+  })
+  return sortByName(named, order).map(({ row }) => row)
 }

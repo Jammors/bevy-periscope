@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BrpError, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
 import { connect, type Connection } from '@/brp/world'
-import { forgetUrl, loadSavedUrl } from '@/lib/savedConnection'
+import { forgetUrl, linkedUrl, loadSavedUrl, setLinkedUrl } from '@/lib/savedConnection'
 
 type Status =
   | { kind: 'idle' }
@@ -28,8 +28,9 @@ function failureMessage(error: unknown, url: string) {
 }
 
 export function Connect({ onConnected }: { onConnected: (connection: Connection) => void }) {
-  // A remembered app is connected to straight away, and waited for if it isn't running.
-  const [remembered, setRemembered] = useState(loadSavedUrl)
+  // An app named in a link, or else a remembered one, is connected to straight away, and
+  // waited for if it isn't running.
+  const [remembered, setRemembered] = useState(() => linkedUrl() ?? loadSavedUrl())
   const [url, setUrl] = useState(remembered ?? DEFAULT_BRP_URL)
   const [status, setStatus] = useState<Status>(
     remembered ? { kind: 'connecting' } : { kind: 'idle' },
@@ -76,6 +77,7 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
 
   function stopWaiting() {
     forgetUrl()
+    setLinkedUrl(undefined)
     setRemembered(undefined)
     setStatus({ kind: 'idle' })
   }

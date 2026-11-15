@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrpClient } from '@/brp/client'
-import { longestIdChars, NAME_COMPONENT, type QueryRow } from '@/brp/world'
+import { longestIdChars, type QueryRow } from '@/brp/world'
 import type { Query } from '@/query/model'
-import { listMatches, loadRows, type MatchList, nextPollDelay } from '@/query/run'
+import { byName, listMatches, loadRows, type MatchList, nextPollDelay } from '@/query/run'
 import { paginate } from '@/lib/paginate'
-import { type NameOrder, sortByName } from '@/lib/sortByName'
+import type { NameOrder } from '@/lib/sortByName'
 
 export type QueryResults = {
   rows: QueryRow[]
@@ -16,18 +16,6 @@ export type QueryResults = {
   idChars: number
   /** Time until the next live refresh, or undefined when live refresh is off. */
   pollDelayMs?: number
-}
-
-/** Sorts rows by their Name, keeping the query's own order among equal names. */
-function byName(rows: QueryRow[], order: NameOrder) {
-  if (order === 'none') {
-    return rows
-  }
-  const named = rows.map((row) => {
-    const name = row.components[NAME_COMPONENT]
-    return { row, name: typeof name === 'string' ? name : undefined }
-  })
-  return sortByName(named, order).map(({ row }) => row)
 }
 
 type State = { results?: QueryResults; error?: string; loading: boolean }

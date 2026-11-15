@@ -73,3 +73,60 @@ test('duplicates an entity and opens the copy', async ({ page }) => {
     await page.goBack()
   }
 })
+
+async function despawnOpenEntity(page: Page) {
+  await page.getByRole('button', { name: 'Despawn' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Despawn' }).click()
+  await expect(page.getByText('Select an entity to inspect it.').filter({ visible: true })).toBeVisible()
+}
+
+test('spawns an entity from pasted JSON, naming what the app refused', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await page.getByRole('button', { name: 'Spawn from JSON' }).click()
+  const json = page.getByLabel('Entity JSON')
+
+  await json.fill('{')
+  await expect(page.getByRole('alert').filter({ visible: true })).toHaveText('This is not valid JSON.')
+  await expect(page.getByRole('button', { name: 'Spawn', exact: true })).toBeDisabled()
+
+  await json.fill(
+    JSON.stringify({
+      'bevy_ecs::name::Name': 'Pasted',
+      'periscope_fixture::Session': { id: 5 },
+      'game::Nope': {},
+    }),
+  )
+  const found = page.getByRole('list', { name: 'Components to spawn' })
+  await expect(found.getByRole('listitem')).toHaveCount(3)
+  await expect(found.getByRole('listitem').filter({ hasText: 'game::Nope' })).toContainText('UNKNOWN')
+  await page.getByRole('button', { name: 'Spawn', exact: true }).click()
+
+  await expect(page.getByText(/^Spawned \d+v\d+, without game::Nope$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Name details' }).filter({ visible: true })).toContainText('Pasted')
+  await expect(page.getByRole('button', { name: 'Session details' })).toContainText('id 5')
+  await despawnOpenEntity(page)
+})
+
+test('spawns a copied entity from the clipboard, from the palette', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await page.getByRole('button', { name: 'Spawn entity' }).click()
+  const name = page.getByRole('button', { name: 'Name details' }).filter({ visible: true })
+  await expect(name).toContainText('New entity')
+  const original = new URL(page.url()).hash
+  await page.getByRole('button', { name: 'Copy New entity' }).click()
+  await expect(page.getByText('Copied New entity as JSON')).toBeVisible()
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: /Search entities/ }).fill('spawn from the clipboard')
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByText(/^Spawned \d+v\d+$/)).toBeVisible()
+  await expect(name).toContainText('New entity')
+  expect(new URL(page.url()).hash).not.toBe(original)
+
+  // Tidy up both, going Back from the copy to the original.
+  await despawnOpenEntity(page)
+  await page.goBack()
+  await expect(name).toContainText('New entity')
+  await despawnOpenEntity(page)
+})

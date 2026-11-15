@@ -3,6 +3,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import {
   Bookmark,
   Box,
+  ClipboardPaste,
   Boxes,
   Crosshair,
   Database,
@@ -28,12 +29,16 @@ import {
   type EntitySummary,
   findResources,
   listEntities,
+  parseEntityJson,
+  spawnComponents,
   spawnEntity,
 } from '@/brp/world'
+import { spawnedMessage } from '@/components/SpawnFromJson'
 import { type FuzzyMatch, fuzzyMatch } from '@/lib/fuzzy'
 import { type Tab, useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
 import { setTheme, useTheme } from '@/lib/theme'
+import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
 import { EMPTY_QUERY, encodeQuery } from '@/query/model'
@@ -162,6 +167,7 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
   const saved = useSavedQueries()
   const theme = useTheme()
   const notifyChange = useNotifyWorldChange()
+  const toast = useToast()
   const listId = useId()
   const [search, setSearch] = useState('')
   const [active, setActive] = useState(0)
@@ -219,6 +225,26 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
           const entity = await spawnEntity(client, 'New entity')
           notifyChange(ANY_TYPE)
           go('entities', { entity: entityLabel(entity) })
+        },
+      })
+      list.push({
+        id: 'spawn-json',
+        group: 'Actions',
+        label: 'Spawn from the clipboard',
+        detail: 'JSON, as y copies it',
+        icon: ClipboardPaste,
+        run: async () => {
+          try {
+            const components = parseEntityJson(await navigator.clipboard.readText())
+            const { entity, skipped } = await spawnComponents(client, components)
+            notifyChange(ANY_TYPE)
+            toast(spawnedMessage(connection, entity, skipped), { error: skipped.length > 0 })
+            go('entities', { entity: entityLabel(entity) })
+          } catch (error) {
+            toast(`Couldn't spawn from the clipboard: ${error instanceof Error ? error.message : String(error)}`, {
+              error: true,
+            })
+          }
         },
       })
     }
@@ -284,7 +310,7 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
       })
     }
     return list
-  }, [saved.items, methods, client, registry, entities, resources, components, theme, entityParams, go, notifyChange, onShowShortcuts, onDisconnect])
+  }, [saved.items, methods, connection, client, registry, entities, resources, components, theme, entityParams, go, notifyChange, toast, onShowShortcuts, onDisconnect])
 
   const groups = useMemo(() => groupResults(items, search), [items, search])
   const flat = groups.flatMap((group) => group.items)

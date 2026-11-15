@@ -17,6 +17,7 @@ import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
+import { SpawnFromJson } from '@/components/SpawnFromJson'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -109,6 +110,13 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const inspector = useRef<HTMLDivElement>(null)
   // The entity d asked to despawn, while its confirmation is open.
   const [despawning, setDespawning] = useState<EntityId>()
+  // Spawning from JSON takes the inspector's place until it spawns or is cancelled.
+  const [pasting, setPasting] = useState(false)
+
+  function open(id: EntityId) {
+    setPasting(false)
+    setSelected(id)
+  }
 
   /** Returns whether there was a page to turn to. */
   function turnPage(direction: 1 | -1) {
@@ -130,10 +138,10 @@ export function Entities({ connection, active }: { connection: Connection; activ
       if (!row || action === 'collapse') {
         return
       }
-      if (row.id === selected) {
+      if (row.id === selected && !pasting) {
         focusActiveRow(inspector.current)
       } else {
-        setSelected(row.id)
+        open(row.id)
       }
     },
     // Moving past either end of a page turns it.
@@ -172,7 +180,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
   }
 
   async function spawn() {
-    setSelected(await spawnEntity(client, 'New entity'))
+    open(await spawnEntity(client, 'New entity'))
     notifyChange(ANY_TYPE)
   }
 
@@ -192,7 +200,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
         setPage(0)
       }}
       // With only one match, Enter opens it, so a search can go straight to the inspector.
-      onEnter={() => matches.length === 1 && setSelected(matches[0].id)}
+      onEnter={() => matches.length === 1 && open(matches[0].id)}
       onDown={focusFirst}
       shortcut={active}
       className="mx-auto max-w-160"
@@ -226,9 +234,14 @@ export function Entities({ connection, active }: { connection: Connection; activ
               : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
-            <Button variant="outline" size="sm" onClick={spawn}>
-              Spawn entity
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={spawn}>
+                Spawn entity
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setPasting(true)}>
+                Spawn from JSON
+              </Button>
+            </>
           )}
           <LiveToggle
             live={live.intervalMs > 0}
@@ -241,7 +254,16 @@ export function Entities({ connection, active }: { connection: Connection; activ
         </>
       }
       aside={
-        selected === undefined ? (
+        pasting ? (
+          <SpawnFromJson
+            connection={connection}
+            onSpawned={(entity) => {
+              notifyChange(ANY_TYPE)
+              open(entity)
+            }}
+            onCancel={() => setPasting(false)}
+          />
+        ) : selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
           <div ref={inspector}>
@@ -288,7 +310,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               {...rowProps(String(id))}
               data-state={id === selected ? 'selected' : undefined}
               className="cursor-pointer"
-              onClick={() => setSelected(id)}
+              onClick={() => open(id)}
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>

@@ -98,3 +98,18 @@ test('saves a query, runs it from the palette, and forgets it', async ({ page })
   await page.getByRole('button', { name: 'Forget Bosses' }).click()
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
 })
+
+test('names the app, so a link connects to it in a browser that never has', async ({ page }) => {
+  await expect(page).toHaveURL(/\?app=http:\/\/127\.0\.0\.1:15702#\/map$/)
+
+  // As if in another browser, with no app remembered.
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/?app=127.0.0.1:15702#/resources?resource=periscope_fixture::GameClock')
+
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+  await expect(page.getByLabel('GameClock panel')).toBeVisible()
+  await expect(page).toHaveURL(/\?app=http:\/\/127\.0\.0\.1:15702#\/resources/)
+
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(page).not.toHaveURL(/app=/)
+})

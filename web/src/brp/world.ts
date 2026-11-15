@@ -1,4 +1,5 @@
 import type { BrpClient } from '@/brp/client'
+import { parseJson } from '@/brp/json'
 import { componentTypes, type Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
@@ -195,38 +196,59 @@ export async function spawnEntity(client: BrpClient, name: string) {
 const COPY_SUFFIX = ' (copy)'
 
 /**
- * Spawns a copy of an entity with every component BRP can read. Children are left out,
- * since inserting them would take them from the original. Components the app refuses
- * are added one at a time, so one bad component doesn't stop the rest, and are returned.
+ * Spawns an entity from components keyed by type path, as `world.spawn_entity` takes them.
+ * Children are left out, since inserting them would take them from their parent, and so is
+ * the mark of a resource's entity. If the app refuses a component, the rest are added one at
+ * a time, so one bad component doesn't stop them, and the refused ones are returned.
  */
+export async function spawnComponents(client: BrpClient, components: Record<string, unknown>) {
+  const kept = Object.fromEntries(
+    Object.entries(components).filter(([typePath]) => typePath !== CHILDREN_COMPONENT && typePath !== IS_RESOURCE),
+  )
+  try {
+    const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: kept })
+    return { entity, skipped: [] as string[] }
+  } catch {
+    const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: {} })
+    const skipped: string[] = []
+    for (const [typePath, value] of Object.entries(kept)) {
+      await insertComponent(client, entity, typePath, value).catch(() => skipped.push(typePath))
+    }
+    return { entity, skipped }
+  }
+}
+
+/** Spawns a copy of an entity with every component BRP can read, renamed with " (copy)". */
 export async function duplicateEntity(client: BrpClient, entity: EntityId) {
   const { components } = await inspectEntity(client, entity)
   if (IS_RESOURCE in components) {
     throw new Error("This entity holds one of the app's resources, which can't be copied.")
   }
-  const copied = Object.fromEntries(
-    Object.entries(components)
-      .filter(([typePath]) => typePath !== CHILDREN_COMPONENT)
-      .map(([typePath, value]) => [
-        typePath,
-        typePath === NAME_COMPONENT && typeof value === 'string' ? value + COPY_SUFFIX : value,
-      ]),
+  const name = components[NAME_COMPONENT]
+  return spawnComponents(
+    client,
+    typeof name === 'string' ? { ...components, [NAME_COMPONENT]: name + COPY_SUFFIX } : components,
   )
+}
+
+/**
+ * Reads an entity written as JSON, the way copying one writes it: an object of components
+ * keyed by type path. Throws with a readable message for anything else.
+ */
+export function parseEntityJson(text: string): Record<string, unknown> {
+  let parsed: unknown
   try {
-    const { entity: copy } = await client.call<{ entity: EntityId }>('world.spawn_entity', {
-      components: copied,
-    })
-    return { entity: copy, skipped: [] as string[] }
+    parsed = parseJson(text)
   } catch {
-    const { entity: copy } = await client.call<{ entity: EntityId }>('world.spawn_entity', {
-      components: {},
-    })
-    const skipped: string[] = []
-    for (const [typePath, value] of Object.entries(copied)) {
-      await insertComponent(client, copy, typePath, value).catch(() => skipped.push(typePath))
-    }
-    return { entity: copy, skipped }
+    throw new Error('This is not valid JSON.')
   }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('An entity is a JSON object of components, keyed by type path.')
+  }
+  if (Object.keys(parsed).length === 0) {
+    throw new Error('This entity has no components.')
+  }
+  return parsed as Record<string, unknown>
 }
 
 /** Despawns an entity, unless it holds a resource. Checking first costs one small request. */

@@ -15,7 +15,9 @@ import {
   listHierarchy,
   listResources,
   loadResources,
+  parseEntityJson,
   parseEntityLabel,
+  spawnComponents,
   writeValue,
 } from './world'
 
@@ -439,5 +441,34 @@ describe('duplicateEntity', () => {
     })
 
     await expect(duplicateEntity(client, 5)).rejects.toThrow('resources')
+  })
+})
+
+describe('spawnComponents', () => {
+  test("leaves out children and a resource's mark", async () => {
+    const client = fakeClient({ call: { 'world.spawn_entity': { entity: 8 } } })
+
+    await spawnComponents(client, {
+      'game::Health': { current: 1 },
+      'bevy_ecs::hierarchy::Children': [1],
+      'bevy_ecs::resource::IsResource': [],
+    })
+
+    expect(client.params).toEqual([{ components: { 'game::Health': { current: 1 } } }])
+  })
+})
+
+describe('parseEntityJson', () => {
+  test('reads components keyed by type path, keeping large entity IDs', () => {
+    expect(parseEntityJson('{"game::Owner": 18446744069414584321}')).toEqual({
+      'game::Owner': 18446744069414584321n,
+    })
+  })
+
+  test('explains what it needs', () => {
+    expect(() => parseEntityJson('{')).toThrow('not valid JSON')
+    expect(() => parseEntityJson('[1]')).toThrow('JSON object of components')
+    expect(() => parseEntityJson('"Player"')).toThrow('JSON object of components')
+    expect(() => parseEntityJson('{}')).toThrow('no components')
   })
 })
