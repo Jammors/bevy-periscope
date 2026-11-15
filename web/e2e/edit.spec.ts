@@ -313,3 +313,19 @@ test('d asks before removing a resource, and n or y answer', async ({ page }) =>
   await page.keyboard.press('y')
   await expect(row).toHaveCount(0)
 })
+
+test('the pencil beside the pin edits, and so does clicking the value', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('row', { name: /^Difficulty/ }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  const pencil = inspector.getByRole('button', { name: 'Edit Difficulty' })
+
+  await pencil.click()
+  await expect(pencil).toHaveAttribute('aria-pressed', 'true')
+  await expect(inspector.getByLabel('Variant')).toBeFocused()
+  await pencil.click()
+  await expect(inspector.getByLabel('Variant')).toHaveCount(0)
+
+  await inspector.getByTitle('Click to edit Difficulty').click()
+  await expect(inspector.getByRole('button', { name: 'Stop editing Difficulty' })).toBeVisible()
+})

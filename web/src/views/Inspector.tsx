@@ -16,7 +16,7 @@ import {
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
-import { EditableValue } from '@/components/EditableValue'
+import { EditableValue, EditButton } from '@/components/EditableValue'
 import { WatchButton } from '@/components/WatchPanel'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
@@ -118,6 +118,19 @@ function ComponentRow(props: ComponentRowProps) {
               </span>
             )}
           </CollapsibleTrigger>
+          {methods.has('world.mutate_components') && (
+            <EditButton
+              name={name}
+              editing={props.editing}
+              // Opens a closed row too, like e.
+              onClick={() => {
+                if (!props.editing) {
+                  onOpenChange(true)
+                }
+                props.onEditingChange(!props.editing)
+              }}
+            />
+          )}
           <WatchButton item={watchItem(entity, entityName, typePath, name)} />
         </div>
         {/* Stays mounted, so collapsing a row keeps any unsaved edit. */}

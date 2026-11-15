@@ -12,7 +12,7 @@ import {
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
-import { EditableValue } from '@/components/EditableValue'
+import { EditableValue, EditButton } from '@/components/EditableValue'
 import { NameSortHead } from '@/components/EntityTable'
 import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
@@ -131,6 +131,13 @@ function ResourcePanel(props: ResourcePanelProps) {
             <CardTitle title={resource.typePath}>{name}</CardTitle>
             {reading && <Pill live>LIVE</Pill>}
             <span className="flex-1" />
+            {readable && methods.has('world.mutate_resources') && (
+              <EditButton
+                name={name}
+                editing={props.editing}
+                onClick={() => props.onEditingChange(!props.editing)}
+              />
+            )}
             {readable && <WatchButton item={item} />}
           </div>
           <p className="font-mono text-xs break-all text-text-tertiary">{resource.typePath}</p>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, ChevronsLeft, Pin, X } from 'lucide-react'
 import { type Connection, displayValue, NAME_COMPONENT } from '@/brp/world'
-import { EditableValue } from '@/components/EditableValue'
+import { EditableValue, EditButton } from '@/components/EditableValue'
 import { Button } from '@/components/ui/button'
 import { valuePreview } from '@/lib/preview'
 import { useShortcuts } from '@/lib/shortcuts'
@@ -37,10 +37,43 @@ function saveOpen(open: boolean) {
   }
 }
 
-type WatchEditorProps = { connection: Connection; item: WatchItem; value: unknown }
+type WatchEditorProps = {
+  connection: Connection
+  item: WatchItem
+  value: unknown
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
+}
+
+/** Whether the app lets Periscope write this pinned value. A whole entity has no one value. */
+function canEdit({ methods }: Connection, item: WatchItem) {
+  return item.kind === 'component'
+    ? methods.has('world.mutate_components')
+    : item.kind === 'resource' && methods.has('world.mutate_resources')
+}
+
+type PinnedComponentProps = { connection: Connection; item: WatchItem & { kind: 'component' }; name: string; value: unknown }
+
+/** One component of a pinned entity, with its own heading and pencil. */
+function PinnedComponent({ connection, item, name, value }: PinnedComponentProps) {
+  const [editing, setEditing] = useState(false)
+  return (
+    <div className="flex flex-col gap-1 py-2 first:pt-0">
+      <div className="flex items-center justify-between gap-2">
+        <p title={item.component} className="text-[13px] font-medium">
+          {name}
+        </p>
+        {canEdit(connection, item) && (
+          <EditButton name={item.label} editing={editing} onClick={() => setEditing(!editing)} />
+        )}
+      </div>
+      <WatchEditor connection={connection} item={item} value={value} editing={editing} onEditingChange={setEditing} />
+    </div>
+  )
+}
 
 /** The pinned value with the inspector's editor. A draft survives the value changing live. */
-function WatchEditor({ connection, item, value }: WatchEditorProps) {
+function WatchEditor({ connection, item, value, editing, onEditingChange }: WatchEditorProps) {
   const { client, registry, methods } = connection
   const notifyChange = useNotifyWorldChange()
 
@@ -54,21 +87,13 @@ function WatchEditor({ connection, item, value }: WatchEditorProps) {
         {components.map(([component, componentValue]) => {
           const name = shortName(registry, component)
           return (
-            <div key={component} className="flex flex-col gap-1 py-2 first:pt-0">
-              <p title={component} className="text-[13px] font-medium">
-                {name}
-              </p>
-              <WatchEditor
-                connection={connection}
-                item={{
-                  kind: 'component',
-                  entity: item.entity,
-                  component,
-                  label: `${item.label} · ${name}`,
-                }}
-                value={componentValue}
-              />
-            </div>
+            <PinnedComponent
+              key={component}
+              connection={connection}
+              item={{ kind: 'component', entity: item.entity, component, label: `${item.label} · ${name}` }}
+              name={name}
+              value={componentValue}
+            />
           )
         })}
       </div>
@@ -86,6 +111,8 @@ function WatchEditor({ connection, item, value }: WatchEditorProps) {
         display={labelVectors(registry, item.component, displayValue(item.component, value))}
         readOnly={!methods.has('world.mutate_components')}
         onSaved={() => notifyChange(item.component)}
+        editing={editing}
+        onEditingChange={onEditingChange}
       />
     )
   }
@@ -99,6 +126,8 @@ function WatchEditor({ connection, item, value }: WatchEditorProps) {
       value={value}
       readOnly={!methods.has('world.mutate_resources')}
       onSaved={() => notifyChange(item.resource)}
+      editing={editing}
+      onEditingChange={onEditingChange}
     />
   )
 }
@@ -125,6 +154,17 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
   const watched = useWatchedValues(connection.client, items, active)
   const [shown, setShown] = useState(loadOpen)
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const [editing, setEditing] = useState<Set<string>>(new Set())
+
+  function setEditingKey(key: string, isEditing: boolean) {
+    const next = new Set(editing)
+    if (isEditing) {
+      next.add(key)
+    } else {
+      next.delete(key)
+    }
+    setEditing(next)
+  }
 
   function toggleShown() {
     setShown(!shown)
@@ -245,6 +285,21 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                           )}
                         </span>
                       </button>
+                      {reading?.error === undefined && canEdit(connection, item) && (
+                        <span className="mt-1">
+                          <EditButton
+                            name={item.label}
+                            editing={editing.has(key)}
+                            // Opens a closed row too, like the inspector's pencil.
+                            onClick={() => {
+                              if (!editing.has(key) && !open.has(key)) {
+                                toggleOpen(key)
+                              }
+                              setEditingKey(key, !editing.has(key))
+                            }}
+                          />
+                        </span>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -257,7 +312,13 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                     </div>
                     {isOpen && reading && (
                       <div className="px-4 pt-1 pb-3">
-                        <WatchEditor connection={connection} item={item} value={reading.value} />
+                        <WatchEditor
+                          connection={connection}
+                          item={item}
+                          value={reading.value}
+                          editing={editing.has(key)}
+                          onEditingChange={(isEditing) => setEditingKey(key, isEditing)}
+                        />
                       </div>
                     )}
                   </li>
