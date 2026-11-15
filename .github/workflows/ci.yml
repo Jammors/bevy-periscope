@@ -68,13 +68,15 @@ jobs:
       - run: bun run build
       # Playwright reuses these. Vite never reported ready when Playwright started it.
       # Artifacts lose their executable bit, so restore it first.
+      # localhost never answered the readiness check here, so bind and check an
+      # explicit address. The browser still resolves localhost to it.
       - run: |
           chmod +x ../fixture/target/debug/periscope_fixture
-          bun run preview > /tmp/preview.log 2>&1 &
+          bun run preview --host 127.0.0.1 > /tmp/preview.log 2>&1 &
           ../fixture/target/debug/periscope_fixture > /tmp/fixture.log 2>&1 &
-          for url in http://localhost:5173 http://127.0.0.1:15702; do
+          for url in http://127.0.0.1:5173 http://127.0.0.1:15702; do
             timeout 120 sh -c "until bun -e 'await fetch(\"$url\")' 2>/dev/null; do sleep 1; done" ||
-              { cat /tmp/preview.log /tmp/fixture.log; exit 1; }
+              { echo "$url never answered"; cat /tmp/preview.log /tmp/fixture.log; exit 1; }
           done
           echo "Servers ready after ${SECONDS}s"
           bun run test:e2e
