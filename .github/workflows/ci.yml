@@ -4,7 +4,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # Draft pull requests skip the jobs, so they run once the pull request is
+  # ready for review, and on each push after that.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # A new push to a pull request makes the run for the old one pointless.
 concurrency:
@@ -13,6 +16,7 @@ concurrency:
 
 jobs:
   web:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     container: oven/bun:1.3
     defaults:
@@ -25,7 +29,9 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  # e2e needs this job, so it's skipped with it.
   fixture:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     container: rust:1.99
     env:
