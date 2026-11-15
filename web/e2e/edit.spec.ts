@@ -259,6 +259,7 @@ test('edits a pinned value from the Watch panel', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^Difficulty/ }).getByRole('button', { name: 'Watch Difficulty' }).click()
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
 
   await panel.getByRole('button', { name: 'Difficulty value' }).click()
   await panel.getByRole('button', { name: 'Edit Difficulty' }).click()

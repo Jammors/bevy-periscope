@@ -51,7 +51,10 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
   return (
     <WorldChangesProvider>
     <WatchListProvider url={connection.url}>
-    <Tabs value={tab} onValueChange={setTab} className="min-h-svh gap-0">
+    {/* The Watch sidebar on the left, then the page, which narrows when the sidebar opens. */}
+    <div className="flex min-h-svh">
+    <WatchPanel connection={connection} active={!lost} />
+    <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
       <header className="border-b">
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
           <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
@@ -101,13 +104,6 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
         </p>
       )}
 
-      {/* Above every tab, so pinned values stay in view while moving around. */}
-      <WatchPanel
-        connection={connection}
-        active={!lost}
-        className={`px-4 pt-6 md:px-8 ${PAGE_WIDTH}`}
-      />
-
       <main className={`min-w-0 flex-1 px-4 py-8 md:px-8 ${PAGE_WIDTH}`}>
         <div className="mb-6 flex flex-col gap-3">
           <Eyebrow>{connection.url.replace(/^https?:\/\//, '')}</Eyebrow>
@@ -130,6 +126,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
       </main>
       <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
     </Tabs>
+    </div>
     </WatchListProvider>
     </WorldChangesProvider>
   )

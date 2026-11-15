@@ -15,6 +15,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: ['/'], does: 'Search this page' },
       { keys: ['r'], does: 'Refresh Entities or Resources' },
       { keys: ['b'], does: "Switch Entities between yours and Bevy's" },
+      { keys: ['w'], does: 'Open or close the Watch sidebar' },
     ],
   },
   {

@@ -267,7 +267,8 @@ test('follows the open resource live', async ({ page }) => {
 
 test('pins values to the Watch panel, which stays across tabs', async ({ page }) => {
   const panel = page.getByRole('region', { name: 'Watching' })
-  await expect(panel).toHaveCount(0)
+  // Closed, the sidebar is a strip showing how many values are pinned.
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('0')
 
   // Units come after the first page, so search for one.
   await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Unit')
@@ -275,6 +276,8 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   const pin = page.getByRole('button', { name: /^Watch Unit \d+ · Health$/ })
   await pin.click()
   await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('1')
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   await expect(panel.getByText(/^Unit \d+ · Health$/)).toBeVisible()
 
   await page.getByRole('tab', { name: 'Resources' }).click()
@@ -291,7 +294,7 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   await panel.getByRole('button', { name: 'Stop watching GameClock' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Clear all' }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toContainText('Nothing pinned yet')
 })
 
 test('keeps pins after a reload', async ({ page }) => {
@@ -302,6 +305,7 @@ test('keeps pins after a reload', async ({ page }) => {
   await page.reload()
 
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
 })
@@ -338,6 +342,7 @@ test('pins a whole entity from its row', async ({ page }) => {
   // Pinning doesn't select the row.
   await expect(row).not.toHaveAttribute('data-state', 'selected')
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   const entity = panel.getByRole('button', { name: 'Mess Hall value' })
   await expect(entity).toContainText('ChildOf')
 
@@ -355,6 +360,7 @@ test('pins a resource from its row, and marks one that cannot be read', async ({
   // Pinning doesn't select the row.
   await expect(row).not.toHaveAttribute('data-state', 'selected')
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
 
   // A resource without serde support can't be watched, so its row says why instead.
@@ -470,4 +476,21 @@ test("lists your entities apart from Bevy's own", async ({ page }) => {
 
   await owner.getByRole('button', { name: /^Yours/ }).click()
   await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeVisible()
+})
+
+test('pinning keeps the page still, and w opens the Watch sidebar', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const row = page.getByRole('row', { name: /^GameClock/ })
+  const before = await row.boundingBox()
+
+  // The closed sidebar is always there, so the first pin doesn't move the page.
+  await row.getByRole('button', { name: 'Watch GameClock' }).click()
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('1')
+  expect(await row.boundingBox()).toEqual(before)
+
+  await page.keyboard.press('w')
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toBeVisible()
+  await page.keyboard.press('w')
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toHaveCount(0)
 })
