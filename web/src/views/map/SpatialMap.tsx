@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type WheelEvent,
 } from 'react'
 import {
   CHILD_OF_COMPONENT,
@@ -215,12 +214,32 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     }
   }
 
-  function handleWheel(event: WheelEvent) {
+  function handleWheel(event: { deltaY: number; clientX: number; clientY: number }) {
     const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP
     setViewOverride(zoomAt(view, factor, pointerAt(event)))
   }
 
-  if (spatial.status === 'failed') {
+  // Listened for directly, since React's wheel handler is passive and can't stop the page
+  // scrolling while the map zooms, which also moves the map out from under the pointer.
+  const zoom = useRef(handleWheel)
+  useEffect(() => {
+    zoom.current = handleWheel
+  })
+  const failed = spatial.status === 'failed'
+  useEffect(() => {
+    const element = canvas.current
+    if (!element) {
+      return
+    }
+    const handle = (event: globalThis.WheelEvent) => {
+      event.preventDefault()
+      zoom.current(event)
+    }
+    element.addEventListener('wheel', handle, { passive: false })
+    return () => element.removeEventListener('wheel', handle)
+  }, [failed])
+
+  if (failed) {
     return (
       <p role="alert" className="text-sm text-destructive">
         {spatial.error}
@@ -318,7 +337,6 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             setHover(undefined)
             setCursor(undefined)
           }}
-          onWheel={handleWheel}
         />
         <canvas
           ref={rings}
