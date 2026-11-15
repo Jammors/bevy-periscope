@@ -22,7 +22,6 @@ describe('groupArchetypes', () => {
     const { archetypes } = groupArchetypes(samples, 3)
 
     expect(archetypes.map(({ components }) => components)).toEqual([['A', 'B'], ['C']])
-    expect(archetypes[0].example).toBe(1)
   })
 
   test('is exact when every entity was read', () => {

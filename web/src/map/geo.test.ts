@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_SOURCE } from '@/map/positionSource'
-import { pickGeoSource, plotBounds, plotEntities, toLngLat } from './geo'
+import {
+  distanceKm,
+  formatDistance,
+  greatCircle,
+  pickGeoSource,
+  plotBounds,
+  plotEntities,
+  plotFrame,
+  SPREAD_ZOOM,
+  toLngLat,
+} from './geo'
 
 const entity = (key: string, x: number, y: number) => ({
   key,
@@ -169,5 +179,59 @@ describe('plotBounds', () => {
       [179, 5],
       [179, 5],
     ])
+  })
+})
+
+describe('distanceKm', () => {
+  test('measures along the surface', () => {
+    // London to Paris is about 344 km.
+    expect(distanceKm([-0.1278, 51.5074], [2.3522, 48.8566])).toBeCloseTo(343.9, 0)
+    // A quarter of the way round the equator.
+    expect(distanceKm([0, 0], [90, 0])).toBeCloseTo(10007.5, 0)
+    expect(distanceKm([10, 10], [10, 10])).toBe(0)
+  })
+})
+
+describe('formatDistance', () => {
+  test('gives kilometres and miles, or metres when short', () => {
+    expect(formatDistance(1234.4)).toBe('1,234 km · 767 mi')
+    expect(formatDistance(0.25)).toBe('250 m · 0.16 mi')
+  })
+})
+
+describe('greatCircle', () => {
+  test('starts and ends at the two places, and bends toward the pole', () => {
+    const path = greatCircle([-74, 40.7], [139.7, 35.7], 16)
+    expect(path).toHaveLength(17)
+    expect(path[0][0]).toBeCloseTo(-74)
+    expect(path[0][1]).toBeCloseTo(40.7)
+    expect(path.at(-1)![0]).toBeCloseTo(139.7)
+    expect(path.at(-1)![1]).toBeCloseTo(35.7)
+    // New York to Tokyo goes far north, well above either city.
+    expect(Math.max(...path.map(([, lat]) => lat))).toBeGreaterThan(60)
+  })
+
+  test('is just the two places when they are the same', () => {
+    expect(greatCircle([5, 5], [5, 5])).toEqual([[5, 5], [5, 5]])
+  })
+})
+
+describe('plotFrame', () => {
+  const at = (lngLat: [number, number], i: number) =>
+    ({ key: String(i), id: i, lngLat }) as Parameters<typeof plotFrame>[0][number]
+
+  test('fits a box round points that are close enough', () => {
+    expect(plotFrame([at([-2, 52], 0), at([1, 54], 1)])).toEqual({ bounds: [[-2, 52], [1, 54]] })
+  })
+
+  test('centres on where most points are, when a few are far off round the world', () => {
+    // Most in England, with a station in Fiji and another in the Americas.
+    const england = Array.from({ length: 9 }, (_, i) => at([-2 + i * 0.1, 52 + i * 0.1], i))
+    const frame = plotFrame([...england, at([178, -18], 9), at([-90, 30], 10)])
+    expect(frame).toMatchObject({ zoom: SPREAD_ZOOM })
+    const [lng, lat] = (frame as { center: [number, number] }).center
+    expect(lng).toBeGreaterThan(-3)
+    expect(lng).toBeLessThan(0)
+    expect(lat).toBeGreaterThan(51)
   })
 })

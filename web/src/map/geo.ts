@@ -159,3 +159,83 @@ export function plotBounds(entities: PlottedEntity[]): [LngLat, LngLat] | undefi
     [east, north],
   ]
 }
+
+/** Wider or taller than this, in degrees, and a box round every point can't all be in view. */
+const MAX_FIT_SPAN = 120
+/** Shows about a hemisphere, for points spread too widely to fit. */
+export const SPREAD_ZOOM = 1.2
+
+function median(values: number[]) {
+  const sorted = values.toSorted((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
+/** How to frame the points: a box round them all, or, when they're spread across the world, the middle of most of them. */
+export type PlotFrame = { bounds: [LngLat, LngLat] } | { center: LngLat; zoom: number }
+
+/**
+ * Frames the points for Fit. A box round them all works until they're spread round the world,
+ * when its middle can be empty ocean, with most of them out of sight round the back. Then it
+ * centres on the median point, which is where most of them are, a few far-off ones aside.
+ */
+export function plotFrame(entities: PlottedEntity[]): PlotFrame | undefined {
+  const bounds = plotBounds(entities)
+  if (!bounds) {
+    return undefined
+  }
+  const [[west, south], [east, north]] = bounds
+  if (east - west <= MAX_FIT_SPAN && north - south <= MAX_FIT_SPAN) {
+    return { bounds }
+  }
+  return {
+    center: [median(entities.map(({ lngLat: [lng] }) => lng)), median(entities.map(({ lngLat: [, lat] }) => lat))],
+    zoom: SPREAD_ZOOM,
+  }
+}
+
+/** The Earth's mean radius, which is what distances on the map are measured against. */
+const EARTH_RADIUS_KM = 6371.0088
+const KM_PER_MILE = 1.609344
+
+const radians = (degrees: number) => (degrees * Math.PI) / 180
+const degrees = (radians: number) => (radians * 180) / Math.PI
+
+/** The distance between two points along the Earth's surface, in kilometres. */
+export function distanceKm([lng1, lat1]: LngLat, [lng2, lat2]: LngLat) {
+  const dLat = radians(lat2 - lat1)
+  const dLng = radians(lng2 - lng1)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+/** A distance in kilometres and miles, like `1,234 km · 767 mi`, or metres when short. */
+export function formatDistance(km: number) {
+  const metric = km < 1 ? `${Math.round(km * 1000)} m` : `${Math.round(km).toLocaleString('en')} km`
+  const miles = km / KM_PER_MILE
+  const imperial = miles < 1 ? `${miles.toFixed(2)} mi` : `${Math.round(miles).toLocaleString('en')} mi`
+  return `${metric} · ${imperial}`
+}
+
+/**
+ * Points along the shortest path between two places, which on a globe is a curve, so a line
+ * drawn through them follows the surface. Spherical linear interpolation of unit vectors.
+ */
+export function greatCircle(from: LngLat, to: LngLat, segments = 64): LngLat[] {
+  const toVector = ([lng, lat]: LngLat) => [
+    Math.cos(radians(lat)) * Math.cos(radians(lng)),
+    Math.cos(radians(lat)) * Math.sin(radians(lng)),
+    Math.sin(radians(lat)),
+  ]
+  const [a, b] = [toVector(from), toVector(to)]
+  const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
+  if (angle < 1e-9) {
+    return [from, to]
+  }
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const t = i / segments
+    const [wa, wb] = [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)]
+    const [x, y, z] = [0, 1, 2].map((axis) => wa * a[axis] + wb * b[axis])
+    return [degrees(Math.atan2(y, x)), degrees(Math.atan2(z, Math.hypot(x, y)))] as LngLat
+  })
+}

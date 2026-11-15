@@ -138,3 +138,30 @@ export function layoutTree(
   layout.height = Math.max(1, row) * ROW_HEIGHT
   return layout
 }
+
+/** Roughly how many nodes fit on screen while a tree still reads at a glance. */
+export const AUTO_OPEN_BUDGET = 150
+
+/**
+ * Which nodes start open: level by level from the roots, opening each parent whose children
+ * still fit within `budget` visible nodes. A small world opens fully, and a big one as far as
+ * stays readable. Children past a page don't count, since they're behind Show more.
+ */
+export function autoExpanded(roots: TreeNode[], budget = AUTO_OPEN_BUDGET) {
+  const open = new Set<string>()
+  let visible = roots.length
+  let level = roots
+  while (level.length > 0) {
+    const next: TreeNode[] = []
+    for (const node of level) {
+      const shown = Math.min(node.children.length, PAGE_SIZE)
+      if (shown > 0 && visible + shown <= budget) {
+        open.add(node.key)
+        visible += shown
+        next.push(...node.children.slice(0, PAGE_SIZE))
+      }
+    }
+    level = next
+  }
+  return open
+}

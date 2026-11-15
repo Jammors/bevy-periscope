@@ -45,7 +45,7 @@ import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
 import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, componentTypes, shortName } from '@/schema/registry'
-import { MODES } from '@/views/map/MapView'
+import { MODES } from '@/views/map/VisualizeView'
 
 const GROUPS = ['Saved queries', 'Go to', 'Actions', 'Entities', 'Resources', 'Components'] as const
 
@@ -123,10 +123,11 @@ function Matched({ text, indices }: { text: string; indices: number[] }) {
 
 const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
   { tab: 'home', label: 'Home', icon: House },
-  { tab: 'map', label: 'Map', icon: MapIcon },
   { tab: 'entities', label: 'Entities', icon: Boxes },
   { tab: 'resources', label: 'Resources', icon: Database },
+  { tab: 'systems', label: 'Systems', icon: Workflow },
   { tab: 'query', label: 'Query', icon: ListFilter },
+  { tab: 'visualize', label: 'Visualize', icon: MapIcon },
 ]
 
 const MODE_ICONS: Record<string, LucideIcon> = {
@@ -134,7 +135,6 @@ const MODE_ICONS: Record<string, LucideIcon> = {
   archetypes: LayoutGrid,
   spatial: Crosshair,
   globe: Globe,
-  dataflow: Workflow,
 }
 
 type PaletteProps = {
@@ -206,19 +206,18 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
       })
     }
     TAB_ITEMS.forEach(({ tab, label, icon }, i) => {
-      // Home is 0, then the rest 1 to 4 in order, like the keys.
+      // Home is 0, then the rest 1 to 5 in order, like the keys.
       list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(i), run: () => go(tab) })
     })
-    for (const { id, label, requires } of MODES) {
-      if (!requires || methods.has(requires)) {
-        list.push({
-          id: `map:${id}`,
-          group: 'Go to',
-          label: `${label} map`,
-          icon: MODE_ICONS[id] ?? MapIcon,
-          run: () => go('map', { mode: id }),
-        })
-      }
+    for (const { id, label } of MODES) {
+      list.push({
+        id: `visualize:${id}`,
+        group: 'Go to',
+        label: `${label} view`,
+        detail: 'Visualize',
+        icon: MODE_ICONS[id] ?? MapIcon,
+        run: () => go('visualize', { mode: id }),
+      })
     }
     if (methods.has('world.spawn_entity')) {
       list.push({

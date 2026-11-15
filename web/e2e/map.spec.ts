@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Connect' }).click()
-  await page.getByRole('tab', { name: 'Map' }).click()
+  await page.getByRole('tab', { name: 'Visualize' }).click()
   await expect(page.getByText(/^\d+ entities in \d+ trees?$/)).toBeVisible()
 })
 
@@ -14,27 +14,67 @@ test.afterEach(async ({ page }) => {
 
 const node = (page: Page, name: string) => page.getByRole('button', { name, exact: false })
 
-test('shows the hierarchy, opening roots by default', async ({ page }) => {
+/** Picks a node, and opens it in Entities from the details sidebar, where it can be edited. */
+async function openInEntities(page: Page, name: RegExp) {
+  await node(page, name).click()
+  await page
+    .getByRole('complementary', { name: 'Details' })
+    .filter({ visible: true })
+    .getByRole('button', { name: 'Open in Entities' })
+    .click()
+  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
+}
+
+/** Renames the entity open in Entities, through its inspector. */
+async function rename(page: Page, to: string) {
+  await page.getByRole('button', { name: 'Name details' }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'Edit Name' }).filter({ visible: true }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await inspector.getByRole('textbox', { name: 'Value' }).fill(JSON.stringify(to))
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click()
+}
+
+test('shows the hierarchy, opened as far as stays readable', async ({ page }) => {
   await expect(node(page, /^Base\b/)).toBeVisible()
-  await expect(node(page, /^Barracks\b/)).toBeVisible()
+  // Buildings open to their rooms.
+  await expect(node(page, /^Mess Hall\b/)).toBeVisible()
   await expect(node(page, /^Unit 0\b/)).toBeVisible()
-  await expect(node(page, /^Unit 10\b/)).toBeVisible()
-  await expect(node(page, /^Unit 11\b/)).toHaveCount(0)
+  await expect(node(page, /^Unit 11\b/)).toBeVisible()
+  // Deeper than the budget allows stays closed.
+  await expect(node(page, /^Unit 70\b/)).toBeVisible()
+  await expect(node(page, /^Unit 71\b/)).toHaveCount(0)
 })
 
 test('expands and collapses a branch', async ({ page }) => {
-  await page.getByRole('button', { name: 'Expand Unit 10' }).click()
-  await expect(node(page, /^Unit 11\b/)).toBeVisible()
+  await page.getByRole('button', { name: 'Expand Unit 70' }).click()
+  await expect(node(page, /^Unit 71\b/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Collapse Unit 10' }).click()
-  await expect(node(page, /^Unit 11\b/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Collapse Unit 70' }).click()
+  await expect(node(page, /^Unit 71\b/)).toHaveCount(0)
 })
 
-test('opens the inspector from a node', async ({ page }) => {
+test('shows a node\'s live details, and opens it in Entities', async ({ page }) => {
   await node(page, /^Unit 20\b/).click()
 
   await expect(node(page, /^Unit 20\b/)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true }).getByText('Health', { exact: true })).toBeVisible()
+  const details = page.getByRole('complementary', { name: 'Details' }).filter({ visible: true })
+  await expect(details).toContainText('Unit 20')
+  await expect(details.getByRole('list', { name: 'Components', exact: true })).toContainText('Health')
+  // Bevy's components show too, without opening their group.
+  await expect(details.getByRole('list', { name: 'Bevy components' })).toContainText('Name')
+
+  await details.getByRole('button', { name: 'Open in Entities' }).click()
+  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Name details' }).filter({ visible: true })).toContainText('Unit 20')
+})
+
+test('hides the details sidebar, and remembers', async ({ page }) => {
+  await page.getByRole('button', { name: 'Hide details' }).filter({ visible: true }).click()
+  await expect(page.getByRole('complementary', { name: 'Details' }).filter({ visible: true })).toHaveCount(0)
+
+  await page.reload()
+  await page.getByRole('tab', { name: 'Visualize' }).click()
+  await expect(page.getByRole('button', { name: 'Show details' }).filter({ visible: true })).toBeVisible()
 })
 
 test('pages through a parent with many children', async ({ page }) => {
@@ -51,10 +91,10 @@ test('shows entities without a name', async ({ page }) => {
 })
 
 test('works from the keyboard', async ({ page }) => {
-  await page.getByRole('button', { name: 'Expand Unit 30' }).focus()
+  await page.getByRole('button', { name: 'Expand Dungeon Level 3' }).focus()
   await page.keyboard.press('Enter')
 
-  await expect(node(page, /^Unit 31\b/)).toBeVisible()
+  await expect(node(page, /^Dungeon Level 4\b/)).toBeVisible()
 })
 
 test('groups entities into archetypes', async ({ page }) => {
@@ -63,8 +103,15 @@ test('groups entities into archetypes', async ({ page }) => {
 
   await page.getByRole('button', { name: /Health/ }).first().click()
 
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(inspector.getByText('Health', { exact: true })).toBeVisible()
+  const details = page.getByRole('complementary', { name: 'Details' }).filter({ visible: true })
+  await expect(details.getByRole('list', { name: 'Yours' })).toContainText('Health')
+  await expect(details).toContainText(/\d+ entit/)
+
+  // Query these opens Query with the archetype's components as Must have.
+  await details.getByRole('button', { name: 'Query these' }).click()
+  await expect(page.getByRole('tab', { name: 'Query' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText(/^[1-9]\d* matches/)).toBeVisible()
+  await expect(page.getByText('Health', { exact: true }).filter({ visible: true }).first()).toBeVisible()
 })
 
 test('plots entities by position', async ({ page }) => {
@@ -79,7 +126,7 @@ test('plots entities by position', async ({ page }) => {
 })
 
 test('shows which systems read and write a resource', async ({ page }) => {
-  await page.getByRole('button', { name: 'Data flow' }).click()
+  await page.getByRole('tab', { name: 'Systems' }).click()
   await expect(page.getByRole('button', { name: 'advance_clock' })).toBeVisible()
 
   await page.getByRole('button', { name: /GameClock/ }).click()
@@ -91,7 +138,7 @@ test('shows which systems read and write a resource', async ({ page }) => {
 })
 
 test('shows Bevy systems from other schedules on request', async ({ page }) => {
-  await page.getByRole('button', { name: 'Data flow' }).click()
+  await page.getByRole('tab', { name: 'Systems' }).click()
   await page.getByLabel('Schedule').selectOption('PostUpdate')
   await expect(page.getByText('No systems to show in PostUpdate')).toBeVisible()
 
@@ -212,8 +259,7 @@ test('finds an entity and flies to it', async ({ page }) => {
   await find.press('Enter')
 
   await expect(find).toHaveValue('')
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(inspector.getByRole('button', { name: 'Name details' })).toContainText('Drone 7')
+  await expect(page.getByRole('complementary', { name: 'Details' }).filter({ visible: true })).toContainText('Drone 7')
 })
 
 test('says when a search finds nothing', async ({ page }) => {
@@ -239,27 +285,18 @@ test('uses a different colour for every type in the legend', async ({ page }) =>
 })
 
 test('updates the map as soon as an entity is renamed', async ({ page }) => {
-  await page.getByRole('button', { name: 'Expand Barracks' }).click()
-  await node(page, /^Bunk Room\b/).click()
-  await page.getByRole('button', { name: 'Name details' }).click()
-  await page.getByRole('button', { name: 'Edit Name' }).click()
+  await openInEntities(page, /^Bunk Room\b/)
+  await rename(page, 'Sleeping Quarters')
 
-  const name = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await name.getByRole('textbox', { name: 'Value' }).fill('"Sleeping Quarters"')
-  await name.getByRole('button', { name: 'Save', exact: true }).click()
-
+  await page.getByRole('tab', { name: 'Visualize' }).click()
   await expect(node(page, /^Sleeping Quarters\b/)).toBeVisible()
   await expect(node(page, /^Bunk Room\b/)).toHaveCount(0)
 })
 
 test('carries a rename to other views when they are opened', async ({ page }) => {
-  await page.getByRole('button', { name: 'Expand Armory' }).click()
-  await node(page, /^Vault\b/).click()
-  await page.getByRole('button', { name: 'Name details' }).click()
-  await page.getByRole('button', { name: 'Edit Name' }).click()
-  const name = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await name.getByRole('textbox', { name: 'Value' }).fill('"Strongroom"')
-  await name.getByRole('button', { name: 'Save', exact: true }).click()
+  await openInEntities(page, /^Vault\b/)
+  await rename(page, 'Strongroom')
+  await page.getByRole('tab', { name: 'Visualize' }).click()
   await expect(node(page, /^Strongroom\b/)).toBeVisible()
 
   await page.getByRole('button', { name: 'Spatial' }).click()
@@ -271,17 +308,20 @@ test('carries a rename to other views when they are opened', async ({ page }) =>
 
 test('leaves the map alone when an unrelated value changes', async ({ page }) => {
   let queries = 0
-  await node(page, /^Unit 0\b/).click()
-  await page.getByRole('button', { name: 'Health details' }).click()
-  await page.getByRole('button', { name: 'Edit Health' }).click()
-  page.on('request', (request) => {
-    if (request.postData()?.includes('world.query')) queries += 1
-  })
-
+  await openInEntities(page, /^Unit 0\b/)
+  await page.getByRole('button', { name: 'Health details' }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'Edit Health' }).filter({ visible: true }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await inspector.getByLabel('max').fill('150')
   await inspector.getByRole('button', { name: 'Save' }).nth(1).click()
   await expect(inspector.getByRole('button', { name: 'Stop editing Health' })).toBeVisible()
+
+  // Coming back to the tree doesn't read the world again, since no name or parent changed.
+  page.on('request', (request) => {
+    if (request.postData()?.includes('world.query')) queries += 1
+  })
+  await page.getByRole('tab', { name: 'Visualize' }).click()
+  await expect(node(page, /^Unit 0\b/)).toBeVisible()
   await page.waitForTimeout(300)
 
   expect(queries).toBe(0)

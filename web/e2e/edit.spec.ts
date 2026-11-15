@@ -119,8 +119,8 @@ test('changes an enum variant from a dropdown', async ({ page }) => {
   await inspect(page, 'Faction')
   const faction = card(page, 'Faction')
 
-  await faction.getByLabel('Variant').selectOption('Enemy')
-  await faction.getByLabel('Enemy data').fill('"Orcs"')
+  await faction.getByLabel('Variant').selectOption('Axis')
+  await faction.getByLabel('Axis data').fill('"Orcs"')
   await faction.getByRole('button', { name: 'Save' }).click()
 
   await page.getByRole('button', { name: 'Stop editing Faction' }).click()

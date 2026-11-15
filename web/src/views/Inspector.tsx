@@ -121,12 +121,11 @@ function ComponentRow(props: ComponentRowProps) {
               {name}
             </CardTitle>
             {!open && (
-              // Keyed by entity, so moving to another entity isn't taken for a change.
-              <ChangingText
-                key={String(entity)}
-                text={valuePreview(display)}
-                className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary"
-              />
+              // The row places the value on the right, so the highlight covers only the value.
+              <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
+                {/* Keyed by entity, so moving to another entity isn't taken for a change. */}
+                <ChangingText key={String(entity)} text={valuePreview(display)} />
+              </span>
             )}
           </CollapsibleTrigger>
           {methods.has('world.mutate_components') && (

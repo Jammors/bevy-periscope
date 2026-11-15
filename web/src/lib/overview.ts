@@ -80,7 +80,7 @@ export async function loadOverview(
 
 /** Features that need a BRP method the app may not offer, so a missing one can be explained. */
 export const FEATURE_METHODS: { method: string; feature: string }[] = [
-  { method: 'schedule.graph', feature: 'The Data flow map' },
+  { method: 'schedule.graph', feature: 'The Systems tab' },
   { method: 'world.get_components+watch', feature: 'Live updates in the inspector' },
   { method: 'world.mutate_components', feature: 'Editing components' },
   { method: 'world.insert_components', feature: 'Adding components' },

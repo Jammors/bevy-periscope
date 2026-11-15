@@ -103,12 +103,12 @@ test('hides what the app does not offer', async ({ page }) => {
 
   // Home says what's missing, and why.
   const unavailable = page.getByRole('region', { name: 'Not available in this app' })
-  await expect(unavailable).toContainText('The Data flow map')
+  await expect(unavailable).toContainText('The Systems tab')
   await expect(unavailable).toContainText('schedule.graph')
 
-  await page.getByRole('tab', { name: 'Map' }).click()
-  await expect(page.getByRole('button', { name: 'Hierarchy' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Data flow' })).toBeHidden()
+  // The tab stays, and says why it's empty, so the keys and tabs don't move between apps.
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await expect(page.getByText("doesn't offer schedule.graph")).toBeVisible()
 
   await inspect(page, 'Health')
   await page.getByRole('button', { name: 'Health details' }).filter({ visible: true }).click()

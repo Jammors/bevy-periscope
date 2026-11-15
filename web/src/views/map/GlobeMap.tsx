@@ -14,10 +14,25 @@ import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { nodeColor, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpatial'
-import { pickGeoSource, plotBounds, plotEntities, type PlottedEntity } from '@/map/geo'
+import {
+  distanceKm,
+  formatDistance,
+  greatCircle,
+  type LngLat,
+  pickGeoSource,
+  plotEntities,
+  plotFrame,
+  type PlottedEntity,
+} from '@/map/geo'
 import {
   applyTheme,
-  ENTITY_LAYER,
+  CLUSTER_SOURCE,
+  detailedStyle,
+  loadDetailedStyle,
+  DISPLAY_LAYERS,
+  type GlobeDisplay,
+  HIT_LAYERS,
+  MEASURE_SOURCE,
   ENTITY_SOURCE,
   globeStyle,
   LINK_LAYER,
@@ -36,7 +51,8 @@ import {
 } from '@/map/positionSource'
 import { listSpatial, type SpatialEntity } from '@/map/spatial'
 import { useEntityTypes } from '@/map/useEntityTypes'
-import { Inspector } from '@/views/Inspector'
+import { cn } from '@/lib/utils'
+import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
   CustomSourceForm,
   EntitySearch,
@@ -56,6 +72,67 @@ const FOCUS_ZOOM = 4
 const FLY_MS = 800
 // MapLibre can't read CSS variables, so each distinct colour is resolved once per theme.
 const RESOLVED: Record<Theme, Map<string, string>> = { day: new Map(), night: new Map() }
+const FOLLOW_MS = 400
+/** A little short of a quarter of the way round the Earth, past which a point is round the back. */
+const FAR_SIDE_KM = 9500
+
+// How the globe was last shown, which is a convenience, so storage errors don't matter.
+const DISPLAY_KEY = 'periscope-globe-display'
+const FLAT_KEY = 'periscope-globe-flat'
+const DETAILED_KEY = 'periscope-globe-detailed'
+
+function loadSetting(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function saveSetting(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // The choice lasts until the page closes.
+  }
+}
+
+const DISPLAYS: { value: GlobeDisplay; label: string; title: string }[] = [
+  { value: 'points', label: 'Points', title: 'Every entity on its own' },
+  { value: 'groups', label: 'Groups', title: 'Close entities grouped, with a count. Click a group to zoom in' },
+  { value: 'heat', label: 'Heat', title: 'Where entities gather' },
+]
+
+/** A group of close entities, placed on screen, for its count label. */
+type Group = { id: number; count: number; x: number; y: number }
+
+type SegmentedProps<T extends string> = {
+  label: string
+  value: T
+  options: { value: T; label: string; title?: string }[]
+  onChange: (value: T) => void
+}
+
+/** A small set of buttons for one choice, like the Yours and Bevy switch on Entities. */
+function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+  return (
+    <div role="group" aria-label={label} className="flex rounded-md border bg-card/95 p-0.5 shadow-xs">
+      {options.map((option) => (
+        <Button
+          key={option.value}
+          variant="ghost"
+          size="xs"
+          aria-pressed={option.value === value}
+          title={option.title}
+          className="text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  )
+}
 
 setWorkerUrl(workerUrl)
 
@@ -82,6 +159,24 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const [width, setWidth] = useState(0)
   const [map, setMap] = useState<MapLibre>()
   const [mapError, setMapError] = useState<string>()
+  const [display, setDisplay] = useState<GlobeDisplay>(() => {
+    const saved = loadSetting(DISPLAY_KEY)
+    return DISPLAYS.some(({ value }) => value === saved) ? (saved as GlobeDisplay) : 'points'
+  })
+  const [flat, setFlat] = useState(() => loadSetting(FLAT_KEY) === 'true')
+  const [detailed, setDetailed] = useState(() => loadSetting(DETAILED_KEY) === 'true')
+  const [detailError, setDetailError] = useState<string>()
+  // Counts styles loaded, so the data and settings on the map are set again after each.
+  const [styleKey, setStyleKey] = useState(0)
+  const [following, setFollowing] = useState(false)
+  const [measuring, setMeasuring] = useState(false)
+  const [measured, setMeasured] = useState<LngLat[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  // Read by the map's own event handlers, which are set up once.
+  const current = useRef({ display, measuring, flat })
+  useEffect(() => {
+    current.current = { display, measuring, flat }
+  })
   const theme = useTheme()
   const container = useRef<HTMLDivElement>(null)
 
@@ -116,10 +211,15 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   })
 
   const fit = useCallback(() => {
-    const bounds = plotBounds(plotted.current.entities)
-    if (!map || !bounds) {
+    const frame = plotFrame(plotted.current.entities)
+    if (!map || !frame) {
       return
     }
+    if ('center' in frame) {
+      map.jumpTo(frame)
+      return
+    }
+    const { bounds } = frame
     const [[west, south], [east, north]] = bounds
     if (west === east && south === north) {
       // MapLibre can't fit bounds with no size, and silently ignores them.
@@ -149,23 +249,88 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       return
     }
     created.on('load', () => setMap(created))
-    const entityAt = ({ x, y }: { x: number; y: number }): PlottedEntity | undefined => {
+    // A new style, as when switching to the detailed map, starts with none of Periscope's
+    // data or settings, so everything that sets them runs again.
+    created.on('style.load', () => setStyleKey((key) => key + 1))
+    /** What's under the pointer: an entity, a group of them, or nothing. */
+    const hitAt = ({ x, y }: { x: number; y: number }) => {
+      const layers = HIT_LAYERS[current.current.display]
+      if (layers.length === 0) {
+        return undefined
+      }
       const [hit] = created.queryRenderedFeatures(
         [
           [x - HIT_RADIUS, y - HIT_RADIUS],
           [x + HIT_RADIUS, y + HIT_RADIUS],
         ],
-        { layers: [ENTITY_LAYER] },
+        { layers },
       )
-      return hit && plotted.current.entities[hit.properties.index as number]
+      if (!hit) {
+        return undefined
+      }
+      if (hit.properties.cluster) {
+        const [lng, lat] = (hit.geometry as GeoJSON.Point).coordinates
+        return { group: hit.properties.cluster_id as number, lngLat: [lng, lat] as LngLat }
+      }
+      return { entity: plotted.current.entities[hit.properties.index as number] as PlottedEntity | undefined }
     }
-    created.on('click', ({ point }) => setSelected(entityAt(point)?.id))
+    created.on('click', ({ point, lngLat }) => {
+      const hit = hitAt(point)
+      if (current.current.measuring) {
+        // Snaps to an entity when one is clicked, so distances between them are exact.
+        const at: LngLat = hit?.entity?.lngLat ?? [lngLat.lng, lngLat.lat]
+        setMeasured((points) => (points.length >= 2 ? [at] : [...points, at]))
+        return
+      }
+      if (hit?.group !== undefined) {
+        const groupedAt = hit.lngLat
+        void created
+          .getSource<GeoJSONSource>(CLUSTER_SOURCE)
+          ?.getClusterExpansionZoom(hit.group)
+          .then((zoom) => created.easeTo({ center: groupedAt, zoom }))
+        return
+      }
+      setSelected(hit?.entity?.id)
+    })
     created.on('mousemove', ({ point }) => {
-      const entity = entityAt(point)
-      created.getCanvas().style.cursor = entity ? 'pointer' : ''
-      setHover(entity?.key)
+      const hit = hitAt(point)
+      created.getCanvas().style.cursor = current.current.measuring ? 'crosshair' : hit ? 'pointer' : ''
+      setHover(hit?.entity?.key)
     })
     created.on('mouseout', () => setHover(undefined))
+    // Dragging the map means looking elsewhere, so it stops following.
+    created.on('dragstart', () => setFollowing(false))
+    // Group counts are labels laid over the map, since MapLibre needs downloaded fonts to draw
+    // text, so they're found again, at most once a frame, as the map moves.
+    let frame = 0
+    const placeGroups = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (current.current.display !== 'groups') {
+          setGroups([])
+          return
+        }
+        // Read from the grouped data, since the globe can't be asked what's drawn across the
+        // whole screen. A group round the back of the globe, or off screen, gets no label.
+        const centre: LngLat = created.getCenter().toArray()
+        const canvas = created.getCanvas()
+        const seen = new Map<number, Group>()
+        for (const feature of created.querySourceFeatures(CLUSTER_SOURCE, { filter: ['has', 'point_count'] })) {
+          const id = feature.properties.cluster_id as number
+          const [lng, lat] = (feature.geometry as GeoJSON.Point).coordinates
+          if (!current.current.flat && distanceKm(centre, [lng, lat]) > FAR_SIDE_KM) {
+            continue
+          }
+          const { x, y } = created.project([lng, lat])
+          if (x >= 0 && y >= 0 && x <= canvas.clientWidth && y <= canvas.clientHeight) {
+            seen.set(id, { id, count: feature.properties.point_count as number, x, y })
+          }
+        }
+        setGroups([...seen.values()])
+      })
+    }
+    created.on('move', placeGroups)
+    created.on('idle', placeGroups)
     // MapLibre only follows the window, and tabs resize this without touching it.
     const observer = new ResizeObserver(() => {
       created.resize()
@@ -173,6 +338,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     })
     observer.observe(element)
     return () => {
+      cancelAnimationFrame(frame)
       observer.disconnect()
       setMap(undefined)
       created.remove()
@@ -182,15 +348,17 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   useEffect(() => {
     plotted.current = plot
     map?.getSource<GeoJSONSource>(ENTITY_SOURCE)?.setData(plot.collection)
+    map?.getSource<GeoJSONSource>(CLUSTER_SOURCE)?.setData(plot.collection)
     map?.getSource<GeoJSONSource>(LINK_SOURCE)?.setData(plot.links)
     if (plot.entities.length > 0 && framed.current !== framing) {
       framed.current = framing
       fit()
     }
-  }, [fit, framing, map, plot])
+  }, [fit, framing, map, plot, styleKey])
 
   const selectedKey = selected === undefined ? undefined : String(selected)
-  const everyNodePulses = plot.entities.length <= PULSE_LIMIT
+  // Only plain points pulse, since groups and heat would pulse where nothing shows.
+  const everyNodePulses = plot.entities.length <= PULSE_LIMIT && display === 'points'
   useEffect(() => {
     map?.setFilter(SELECTED_LAYER, selectedFilter(selectedKey))
     map?.setFilter(PULSE_LAYER, everyNodePulses ? null : selectedFilter(selectedKey))
@@ -200,17 +368,123 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       getComputedStyle(map.getContainer()).getPropertyValue('--primary').trim(),
       ['get', 'color'],
     ])
-  }, [everyNodePulses, map, selectedKey, theme])
+  }, [everyNodePulses, map, selectedKey, theme, styleKey])
 
   useEffect(() => {
     if (map) {
       applyTheme(map)
     }
-  }, [map, theme])
+  }, [map, theme, styleKey])
 
   useEffect(() => {
-    map?.setLayoutProperty(LINK_LAYER, 'visibility', showLinks ? 'visible' : 'none')
-  }, [map, showLinks])
+    // Links would only clutter a heat map.
+    map?.setLayoutProperty(LINK_LAYER, 'visibility', showLinks && display !== 'heat' ? 'visible' : 'none')
+  }, [map, showLinks, display, styleKey])
+
+  useEffect(() => {
+    if (!map) {
+      return
+    }
+    const shown = new Set(DISPLAY_LAYERS[display])
+    for (const layer of new Set(Object.values(DISPLAY_LAYERS).flat())) {
+      map.setLayoutProperty(layer, 'visibility', shown.has(layer) ? 'visible' : 'none')
+    }
+    map.triggerRepaint()
+  }, [map, display, styleKey])
+
+  useEffect(() => {
+    map?.setProjection({ type: flat ? 'mercator' : 'globe' })
+  }, [map, flat, styleKey])
+
+  // Keeps the selected entity in view as live updates move it.
+  const followed = following ? plot.entities.find(({ id }) => id === selected) : undefined
+  useEffect(() => {
+    if (map && followed) {
+      map.easeTo({ center: followed.lngLat, duration: FOLLOW_MS })
+    }
+  }, [map, followed])
+
+  useEffect(() => {
+    const [from, to] = measured
+    const features: GeoJSON.Feature[] = measured.map((point) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Point', coordinates: point },
+    }))
+    if (from && to) {
+      features.push({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: greatCircle(from, to) },
+      })
+    }
+    map?.getSource<GeoJSONSource>(MEASURE_SOURCE)?.setData({ type: 'FeatureCollection', features })
+  }, [map, measured, styleKey])
+
+  // Esc stops measuring, like leaving any other mode.
+  useEffect(() => {
+    if (!measuring) {
+      return
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMeasuring(false)
+        setMeasured([])
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [measuring])
+
+  function chooseDisplay(next: GlobeDisplay) {
+    setDisplay(next)
+    saveSetting(DISPLAY_KEY, next)
+  }
+
+  function chooseFlat(next: boolean) {
+    setFlat(next)
+    saveSetting(FLAT_KEY, String(next))
+  }
+
+  function chooseDetailed(next: boolean) {
+    setDetailed(next)
+    setDetailError(undefined)
+    saveSetting(DETAILED_KEY, String(next))
+  }
+
+  // The bundled outlines, or OpenFreeMap's detailed map for the theme. Only the detailed map
+  // contacts anything, and only once chosen. If it can't load, the outlines come back.
+  const showing = useRef(false)
+  useEffect(() => {
+    if (!map) {
+      return
+    }
+    if (!detailed) {
+      if (showing.current) {
+        showing.current = false
+        map.setStyle(globeStyle(map.getContainer()), { diff: false })
+      }
+      return
+    }
+    let cancelled = false
+    loadDetailedStyle(theme).then(
+      (base) => {
+        if (!cancelled) {
+          showing.current = true
+          map.setStyle(detailedStyle(base, map.getContainer()), { diff: false })
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setDetailError("Couldn't load the detailed map, so the outlines are back. It needs internet access.")
+          setDetailed(false)
+        }
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [map, detailed, theme])
 
   usePulse(active && map !== undefined, ({ spread, opacity }) => {
     map?.setPaintProperty(PULSE_LAYER, 'circle-radius', RING_START + spread * RING_GROWTH)
@@ -293,18 +567,6 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           </Button>
         </>
       }
-      aside={
-        selected === undefined ? (
-          <p className="p-5 text-sm text-text-secondary">Click a point to inspect it.</p>
-        ) : (
-          <Inspector
-            active={active}
-            connection={connection}
-            entity={selected}
-            onDespawned={() => setSelected(undefined)}
-          />
-        )
-      }
       stats={[
         { label: 'Plotted', value: count },
         {
@@ -322,7 +584,8 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       ]}
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
-      <div className="relative overflow-hidden" style={{ height: MAP_HEIGHT }}>
+      <div className="flex" style={{ height: MAP_HEIGHT }}>
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         <div
           ref={container}
           data-testid="globe"
@@ -348,6 +611,89 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             </div>
           </div>
         )}
+        {/* Counts for groups, laid over their circles. */}
+        {groups.map(({ id, count: grouped, x, y }) => (
+          <span
+            key={id}
+            aria-hidden
+            data-testid="group-count"
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-mono text-[11px] font-semibold text-primary-foreground"
+            style={{ left: x, top: y }}
+          >
+            {grouped}
+          </span>
+        ))}
+        <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
+          <Segmented
+            label="Projection"
+            value={flat ? 'flat' : 'globe'}
+            options={[
+              { value: 'globe', label: 'Globe' },
+              { value: 'flat', label: 'Flat', title: 'The whole world at once' },
+            ]}
+            onChange={(next) => chooseFlat(next === 'flat')}
+          />
+          <Segmented label="Show as" value={display} options={DISPLAYS} onChange={chooseDisplay} />
+          <Segmented
+            label="Map"
+            value={detailed ? 'detailed' : 'outlines'}
+            options={[
+              { value: 'outlines', label: 'Outlines', title: 'Country outlines, built in, which work offline' },
+              {
+                value: 'detailed',
+                label: 'Detailed',
+                title: 'Roads and place names from OpenFreeMap, which needs internet access',
+              },
+            ]}
+            onChange={(next) => chooseDetailed(next === 'detailed')}
+          />
+          <div className="flex gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
+              aria-pressed={following}
+              disabled={selected === undefined}
+              title="Keep the selected entity in view as it moves. Turn on Live to see it move"
+              className={cn('bg-card/95 shadow-xs', following && 'border-primary text-primary')}
+              onClick={() => setFollowing(!following)}
+            >
+              Follow
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              aria-pressed={measuring}
+              title="Click two places or entities to measure the distance between them"
+              className={cn('bg-card/95 shadow-xs', measuring && 'border-primary text-primary')}
+              onClick={() => {
+                setMeasuring(!measuring)
+                setMeasured([])
+              }}
+            >
+              Measure
+            </Button>
+          </div>
+        </div>
+        {detailError && (
+          <p role="alert" className="absolute right-3 bottom-10 max-w-72 rounded-md border bg-card/95 px-3 py-1.5 text-[13px] shadow-xs">
+            {detailError}
+          </p>
+        )}
+        {measuring && (
+          <div
+            role="status"
+            className="absolute bottom-3 left-3 flex items-center gap-2 rounded-md border bg-card/95 px-3 py-1.5 text-[13px] shadow-xs"
+          >
+            {measured.length < 2 ? (
+              <span className="text-text-secondary">
+                {measured.length === 0 ? 'Click a place or an entity to start.' : 'Click a second one.'}
+              </span>
+            ) : (
+              <span className="font-mono">{formatDistance(distanceKm(measured[0], measured[1]))}</span>
+            )}
+            <span className="text-xs text-text-tertiary">Esc to stop</span>
+          </div>
+        )}
         <EntitySearch entities={plot.entities} onPick={focusOn} active={active} />
         <TypeLegend types={types} error={typesError} count={total} onLoad={loadTypes} />
         {hovered && map && (
@@ -359,6 +705,13 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             type={types?.labels.get(hovered.key)}
           />
         )}
+      </div>
+      <EntityDetailsSidebar
+        connection={connection}
+        entity={selected}
+        active={active}
+        hint="Click a point to see its details."
+      />
       </div>
     </Console>
   )

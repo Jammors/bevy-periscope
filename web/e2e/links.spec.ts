@@ -47,7 +47,7 @@ test('a link opens a resource', async ({ page }) => {
 })
 
 test('a reload keeps the map view', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Map' }).click()
+  await page.getByRole('tab', { name: 'Visualize' }).click()
   await page.getByRole('button', { name: 'Archetypes' }).click()
 
   await page.reload()
@@ -113,4 +113,15 @@ test('names the app, so a link connects to it in a browser that never has', asyn
 
   await page.getByRole('button', { name: 'Disconnect' }).click()
   await expect(page).not.toHaveURL(/app=/)
+})
+
+test('old Map links open where their views went', async ({ page }) => {
+  await page.goto('/#/map?mode=archetypes')
+  await expect(page.getByRole('tab', { name: 'Visualize' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Archetypes' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/#\/visualize\?mode=archetypes$/)
+
+  await page.goto('/#/map?mode=dataflow')
+  await expect(page.getByRole('tab', { name: 'Systems' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'advance_clock' })).toBeVisible()
 })

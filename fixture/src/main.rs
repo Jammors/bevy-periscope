@@ -38,14 +38,27 @@ struct Position(Vec3);
 
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
+/// Which side a unit is on. Keeps a struct and a tuple variant, so editing every shape
+/// of enum can be tested.
 enum Faction {
     #[default]
     Neutral,
-    Player {
-        team: u8,
+    Allies {
+        regiment: u8,
     },
-    Enemy(String),
+    Axis(String),
 }
+
+/// Marks a unit on the Allied side. Periscope colours by component, so this is what
+/// shows the two sides in different colours on the maps.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct Allies;
+
+/// Marks a unit on the Axis side.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct Axis;
 
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
@@ -287,14 +300,37 @@ fn main() {
         .run();
 }
 
-/// Spreads units evenly over a disc of central Africa, which is all on land.
-fn unit_location(i: u32, count: u32) -> (f64, f64) {
-    const GOLDEN_ANGLE: f64 = 137.508;
-    const CENTRE: (f64, f64) = (24.0, 5.0);
-    const RADIUS_DEGREES: f64 = 15.0;
-    let distance = RADIUS_DEGREES * ((f64::from(i) + 0.5) / f64::from(count)).sqrt();
-    let (sin, cos) = (f64::from(i) * GOLDEN_ANGLE).to_radians().sin_cos();
-    (CENTRE.0 + distance * cos, CENTRE.1 + distance * sin)
+/// Whether a unit fights for the Allies. Each hundred units is ten squads of ten, and the
+/// first five squads are Allied, the rest Axis.
+fn is_allied(i: u32) -> bool {
+    (i / 10) % 10 < 5
+}
+
+/// Places units in England, in two armies facing each other across a front line through
+/// the Midlands: the Allies to the north, the Axis to the south, all on land. Each squad
+/// of ten is a wedge, its leader at the point nearest the front. Further hundreds form
+/// up behind, in more rows, then shifted along, so large worlds stay on the island.
+fn unit_location(i: u32) -> (f64, f64) {
+    const FRONT_LAT: f64 = 52.5;
+    const FIRST_LON: f64 = -2.4;
+    const SQUAD_SPACING: f64 = 0.6;
+    const WEDGE_STEP: f64 = 0.04;
+    const GAP_TO_FRONT: f64 = 0.12;
+    const ROW_SPACING: f64 = 0.3;
+    const ROWS: u32 = 4;
+    let hundred = i / 100;
+    let squad = (i / 10) % 5;
+    let member = i % 10;
+    // Member 0 leads, then pairs fan out behind it, left and right.
+    let depth = f64::from(member.div_ceil(2));
+    let side = if member % 2 == 1 { -1.0 } else { 1.0 };
+    let lon = FIRST_LON
+        + f64::from(squad) * SQUAD_SPACING
+        + side * depth * WEDGE_STEP
+        + f64::from(hundred / ROWS % 4) * WEDGE_STEP / 2.0;
+    let back = GAP_TO_FRONT + depth * WEDGE_STEP + f64::from(hundred % ROWS) * ROW_SPACING;
+    let lat = if is_allied(i) { FRONT_LAT + back } else { FRONT_LAT - back };
+    (lon, lat)
 }
 
 /// A station in Fiji with buoys on the far side of the 180° line, so its parent
@@ -336,7 +372,7 @@ fn spawn_entities(mut commands: Commands, count: u32) {
             Position(unit_transform(i).translation),
             unit_transform(i),
         ));
-        let (lon, lat) = unit_location(i, count);
+        let (lon, lat) = unit_location(i);
         entity.insert(GeoPosition(geo_types::Point::new(lon, lat)));
         if i % 2 == 0 {
             entity.insert(GeoCoord(geo_types::Coord { x: lon, y: lat }));
@@ -356,11 +392,11 @@ fn spawn_entities(mut commands: Commands, count: u32) {
         } else {
             entity.insert(ChildOf(squad_leader.or(leader).expect("unit 0 leads")));
         }
-        match i % 3 {
-            0 => entity.insert(Faction::Neutral),
-            1 => entity.insert(Faction::Player { team: (i % 4) as u8 }),
-            _ => entity.insert(Faction::Enemy("Goblins".into())),
-        };
+        if is_allied(i) {
+            entity.insert((Faction::Allies { regiment: ((i / 10) % 5) as u8 + 1 }, Allies));
+        } else {
+            entity.insert((Faction::Axis(format!("Group {}", (i / 10) % 5 + 1)), Axis));
+        }
         if i % 5 == 0 {
             entity.insert(Inventory {
                 items: vec!["Sword".into(), "Potion".into()],
