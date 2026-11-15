@@ -13,13 +13,14 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
 import { EditableValue } from '@/components/EditableValue'
+import { NameSortHead } from '@/components/EntityTable'
 import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { valuePreview } from '@/lib/preview'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { defaultValue } from '@/schema/edit'
@@ -27,53 +28,59 @@ import { cn } from '@/lib/utils'
 import { watchKey } from '@/lib/watchList'
 import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/registry'
 
-type CrateSectionProps = {
-  group: CrateGroup<ResourceEntry>
-  registry: Connection['registry']
+type NamedResource = ResourceEntry & { name: string }
+
+type CrateRowsProps = {
+  group: CrateGroup<NamedResource>
   search: string
   selected: string | undefined
   onSelect: (typePath: string) => void
 }
 
-/** Engine crates start collapsed, and a search expands any section with a match. */
-function CrateSection({ group, registry, search, selected, onSelect }: CrateSectionProps) {
+/** A crate's heading row, then its resources. Engine crates start collapsed, and a search expands any crate with a match. */
+function CrateRows({ group, search, selected, onSelect }: CrateRowsProps) {
   const [expanded, setExpanded] = useState(!group.engine)
   const open = search.trim() !== '' || expanded
 
   return (
-    <Collapsible open={open} onOpenChange={setExpanded} className="flex flex-col gap-1">
-      <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="self-start" />}>
-        <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
-        <span className="font-mono">{group.crate}</span>
-        <span className="text-muted-foreground">({group.items.length})</span>
-      </CollapsibleTrigger>
-      {/* One row per resource, all the same height, so the list reads top to bottom. */}
-      <CollapsibleContent className="flex flex-col">
-        {group.items.map((resource) => (
+    <>
+      {/* Not highlighted when open, unlike an expanded row elsewhere, since most crates are. */}
+      <TableRow className="has-aria-expanded:bg-transparent">
+        <TableCell colSpan={2} className="py-0">
           <button
-            key={resource.typePath}
             type="button"
-            title={resource.typePath}
-            aria-current={resource.typePath === selected || undefined}
-            className="flex h-10 w-full min-w-0 items-center gap-4 rounded-md px-3 text-left hover:bg-surface-hover aria-[current]:bg-accent"
+            aria-expanded={open}
+            className="-mx-1.5 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-xs font-medium text-text-secondary hover:text-foreground"
+            onClick={() => setExpanded(!open)}
+          >
+            <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+            <span className="font-mono">{group.crate}</span>
+            <span className="text-text-tertiary">({group.items.length})</span>
+          </button>
+        </TableCell>
+      </TableRow>
+      {open &&
+        group.items.map((resource) => (
+          <TableRow
+            key={resource.typePath}
+            data-state={resource.typePath === selected ? 'selected' : undefined}
+            className="cursor-pointer"
             onClick={() => onSelect(resource.typePath)}
           >
-            <span className="shrink-0 text-sm font-medium">
-              <Highlight text={shortName(registry, resource.typePath)} search={search} />
-            </span>
-            {resource.error === undefined ? (
-              <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
-                {valuePreview(resource.value)}
-              </span>
-            ) : (
-              <span className="ml-auto">
+            <TableCell className="truncate pl-8" title={resource.typePath}>
+              <Highlight text={resource.name} search={search} />
+            </TableCell>
+            {/* Pinning watches the resource without selecting the row. */}
+            <TableCell className="py-0 text-right" onClick={(event) => event.stopPropagation()}>
+              {resource.error === undefined ? (
+                <WatchButton item={{ kind: 'resource', resource: resource.typePath, label: resource.name }} />
+              ) : (
                 <Tag alert>OPAQUE</Tag>
-              </span>
-            )}
-          </button>
+              )}
+            </TableCell>
+          </TableRow>
         ))}
-      </CollapsibleContent>
-    </Collapsible>
+    </>
   )
 }
 
@@ -151,13 +158,19 @@ export function Resources({ connection, active }: { connection: Connection; acti
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>()
   const [adding, setAdding] = useState(false)
+  // A to Z by default, since the app lists resources in no useful order.
+  const [order, setOrder] = useState<NameOrder>('asc')
 
   const sorted = useMemo(
     () =>
-      (resources.data?.entries ?? []).toSorted((a, b) =>
-        shortName(registry, a.typePath).localeCompare(shortName(registry, b.typePath)),
+      sortByName(
+        (resources.data?.entries ?? []).map((entry) => ({
+          ...entry,
+          name: shortName(registry, entry.typePath),
+        })),
+        order,
       ),
-    [resources.data, registry],
+    [resources.data, registry, order],
   )
   const visible = sorted.filter((resource) => matchesName(registry, resource.typePath, search))
   const groups = groupByCrate(registry, visible)
@@ -266,21 +279,36 @@ export function Resources({ connection, active }: { connection: Connection; acti
         },
       ]}
     >
-      <div className="flex flex-col gap-3 p-4">
-        {resources.data !== undefined && visible.length === 0 && (
-          <p className="text-sm text-text-secondary">No resources match this search.</p>
-        )}
-        {groups.map((group) => (
-          <CrateSection
-            key={group.crate}
-            group={group}
-            registry={registry}
-            search={search}
-            selected={selected}
-            onSelect={select}
-          />
-        ))}
-      </div>
+      {/* Fixed columns, so expanding a crate of long names doesn't move the header. */}
+      <Table className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <NameSortHead order={order} onOrderChange={setOrder} />
+            {/* Wide enough for the OPAQUE tag that replaces the pin. */}
+            <TableHead className="w-20">
+              <span className="sr-only">Watch</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {groups.map((group) => (
+            <CrateRows
+              key={group.crate}
+              group={group}
+              search={search}
+              selected={selected}
+              onSelect={select}
+            />
+          ))}
+          {resources.data !== undefined && visible.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={2} className="text-text-secondary">
+                No resources match this search.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
     </Console>
     </div>
   )

@@ -129,7 +129,7 @@ test('changes an enum variant from a dropdown', async ({ page }) => {
 
 test('changes a resource enum from a dropdown', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^Difficulty/ }).click()
+  await page.getByRole('row', { name: /^Difficulty/ }).click()
   await page.getByRole('button', { name: 'Edit Difficulty' }).click()
   const difficulty = card(page, 'Difficulty')
 
@@ -158,7 +158,7 @@ test('learns renamed enum variants from the rejected write', async ({ page }) =>
 
 test('edits a resource with renamed fields as a whole', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^ServerConfig/ }).click()
+  await page.getByRole('row', { name: /^ServerConfig/ }).click()
   await page.getByRole('button', { name: 'Edit ServerConfig' }).click()
   const config = card(page, 'ServerConfig')
 
@@ -257,8 +257,7 @@ test('replaces an immutable component without crashing the app', async ({ page }
 
 test('edits a pinned value from the Watch panel', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^Difficulty/ }).click()
-  await page.getByRole('button', { name: 'Watch Difficulty' }).click()
+  await page.getByRole('row', { name: /^Difficulty/ }).getByRole('button', { name: 'Watch Difficulty' }).click()
   const panel = page.getByRole('region', { name: 'Watching' })
 
   await panel.getByRole('button', { name: 'Difficulty value' }).click()

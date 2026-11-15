@@ -35,7 +35,6 @@ test('shows only resources present in the world', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
 
   await expect(page.getByText('GameClock', { exact: true })).toBeVisible()
-  await expect(page.getByText('tick')).toBeVisible()
   await expect(page.getByText('AccessibilityRequested')).toHaveCount(0)
 })
 
@@ -115,7 +114,7 @@ test('keeps an unsaved edit when a component is collapsed', async ({ page }) => 
 
 test('keeps field names and values on the same line', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
   const key = await page.getByText('tick', { exact: true }).boundingBox()
   const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
 
@@ -152,11 +151,10 @@ test('opens a resource in the inspector', async ({ page }) => {
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await expect(inspector).toContainText('Select a resource to inspect it.')
 
-  const row = page.getByRole('button', { name: /^GameClock/ })
-  await expect(row).toContainText('tick')
+  const row = page.getByRole('row', { name: /^GameClock/ })
   await row.click()
 
-  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(row).toHaveAttribute('data-state', 'selected')
   await expect(inspector.getByText(/::GameClock$/)).toBeVisible()
   await expect(inspector.getByRole('button', { name: 'Edit GameClock' })).toBeVisible()
 })
@@ -259,7 +257,7 @@ test('refreshes the entity table live', async ({ page }) => {
 
 test('follows the open resource live', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await expect(inspector.getByText('LIVE', { exact: true })).toBeVisible()
 
@@ -280,8 +278,9 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   await expect(panel.getByText(/^Unit \d+ · Health$/)).toBeVisible()
 
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
-  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await inspector.getByRole('button', { name: 'Watch GameClock' }).click()
   await page.getByRole('tab', { name: 'Query' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
 
@@ -297,8 +296,7 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
 
 test('keeps pins after a reload', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
-  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).getByRole('button', { name: 'Watch GameClock' }).click()
 
   // Reloading reconnects by itself, because Periscope remembers the connection.
   await page.reload()
@@ -324,11 +322,11 @@ test('Enter opens the only matching resource', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   const search = page.getByRole('searchbox', { name: 'Search resources' })
   await search.fill('gameclock')
-  await expect(page.getByRole('button', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
+  await expect(page.getByRole('row', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
 
   await search.press('Enter')
 
-  await expect(page.getByRole('button', { name: /^GameClock/ })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('row', { name: /^GameClock/ })).toHaveAttribute('data-state', 'selected')
 })
 
 test('pins a whole entity from its row', async ({ page }) => {
@@ -347,4 +345,20 @@ test('pins a whole entity from its row', async ({ page }) => {
   await expect(panel.getByText('Name', { exact: true })).toBeVisible()
   // Exact, since TransformTreeChanged also starts with Transform.
   await expect(panel.getByRole('button', { name: 'Edit Mess Hall · Transform', exact: true })).toBeVisible()
+})
+
+test('pins a resource from its row, and marks one that cannot be read', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const row = page.getByRole('row', { name: /^GameClock/ })
+  await row.getByRole('button', { name: 'Watch GameClock' }).click()
+
+  // Pinning doesn't select the row.
+  await expect(row).not.toHaveAttribute('data-state', 'selected')
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
+
+  // A resource without serde support can't be watched, so its row says why instead.
+  const opaque = page.getByRole('row', { name: /^NativeContext/ })
+  await expect(opaque).toContainText('OPAQUE')
+  await expect(opaque.getByRole('button')).toHaveCount(0)
 })
