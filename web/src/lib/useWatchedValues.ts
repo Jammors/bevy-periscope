@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrpClient } from '@/brp/client'
-import type { EntityDetails, EntityId } from '@/brp/world'
+import { type EntityDetails, type EntityId, inspectEntity } from '@/brp/world'
 import { LIVE_MS } from '@/lib/useLive'
 import { type WatchItem, watchKey } from '@/lib/watchList'
 import { nextPollDelay } from '@/query/run'
@@ -9,19 +9,34 @@ export type Reading = { value: unknown; error?: undefined } | { value?: undefine
 
 type Watched = { client: BrpClient; readings: Map<string, Reading>; durationMs: number }
 
-/** Reads every watched value once: one request per entity, and one per resource. */
+/** Reads a whole pinned entity, keyed by component. Its unreadable components are left out. */
+async function readEntity(client: BrpClient, entity: EntityId): Promise<Reading> {
+  try {
+    return { value: (await inspectEntity(client, entity)).components }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
+ * Reads every watched value once: one request per entity's pinned components,
+ * two per pinned entity to list and read its components, and one per resource.
+ */
 async function readAll(client: BrpClient, items: WatchItem[]) {
   const byEntity = new Map<EntityId, string[]>()
+  const wholeEntities: EntityId[] = []
   const resources: string[] = []
   for (const item of items) {
     if (item.kind === 'component') {
       byEntity.set(item.entity, [...(byEntity.get(item.entity) ?? []), item.component])
+    } else if (item.kind === 'entity') {
+      wholeEntities.push(item.entity)
     } else {
       resources.push(item.resource)
     }
   }
   const entities = [...byEntity]
-  const [components, values] = await Promise.all([
+  const [components, values, whole] = await Promise.all([
     client.callAll<EntityDetails>(
       'world.get_components',
       entities.map(([entity, list]) => ({ entity, components: list })),
@@ -30,6 +45,7 @@ async function readAll(client: BrpClient, items: WatchItem[]) {
       'world.get_resources',
       resources.map((resource) => ({ resource })),
     ),
+    Promise.all(wholeEntities.map((entity) => readEntity(client, entity))),
   ])
 
   const readings = new Map<string, Reading>()
@@ -52,6 +68,9 @@ async function readAll(client: BrpClient, items: WatchItem[]) {
       watchKey({ kind: 'resource', resource, label: '' }),
       result.ok ? { value: result.value.value } : { error: result.error.message },
     )
+  })
+  wholeEntities.forEach((entity, i) => {
+    readings.set(watchKey({ kind: 'entity', entity, label: '' }), whole[i])
   })
   return readings
 }

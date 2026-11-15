@@ -14,6 +14,7 @@ describe('saved pins', () => {
     { kind: 'component', entity: 4294967301, component: 'game::Health', label: 'Player · Health' },
     { kind: 'component', entity: 18446744069414584321n, component: 'game::Health', label: 'Big · Health' },
     { kind: 'resource', resource: 'game::GameClock', label: 'GameClock' },
+    { kind: 'entity', entity: 4294967302, label: 'Mess Hall' },
   ]
 
   test('come back for the same app, keeping large entity IDs exact', () => {
