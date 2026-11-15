@@ -3,11 +3,11 @@ import { ChevronRight } from 'lucide-react'
 import {
   describeAddError,
   describeReadError,
+  findResources,
   insertResource,
-  loadResources,
+  NO_SERDE,
   removeResource,
   type Connection,
-  type ResourceEntry,
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton } from '@/components/ConfirmButton'
@@ -22,47 +22,56 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
+import { type RowAction, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
 import { watchKey } from '@/lib/watchList'
-import { type CrateGroup, groupByCrate, matchesName, shortName } from '@/schema/registry'
+import {
+  canSerialize,
+  type CrateGroup,
+  groupByCrate,
+  matchesName,
+  shortName,
+} from '@/schema/registry'
 
-type NamedResource = ResourceEntry & { name: string }
+type ResourceRow = { typePath: string; name: string; readable: boolean }
+
+type RowProps = ReturnType<typeof useRowNavigation>['rowProps']
 
 type CrateRowsProps = {
-  group: CrateGroup<NamedResource>
+  group: CrateGroup<ResourceRow>
+  open: boolean
+  onToggle: () => void
   search: string
   selected: string | undefined
   onSelect: (typePath: string) => void
+  rowProps: RowProps
 }
 
-/** A crate's heading row, then its resources. Engine crates start collapsed, and a search expands any crate with a match. */
-function CrateRows({ group, search, selected, onSelect }: CrateRowsProps) {
-  const [expanded, setExpanded] = useState(!group.engine)
-  const open = search.trim() !== '' || expanded
+/** The key for a crate's heading row. Type paths never contain a space, so it can't match one. */
+function crateKey(crate: string) {
+  return `crate ${crate}`
+}
 
+/** A crate's heading row, then its resources if it's open. */
+function CrateRows({ group, open, onToggle, search, selected, onSelect, rowProps }: CrateRowsProps) {
   return (
     <>
-      {/* Not highlighted when open, unlike an expanded row elsewhere, since most crates are. */}
-      <TableRow className="has-aria-expanded:bg-transparent">
-        <TableCell colSpan={2} className="py-0">
-          <button
-            type="button"
-            aria-expanded={open}
-            className="-mx-1.5 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-xs font-medium text-text-secondary hover:text-foreground"
-            onClick={() => setExpanded(!open)}
-          >
+      <TableRow {...rowProps(crateKey(group.crate))} aria-expanded={open} className="cursor-pointer" onClick={onToggle}>
+        <TableCell colSpan={2} className="text-xs font-medium text-text-secondary">
+          <span className="inline-flex items-center gap-1.5">
             <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
             <span className="font-mono">{group.crate}</span>
             <span className="text-text-tertiary">({group.items.length})</span>
-          </button>
+          </span>
         </TableCell>
       </TableRow>
       {open &&
         group.items.map((resource) => (
           <TableRow
             key={resource.typePath}
+            {...rowProps(resource.typePath)}
             data-state={resource.typePath === selected ? 'selected' : undefined}
             className="cursor-pointer"
             onClick={() => onSelect(resource.typePath)}
@@ -72,7 +81,7 @@ function CrateRows({ group, search, selected, onSelect }: CrateRowsProps) {
             </TableCell>
             {/* Pinning watches the resource without selecting the row. */}
             <TableCell className="py-0 text-right" onClick={(event) => event.stopPropagation()}>
-              {resource.error === undefined ? (
+              {resource.readable ? (
                 <WatchButton item={{ kind: 'resource', resource: resource.typePath, label: resource.name }} />
               ) : (
                 <Tag alert>OPAQUE</Tag>
@@ -85,7 +94,7 @@ function CrateRows({ group, search, selected, onSelect }: CrateRowsProps) {
 }
 
 type ResourcePanelProps = {
-  resource: ResourceEntry
+  resource: ResourceRow
   connection: Connection
   /** Whether the panel is on screen, and so worth keeping live. */
   active: boolean
@@ -95,9 +104,8 @@ type ResourcePanelProps = {
 /** Follows the selected resource live, by reading only that one, like the entity inspector. */
 function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelProps) {
   const { client, registry, methods } = connection
-  const name = shortName(registry, resource.typePath)
+  const { name, readable } = resource
   const item = { kind: 'resource', resource: resource.typePath, label: name } as const
-  const readable = resource.error === undefined
   const watched = useWatchedValues(client, readable ? [item] : [], active)
   const reading = watched?.readings.get(watchKey(item))
 
@@ -114,22 +122,26 @@ function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelP
           <p className="font-mono text-xs break-all text-text-tertiary">{resource.typePath}</p>
         </CardHeader>
         <CardContent>
-          {resource.error === undefined ? (
+          {/* The list doesn't read values, so this is the first read of this one. */}
+          {!readable ? (
+            <p className="text-xs text-muted-foreground">{NO_SERDE}</p>
+          ) : reading === undefined ? (
+            <p className="text-xs text-text-secondary">Loading…</p>
+          ) : reading.error !== undefined ? (
+            <p className="text-xs break-all text-muted-foreground" title={reading.error}>
+              {describeReadError(reading.error)}
+            </p>
+          ) : (
             <EditableValue
               client={client}
               registry={registry}
               target={{ resource: resource.typePath }}
               typePath={resource.typePath}
               name={name}
-              // The live reading, until the first one arrives.
-              value={reading && reading.error === undefined ? reading.value : resource.value}
+              value={reading.value}
               readOnly={!methods.has('world.mutate_resources')}
               onSaved={onSaved}
             />
-          ) : (
-            <p className="text-xs break-all text-muted-foreground" title={resource.error}>
-              {describeReadError(resource.error)}
-            </p>
           )}
           {methods.has('world.remove_resources') && (
             <ConfirmButton
@@ -148,10 +160,10 @@ function ResourcePanel({ resource, connection, active, onSaved }: ResourcePanelP
 
 export function Resources({ connection, active }: { connection: Connection; active: boolean }) {
   const { client, registry, methods } = connection
-  // Timed, so the header can show how long reading every resource took.
+  // Timed, so the header can show how long finding the resources took.
   const load = useCallback(async () => {
     const started = performance.now()
-    const loaded = await loadResources(client)
+    const loaded = await findResources(client)
     return { ...loaded, durationMs: performance.now() - started }
   }, [client])
   const resources = useLoad(load)
@@ -160,20 +172,56 @@ export function Resources({ connection, active }: { connection: Connection; acti
   const [adding, setAdding] = useState(false)
   // A to Z by default, since the app lists resources in no useful order.
   const [order, setOrder] = useState<NameOrder>('asc')
+  // Only crates the user has opened or closed. The rest follow `isOpen`'s default.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const sorted = useMemo(
     () =>
       sortByName(
-        (resources.data?.entries ?? []).map((entry) => ({
-          ...entry,
-          name: shortName(registry, entry.typePath),
-        })),
+        (resources.data?.present ?? []).map(
+          (typePath): ResourceRow => ({
+            typePath,
+            name: shortName(registry, typePath),
+            readable: canSerialize(registry, typePath),
+          }),
+        ),
         order,
       ),
     [resources.data, registry, order],
   )
   const visible = sorted.filter((resource) => matchesName(registry, resource.typePath, search))
   const groups = groupByCrate(registry, visible)
+
+  /** Engine crates start collapsed, and a search opens any crate with a match. */
+  function isOpen(group: CrateGroup<ResourceRow>) {
+    return search.trim() !== '' || (expanded[group.crate] ?? !group.engine)
+  }
+
+  function setOpen(crate: string, open: boolean) {
+    setExpanded((current) => ({ ...current, [crate]: open }))
+  }
+
+  const keys = groups.flatMap((group) => [
+    crateKey(group.crate),
+    ...(isOpen(group) ? group.items.map(({ typePath }) => typePath) : []),
+  ])
+  const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
+    keys,
+    selected,
+    onAction: (key: string, action: RowAction) => {
+      const group = groups.find((candidate) => crateKey(candidate.crate) === key)
+      if (group) {
+        setOpen(group.crate, action === 'open' ? !isOpen(group) : action === 'expand')
+        return
+      }
+      if (action === 'collapse') {
+        // Back up to the resource's crate, like closing a folder in a file tree.
+        const parent = groups.find((candidate) => candidate.items.some(({ typePath }) => typePath === key))
+        return parent && crateKey(parent.crate)
+      }
+      select(key)
+    },
+  })
 
   if (resources.status === 'failed') {
     return (
@@ -184,7 +232,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
   }
 
   const absent = resources.data?.absent ?? []
-  const unreadable = sorted.filter((resource) => resource.error !== undefined).length
+  const unreadable = sorted.filter((resource) => !resource.readable).length
   // A removed resource drops out of the list, and so out of the inspector.
   const selectedResource = sorted.find((resource) => resource.typePath === selected)
   const canAdd = absent.length > 0 && methods.has('world.insert_resources')
@@ -203,6 +251,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
       onChange={setSearch}
       // With only one match, Enter opens it, like on Entities.
       onEnter={() => visible.length === 1 && select(visible[0].typePath)}
+      onDown={focusFirst}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -290,14 +339,17 @@ export function Resources({ connection, active }: { connection: Connection; acti
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody ref={tableBody}>
           {groups.map((group) => (
             <CrateRows
               key={group.crate}
               group={group}
+              open={isOpen(group)}
+              onToggle={() => setOpen(group.crate, !isOpen(group))}
               search={search}
               selected={selected}
               onSelect={select}
+              rowProps={rowProps}
             />
           ))}
           {resources.data !== undefined && visible.length === 0 && (

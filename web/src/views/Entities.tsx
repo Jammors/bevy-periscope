@@ -20,6 +20,7 @@ import { paginate } from '@/lib/paginate'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
+import { useRowNavigation } from '@/lib/useRowNavigation'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
@@ -54,6 +55,31 @@ export function Entities({ connection, active }: { connection: Connection; activ
     () => longestIdChars((list ?? []).map(({ id }) => id)),
     [list],
   )
+  // Worked out before any early return, since the row keys feed a hook. Names are already
+  // loaded for the table, so searching costs the app nothing.
+  const needle = search.trim().toLowerCase()
+  const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
+  const { rows, page, pageCount } = paginate(matches, requestedPage)
+  const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
+    keys: rows.map(({ id }) => String(id)),
+    selected: selected === undefined ? undefined : String(selected),
+    // Rows have nothing to expand or collapse, so l and → open them too.
+    onAction: (key, action) => {
+      const row = rows.find(({ id }) => String(id) === key)
+      if (row && action !== 'collapse') {
+        setSelected(row.id)
+      }
+    },
+    // Moving past either end of a page turns it.
+    onEdge: (direction) => {
+      const next = page + direction
+      if (next < 0 || next >= pageCount) {
+        return false
+      }
+      setPage(next)
+      return true
+    },
+  })
 
   if (entities.status === 'failed') {
     return (
@@ -69,10 +95,6 @@ export function Entities({ connection, active }: { connection: Connection; activ
   }
 
   const all = list ?? []
-  // Names are already loaded for the table, so searching costs the app nothing.
-  const needle = search.trim().toLowerCase()
-  const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
-  const { rows, page, pageCount } = paginate(matches, requestedPage)
   const count = needle ? `${matches.length} of ${all.length}` : all.length
   const named = all.filter(({ name }) => name !== undefined).length
 
@@ -88,6 +110,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
       }}
       // With only one match, Enter opens it, so a search can go straight to the inspector.
       onEnter={() => matches.length === 1 && setSelected(matches[0].id)}
+      onDown={focusFirst}
       shortcut={active}
       className="mx-auto max-w-160"
     />
@@ -152,10 +175,11 @@ export function Entities({ connection, active }: { connection: Connection; activ
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody ref={tableBody}>
           {rows.map(({ id, name }) => (
             <TableRow
               key={String(id)}
+              {...rowProps(String(id))}
               data-state={id === selected ? 'selected' : undefined}
               className="cursor-pointer"
               onClick={() => setSelected(id)}

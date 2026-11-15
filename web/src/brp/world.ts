@@ -5,6 +5,7 @@ export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
 export const CHILD_OF_COMPONENT = 'bevy_ecs::hierarchy::ChildOf'
 export const CHILDREN_COMPONENT = 'bevy_ecs::hierarchy::Children'
+const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
 
 /**
  * BRP reports a resource that is absent from the world in one of two ways, depending
@@ -126,6 +127,32 @@ export async function loadResources(client: BrpClient) {
   return { entries, absent }
 }
 
+/**
+ * Which registered resources are in the world, without reading their values. Recent Bevy
+ * keeps each resource on its own entity, so one query finds them all. Older apps don't
+ * register `IsResource`, so for them this falls back to reading every resource.
+ */
+export async function findResources(client: BrpClient) {
+  const typePaths = await client.call<string[]>('world.list_resources')
+  let rows: QueryRow[]
+  try {
+    rows = await client.call<QueryRow[]>('world.query', {
+      data: { has: typePaths },
+      filter: { with: [IS_RESOURCE] },
+    })
+  } catch {
+    const { entries, absent } = await loadResources(client)
+    return { present: entries.map(({ typePath }) => typePath), absent }
+  }
+  const found = new Set(
+    rows.flatMap(({ has = {} }) => Object.keys(has).filter((typePath) => has[typePath])),
+  )
+  return {
+    present: typePaths.filter((typePath) => found.has(typePath)),
+    absent: typePaths.filter((typePath) => !found.has(typePath)),
+  }
+}
+
 export async function listResources(client: BrpClient): Promise<ResourceEntry[]> {
   return (await loadResources(client)).entries
 }
@@ -206,8 +233,11 @@ export function describeAddError(message: string) {
 }
 
 /** Turns BRP's message for a value it couldn't read into something readable. */
+/** Shown for a value without serde support, whether BRP said so or the registry did. */
+export const NO_SERDE = "Can't be read: this type has no serde support."
+
 export function describeReadError(message: string) {
-  return NOT_SERIALIZABLE.test(message) ? "Can't be read: this type has no serde support." : message
+  return NOT_SERIALIZABLE.test(message) ? NO_SERDE : message
 }
 
 // Room for an "Entity" column heading, even when every ID is short.

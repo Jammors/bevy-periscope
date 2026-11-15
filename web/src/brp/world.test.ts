@@ -6,6 +6,7 @@ import {
   describeReadError,
   displayValue,
   entityLabel,
+  findResources,
   inspectEntity,
   listEntities,
   listHierarchy,
@@ -25,6 +26,10 @@ function fakeClient({ call = {}, callAll = [] }: Handlers): BrpClient & { params
     params,
     call: async <T,>(method: string, methodParams?: unknown) => {
       params.push(methodParams)
+      // An error stands for a call that BRP rejects.
+      if (call[method] instanceof Error) {
+        throw call[method]
+      }
       return call[method] as T
     },
     callAll: async <T,>() => callAll as CallResult<T>[],
@@ -145,6 +150,46 @@ describe('loadResources', () => {
       entries: [{ typePath: 'game::Present', value: 3 }],
       absent: ['game::Absent'],
     })
+  })
+})
+
+describe('findResources', () => {
+  test('finds present resources with one query, without reading them', async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_resources': ['game::Absent', 'game::Clock', 'game::Opaque'],
+        'world.query': [
+          { entity: 1, components: {}, has: { 'game::Absent': false, 'game::Clock': true, 'game::Opaque': false } },
+          { entity: 2, components: {}, has: { 'game::Absent': false, 'game::Clock': false, 'game::Opaque': true } },
+          // A resource that isn't reflected, so it matches none of them.
+          { entity: 3, components: {}, has: { 'game::Absent': false, 'game::Clock': false, 'game::Opaque': false } },
+        ],
+      },
+    })
+
+    expect(await findResources(client)).toEqual({
+      present: ['game::Clock', 'game::Opaque'],
+      absent: ['game::Absent'],
+    })
+    expect(client.params[1]).toEqual({
+      data: { has: ['game::Absent', 'game::Clock', 'game::Opaque'] },
+      filter: { with: ['bevy_ecs::resource::IsResource'] },
+    })
+  })
+
+  test('reads every resource when the app keeps resources off entities', async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_resources': ['game::Present', 'game::Absent'],
+        'world.query': new BrpError(-23402, 'Unknown component type: `bevy_ecs::resource::IsResource`'),
+      },
+      callAll: [
+        { ok: true, value: { value: 3 } },
+        { ok: false, error: new BrpError(-23501, 'Resource not registered: `game::Absent`') },
+      ],
+    })
+
+    expect(await findResources(client)).toEqual({ present: ['game::Present'], absent: ['game::Absent'] })
   })
 })
 

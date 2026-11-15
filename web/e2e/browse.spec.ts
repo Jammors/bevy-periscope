@@ -164,7 +164,7 @@ test('groups resources by crate with engine crates collapsed', async ({ page }) 
   await expect(page.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(page.getByText('Time<Fixed>', { exact: true })).toBeHidden()
 
-  await page.getByRole('button', { name: /bevy_time/ }).click()
+  await page.getByRole('row', { name: /bevy_time/ }).click()
 
   await expect(page.getByText('Time<Fixed>', { exact: true })).toBeVisible()
 })
@@ -361,4 +361,62 @@ test('pins a resource from its row, and marks one that cannot be read', async ({
   const opaque = page.getByRole('row', { name: /^NativeContext/ })
   await expect(opaque).toContainText('OPAQUE')
   await expect(opaque.getByRole('button')).toHaveCount(0)
+})
+
+test('moves through entities with arrow and Vim keys', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('Unit')
+  const units = page.getByRole('row', { name: /Unit \d+/ })
+
+  // ↓ leaves the search bar for the first row, and j and k move like ↓ and ↑.
+  await search.press('ArrowDown')
+  await expect(units.first()).toBeFocused()
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await page.keyboard.press('k')
+  await expect(units.nth(1)).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(units.nth(1)).toHaveAttribute('data-state', 'selected')
+
+  // G goes to the last row on the page, and moving past it turns the page.
+  await page.keyboard.press('G')
+  await page.keyboard.press('j')
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible()
+  await expect(units.first()).toBeFocused()
+
+  // gg goes back to the first row, and moving before it turns back.
+  await page.keyboard.press('k')
+  await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible()
+  await page.keyboard.press('g')
+  await page.keyboard.press('g')
+  await expect(units.first()).toBeFocused()
+})
+
+test('opens and closes resource crates with Vim keys', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('searchbox', { name: 'Search resources' }).press('ArrowDown')
+  const crate = page.getByRole('row', { name: /periscope_fixture/ })
+  await expect(crate).toBeFocused()
+
+  // The fixture's resources are sorted A to Z, so Difficulty comes first. l opens it.
+  await page.keyboard.press('j')
+  const difficulty = page.getByRole('row', { name: /^Difficulty/ })
+  await expect(difficulty).toBeFocused()
+  await page.keyboard.press('l')
+  await expect(difficulty).toHaveAttribute('data-state', 'selected')
+
+  // h backs up to the crate, and h again closes it.
+  await page.keyboard.press('h')
+  await expect(crate).toBeFocused()
+  await page.keyboard.press('h')
+  await expect(crate).toHaveAttribute('aria-expanded', 'false')
+  await expect(difficulty).toHaveCount(0)
+
+  // Engine crates start closed, and l on the last one opens it.
+  await page.keyboard.press('G')
+  const time = page.getByRole('row', { name: /bevy_time/ })
+  await expect(time).toBeFocused()
+  await page.keyboard.press('l')
+  await expect(page.getByText('Time<Fixed>', { exact: true })).toBeVisible()
 })

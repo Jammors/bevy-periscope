@@ -10,6 +10,8 @@ type SearchBarProps = {
   value: string
   onChange: (value: string) => void
   onEnter?: () => void
+  /** Called on ↓, to move from the bar into the results. */
+  onDown?: () => void
   /** Whether `/` focuses this bar. Only one visible bar should take it. */
   shortcut?: boolean
   /** A smaller bar, for narrow panels and map overlays. */
@@ -26,7 +28,7 @@ function isTyping(target: EventTarget | null) {
 
 /** Periscope's search field: tinted so it's easy to spot, and glowing while in use. */
 export function SearchBar(props: SearchBarProps) {
-  const { label, placeholder, value, onChange, onEnter, shortcut, compact, className } = props
+  const { label, placeholder, value, onChange, onEnter, onDown, shortcut, compact, className } = props
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -62,6 +64,9 @@ export function SearchBar(props: SearchBarProps) {
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             onEnter?.()
+          } else if (event.key === 'ArrowDown' && onDown) {
+            event.preventDefault()
+            onDown()
           } else if (event.key === 'Escape') {
             if (value) {
               onChange('')
