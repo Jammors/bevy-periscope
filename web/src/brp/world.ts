@@ -1,4 +1,5 @@
 import type { BrpClient } from '@/brp/client'
+import { parseJson } from '@/brp/json'
 import { componentTypes, type Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
@@ -33,6 +34,8 @@ export type Connection = {
   url: string
   methods: Set<string>
   registry: Registry
+  /** When this connection was made, in ms since the epoch. A reconnection is a new one. */
+  connectedAt: number
 }
 
 /**
@@ -75,7 +78,7 @@ export async function connect(client: BrpClient, url: string): Promise<Connectio
     client.call<Registry>('registry.schema'),
   ])
   const methods = new Set(discovery.methods.map((method) => method.name))
-  return { client, url, methods, registry }
+  return { client, url, methods, registry, connectedAt: Date.now() }
 }
 
 /**
@@ -191,6 +194,65 @@ export async function spawnEntity(client: BrpClient, name: string) {
   return entity
 }
 
+/** Appended to a duplicate's Name, so it can be told apart from the original. */
+const COPY_SUFFIX = ' (copy)'
+
+/**
+ * Spawns an entity from components keyed by type path, as `world.spawn_entity` takes them.
+ * Children are left out, since inserting them would take them from their parent, and so is
+ * the mark of a resource's entity. If the app refuses a component, the rest are added one at
+ * a time, so one bad component doesn't stop them, and the refused ones are returned.
+ */
+export async function spawnComponents(client: BrpClient, components: Record<string, unknown>) {
+  const kept = Object.fromEntries(
+    Object.entries(components).filter(([typePath]) => typePath !== CHILDREN_COMPONENT && typePath !== IS_RESOURCE),
+  )
+  try {
+    const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: kept })
+    return { entity, skipped: [] as string[] }
+  } catch {
+    const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: {} })
+    const skipped: string[] = []
+    for (const [typePath, value] of Object.entries(kept)) {
+      await insertComponent(client, entity, typePath, value).catch(() => skipped.push(typePath))
+    }
+    return { entity, skipped }
+  }
+}
+
+/** Spawns a copy of an entity with every component BRP can read, renamed with " (copy)". */
+export async function duplicateEntity(client: BrpClient, entity: EntityId) {
+  const { components } = await inspectEntity(client, entity)
+  if (IS_RESOURCE in components) {
+    throw new Error("This entity holds one of the app's resources, which can't be copied.")
+  }
+  const name = components[NAME_COMPONENT]
+  return spawnComponents(
+    client,
+    typeof name === 'string' ? { ...components, [NAME_COMPONENT]: name + COPY_SUFFIX } : components,
+  )
+}
+
+/**
+ * Reads an entity written as JSON, the way copying one writes it: an object of components
+ * keyed by type path. Throws with a readable message for anything else.
+ */
+export function parseEntityJson(text: string): Record<string, unknown> {
+  let parsed: unknown
+  try {
+    parsed = parseJson(text)
+  } catch {
+    throw new Error('This is not valid JSON.')
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('An entity is a JSON object of components, keyed by type path.')
+  }
+  if (Object.keys(parsed).length === 0) {
+    throw new Error('This entity has no components.')
+  }
+  return parsed as Record<string, unknown>
+}
+
 /** Despawns an entity, unless it holds a resource. Checking first costs one small request. */
 export async function despawnEntity(client: BrpClient, entity: EntityId) {
   const components = await client.call<string[]>('world.list_components', { entity })
@@ -214,6 +276,10 @@ export async function removeComponent(client: BrpClient, entity: EntityId, compo
     throw new Error(RESOURCE_ENTITY_ERROR)
   }
   return client.call('world.remove_components', { entity, components: [component] })
+}
+
+export async function readResource(client: BrpClient, resource: string) {
+  return (await client.call<{ value: unknown }>('world.get_resources', { resource })).value
 }
 
 export function insertResource(client: BrpClient, resource: string, value: unknown) {
@@ -293,4 +359,21 @@ export function entityLabel(id: EntityId) {
   const bits = BigInt(id)
   const index = INDEX_MASK - (bits & INDEX_MASK)
   return `${index}v${bits >> INDEX_BITS}`
+}
+
+const ENTITY_LABEL = /^(\d+)v(\d+)$/
+
+/** Reads an entity written like `37v0`, as `entityLabel` writes it. */
+export function parseEntityLabel(text: string): EntityId | undefined {
+  const match = ENTITY_LABEL.exec(text)
+  if (!match) {
+    return undefined
+  }
+  const [index, generation] = [BigInt(match[1]), BigInt(match[2])]
+  if (index > INDEX_MASK || generation > INDEX_MASK) {
+    return undefined
+  }
+  const bits = (generation << INDEX_BITS) | (INDEX_MASK - index)
+  // A number when it fits, like the IDs BRP sends, so the two compare equal.
+  return bits <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(bits) : bits
 }

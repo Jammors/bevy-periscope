@@ -101,6 +101,12 @@ test('hides what the app does not offer', async ({ page }) => {
   await page.getByRole('button', { name: 'Disconnect' }).click()
   await page.getByRole('button', { name: 'Connect' }).click()
 
+  // Home says what's missing, and why.
+  const unavailable = page.getByRole('region', { name: 'Not available in this app' })
+  await expect(unavailable).toContainText('The Data flow map')
+  await expect(unavailable).toContainText('schedule.graph')
+
+  await page.getByRole('tab', { name: 'Map' }).click()
   await expect(page.getByRole('button', { name: 'Hierarchy' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Data flow' })).toBeHidden()
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, ChevronsLeft, Pin, X } from 'lucide-react'
 import { type Connection, displayValue, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue, EditButton } from '@/components/EditableValue'
+import { ChangingText } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
 import { valuePreview } from '@/lib/preview'
 import { useShortcuts } from '@/lib/shortcuts'
@@ -280,7 +281,9 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                             >
                               {reading === undefined
                                 ? 'Reading…'
-                                : (reading.error ?? preview(connection.registry, item, reading.value))}
+                                : (reading.error ?? (
+                                    <ChangingText text={preview(connection.registry, item, reading.value)} />
+                                  ))}
                             </span>
                           )}
                         </span>

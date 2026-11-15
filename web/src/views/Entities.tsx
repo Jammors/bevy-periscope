@@ -6,6 +6,8 @@ import {
   listEntities,
   NAME_COMPONENT,
   despawnEntity,
+  inspectEntity,
+  parseEntityLabel,
   spawnEntity,
   type Connection,
 } from '@/brp/world'
@@ -15,14 +17,17 @@ import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
 import { SearchBar } from '@/components/SearchBar'
+import { SpawnFromJson } from '@/components/SpawnFromJson'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { paginate } from '@/lib/paginate'
+import { PAGE_SIZE, paginate } from '@/lib/paginate'
 import { despawnPrompt } from '@/lib/prompts'
+import { useRouteParam } from '@/lib/route'
 import { useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
+import { useCopy } from '@/lib/useCopy'
 import { useLoad } from '@/lib/useLoad'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
@@ -59,11 +64,17 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const notifyChange = useNotifyWorldChange()
   useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
-  const [selected, setSelected] = useState<EntityId>()
+  // In the URL, so a reload or a link opens the same entity.
+  const [selectedLabel, setSelectedLabel] = useRouteParam('entities', 'entity')
+  const selected = selectedLabel === undefined ? undefined : parseEntityLabel(selectedLabel)
+  // Opening an entity is a step Back can undo. Closing one, as on despawn, isn't.
+  const setSelected = (id: EntityId | undefined) =>
+    setSelectedLabel(id === undefined ? undefined : entityLabel(id), { replace: id === undefined })
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<NameOrder>('none')
   // Your own entities by default, since Bevy's are rarely what you came to look at.
-  const [owner, setOwner] = useState<Owner>('yours')
+  const [bevy, setBevy] = useRouteParam('entities', 'bevy')
+  const owner: Owner = bevy === undefined ? 'yours' : 'bevy'
   const shown = useMemo(
     () => (list ?? []).filter(({ engine }) => (owner === 'bevy') === (engine !== undefined)),
     [list, owner],
@@ -78,16 +89,34 @@ export function Entities({ connection, active }: { connection: Connection; activ
   // loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
+  // An entity opened from elsewhere, like the palette or a link, brings its page into view,
+  // once the list has it. Turning the page afterwards leaves it be.
+  const [placed, setPlaced] = useState<string>()
+  if (selectedLabel !== undefined && selectedLabel !== placed) {
+    const index = matches.findIndex(({ id }) => id === selected)
+    if (index !== -1) {
+      setPlaced(selectedLabel)
+      setPage(Math.floor(index / PAGE_SIZE))
+    }
+  }
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const { toggle } = useWatchList()
+  const copy = useCopy()
   function showOwner(next: Owner) {
-    setOwner(next)
+    setBevy(next === 'bevy' ? '1' : undefined, { replace: true })
     setPage(0)
   }
   useShortcuts({ r: entities.reload, b: () => showOwner(owner === 'bevy' ? 'yours' : 'bevy') }, active)
   const inspector = useRef<HTMLDivElement>(null)
   // The entity d asked to despawn, while its confirmation is open.
   const [despawning, setDespawning] = useState<EntityId>()
+  // Spawning from JSON takes the inspector's place until it spawns or is cancelled.
+  const [pasting, setPasting] = useState(false)
+
+  function open(id: EntityId) {
+    setPasting(false)
+    setSelected(id)
+  }
 
   /** Returns whether there was a page to turn to. */
   function turnPage(direction: 1 | -1) {
@@ -109,10 +138,10 @@ export function Entities({ connection, active }: { connection: Connection; activ
       if (!row || action === 'collapse') {
         return
       }
-      if (row.id === selected) {
+      if (row.id === selected && !pasting) {
         focusActiveRow(inspector.current)
       } else {
-        setSelected(row.id)
+        open(row.id)
       }
     },
     // Moving past either end of a page turns it.
@@ -130,6 +159,13 @@ export function Entities({ connection, active }: { connection: Connection; activ
           setDespawning(row.id)
         }
       },
+      y: (key) => {
+        const row = rows.find(({ id }) => String(id) === key)
+        if (row) {
+          const read = inspectEntity(client, row.id).then(({ components }) => components)
+          void copy(row.name ?? entityLabel(row.id), read)
+        }
+      },
       ']': () => (turnPage(1) ? 'first' : undefined),
       '[': () => (turnPage(-1) ? 'first' : undefined),
     },
@@ -144,7 +180,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
   }
 
   async function spawn() {
-    setSelected(await spawnEntity(client, 'New entity'))
+    open(await spawnEntity(client, 'New entity'))
     notifyChange(ANY_TYPE)
   }
 
@@ -164,7 +200,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
         setPage(0)
       }}
       // With only one match, Enter opens it, so a search can go straight to the inspector.
-      onEnter={() => matches.length === 1 && setSelected(matches[0].id)}
+      onEnter={() => matches.length === 1 && open(matches[0].id)}
       onDown={focusFirst}
       shortcut={active}
       className="mx-auto max-w-160"
@@ -198,9 +234,14 @@ export function Entities({ connection, active }: { connection: Connection; activ
               : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
-            <Button variant="outline" size="sm" onClick={spawn}>
-              Spawn entity
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={spawn}>
+                Spawn entity
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setPasting(true)}>
+                Spawn from JSON
+              </Button>
+            </>
           )}
           <LiveToggle
             live={live.intervalMs > 0}
@@ -213,7 +254,16 @@ export function Entities({ connection, active }: { connection: Connection; activ
         </>
       }
       aside={
-        selected === undefined ? (
+        pasting ? (
+          <SpawnFromJson
+            connection={connection}
+            onSpawned={(entity) => {
+              notifyChange(ANY_TYPE)
+              open(entity)
+            }}
+            onCancel={() => setPasting(false)}
+          />
+        ) : selected === undefined ? (
           <p className="p-5 text-sm text-text-secondary">Select an entity to inspect it.</p>
         ) : (
           <div ref={inspector}>
@@ -222,6 +272,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               connection={connection}
               entity={selected}
               onDespawned={() => setSelected(undefined)}
+              onDuplicated={setSelected}
               onBack={() => focusRow(String(selected))}
             />
           </div>
@@ -259,7 +310,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               {...rowProps(String(id))}
               data-state={id === selected ? 'selected' : undefined}
               className="cursor-pointer"
-              onClick={() => setSelected(id)}
+              onClick={() => open(id)}
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>

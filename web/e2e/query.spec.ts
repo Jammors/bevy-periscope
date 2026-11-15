@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
@@ -218,4 +219,33 @@ test('shows and sorts by entity name', async ({ page }) => {
   await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toHaveAttribute('aria-sort', 'ascending')
   const ascending = await names()
   expect(ascending).toEqual(ascending.toSorted(collator.compare))
+})
+
+/** Clicks an export button, and returns the downloaded file's name and text. */
+async function exportAs(page: Page, format: 'JSON' | 'CSV') {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: `Export as ${format}` }).click(),
+  ])
+  return { name: file.suggestedFilename(), text: await readFile((await file.path())!, 'utf8') }
+}
+
+test('exports every match, not just the page shown', async ({ page }) => {
+  await add(page, 'Columns', 'Health')
+  await add(page, 'With', 'Health')
+  await add(page, 'Has', 'Boss')
+  await run(page)
+  await expect(page.getByText(/^100 matches/)).toBeVisible()
+
+  const csv = await exportAs(page, 'CSV')
+  expect(csv.name).toMatch(/^periscope-query-.*\.csv$/)
+  const lines = csv.text.trimEnd().split('\r\n')
+  expect(lines[0]).toBe('Entity,Name,Health,Has Boss')
+  expect(lines).toHaveLength(101)
+  await expect(page.getByText('Exported 100 matches as CSV')).toBeVisible()
+
+  const json = JSON.parse((await exportAs(page, 'JSON')).text)
+  expect(json).toHaveLength(100)
+  expect(json[0].components['periscope_fixture::Health']).toHaveProperty('current')
+  expect(json.filter((row: { has: Record<string, boolean> }) => row.has['periscope_fixture::Boss'])).toHaveLength(2)
 })

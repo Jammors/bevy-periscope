@@ -1,17 +1,22 @@
-import { useState } from 'react'
-import { Keyboard } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Keyboard, Search } from 'lucide-react'
 import type { Connection } from '@/brp/world'
+import { CommandPalette } from '@/components/CommandPalette'
 import { Eyebrow, Pill } from '@/components/Console'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchPanel } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useShortcuts } from '@/lib/shortcuts'
+import { RouteProvider, type Tab, TABS, useRoute } from '@/lib/route'
+import { SavedQueriesProvider } from '@/lib/savedQueries'
+import { PALETTE_KEY, useShortcuts } from '@/lib/shortcuts'
+import { ToastProvider } from '@/lib/toast'
 import { useHeartbeat } from '@/lib/useHeartbeat'
 import { WatchListProvider } from '@/lib/watchList'
 import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
+import { Home } from '@/views/Home'
 import { MapView } from '@/views/map/MapView'
 import { QueryView } from '@/views/QueryView'
 import { Resources } from '@/views/Resources'
@@ -25,41 +30,91 @@ type WorkspaceProps = {
 // Uses most of a big screen without stretching past what's comfortable to read.
 const PAGE_WIDTH = 'mx-auto w-full max-w-[max(80rem,80vw)]'
 
-const VIEWS = [
+const VIEWS: { value: Tab; label: string; title: string }[] = [
+  { value: 'home', label: 'Home', title: 'Your app at a glance.' },
   { value: 'map', label: 'Map', title: 'How your world fits together.' },
   { value: 'entities', label: 'Entities', title: 'Every entity, as it runs.' },
   { value: 'resources', label: 'Resources', title: 'The state your systems share.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
 ]
 
-export function Workspace({ connection, onReconnected, onDisconnect }: WorkspaceProps) {
-  const [tab, setTab] = useState('map')
+/** The views and everything they share, with what's open kept in the URL. */
+export function Workspace(props: WorkspaceProps) {
+  return (
+    <RouteProvider>
+      <WorldChangesProvider>
+        <WatchListProvider url={props.connection.url}>
+          <SavedQueriesProvider url={props.connection.url}>
+            <ToastProvider>
+              <WorkspacePage {...props} />
+            </ToastProvider>
+          </SavedQueriesProvider>
+        </WatchListProvider>
+      </WorldChangesProvider>
+    </RouteProvider>
+  )
+}
+
+function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspaceProps) {
+  const { route, go } = useRoute()
+  const { tab } = route
+  const setTab = (value: string) => {
+    const next = TABS.find((candidate) => candidate === value)
+    if (next) {
+      go(next)
+    }
+  }
   const lost = useHeartbeat(connection, onReconnected)
   const view = VIEWS.find(({ value }) => value === tab)
   // Nothing should poll or watch an app that has gone.
   const isActive = (value: string) => tab === value && !lost
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showPalette, setShowPalette] = useState(false)
+  // Ctrl+K or ⌘K, even from a search field, the way most apps open a palette.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        event.preventDefault()
+        setShowPalette((open) => !open)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
   // 1 to 4 pick the tabs in the order they're shown.
   useShortcuts(
     {
       '?': () => setShowShortcuts(true),
-      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i + 1), () => setTab(value)])),
+      // Home is 0, so the others keep the keys they had before it.
+      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
     true,
   )
 
   return (
-    <WorldChangesProvider>
-    <WatchListProvider url={connection.url}>
+    <>
     {/* The Watch sidebar on the left, then the page, which narrows when the sidebar opens. */}
     <div className="flex min-h-svh">
     <WatchPanel connection={connection} active={!lost} />
     <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
       <header className="border-b">
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
-          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <img src="/logo.png" alt="" className="size-7" />
-            Bevy Periscope
+          <h1 className="text-lg font-semibold tracking-tight">
+            {/* A real link, so it can open in a new tab, but handled here to keep every tab's place. */}
+            <a
+              href="#/home"
+              title="Home (0)"
+              className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
+              onClick={(event) => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+                  event.preventDefault()
+                  go('home')
+                }
+              }}
+            >
+              <img src="/logo.png" alt="" className="size-7" />
+              Bevy Periscope
+            </a>
           </h1>
           <TabsList
             variant="line"
@@ -77,6 +132,20 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
           </TabsList>
           <div className="ml-auto flex items-center gap-3 md:ml-0">
             {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
+            <Button
+              variant="outline"
+              size="lg"
+              aria-label="Search and commands"
+              title={`Search and commands (${PALETTE_KEY})`}
+              className="gap-2 px-2.5 text-text-secondary lg:pr-1.5"
+              onClick={() => setShowPalette(true)}
+            >
+              <Search />
+              <span className="hidden lg:inline">Search…</span>
+              <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
+                {PALETTE_KEY}
+              </kbd>
+            </Button>
             <Button
               variant="outline"
               size="icon-lg"
@@ -111,6 +180,11 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
             {view?.title}
           </h2>
         </div>
+        {/* Not kept mounted, unlike the others: it reads the world afresh on each visit anyway,
+            and reads nothing while hidden. */}
+        <TabsContent value="home">
+          <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
+        </TabsContent>
         <TabsContent value="map" keepMounted>
           <MapView connection={connection} active={isActive('map')} />
         </TabsContent>
@@ -125,9 +199,15 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
         </TabsContent>
       </main>
       <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
+      <CommandPalette
+        connection={connection}
+        open={showPalette}
+        onOpenChange={setShowPalette}
+        onShowShortcuts={() => setShowShortcuts(true)}
+        onDisconnect={onDisconnect}
+      />
     </Tabs>
     </div>
-    </WatchListProvider>
-    </WorldChangesProvider>
+    </>
   )
 }

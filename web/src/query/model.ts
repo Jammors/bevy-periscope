@@ -1,4 +1,4 @@
-import { stringifyJson } from '@/brp/json'
+import { parseJson, stringifyJson } from '@/brp/json'
 import type { QueryRow } from '@/brp/world'
 
 export const OPERATORS = ['=', '!=', '<', '<=', '>', '>=', 'contains'] as const
@@ -22,6 +22,73 @@ export type Query = {
 }
 
 export const EMPTY_QUERY: Query = { columns: [], with: [], without: [], has: [], filters: [] }
+
+const LIST_KEYS = ['columns', 'with', 'without', 'has'] as const
+
+/** Writes a query as short JSON, leaving out empty lists, for a link or for storage. */
+export function encodeQuery(query: Query) {
+  return stringifyJson(
+    Object.fromEntries(
+      Object.entries(query).filter(([, value]) => !Array.isArray(value) || value.length > 0),
+    ),
+  )
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+function isField(value: unknown): value is Field {
+  const field = value as Partial<Field> | null
+  return typeof field === 'object' && field !== null && isText(field.component) && isText(field.path)
+}
+
+function isFilter(value: unknown): value is ValueFilter {
+  const filter = value as Partial<ValueFilter>
+  return (
+    isField(value) &&
+    OPERATORS.includes(filter.operator as Operator) &&
+    isText(filter.value)
+  )
+}
+
+/** Reads a query that `encodeQuery` wrote, or returns undefined if it isn't one. */
+export function decodeQuery(text: string): Query | undefined {
+  let parsed: unknown
+  try {
+    parsed = parseJson(text)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return undefined
+  }
+  const raw = parsed as Record<string, unknown>
+  const query: Query = { ...EMPTY_QUERY }
+  for (const key of LIST_KEYS) {
+    const list = raw[key] ?? []
+    if (!Array.isArray(list) || !list.every(isText)) {
+      return undefined
+    }
+    query[key] = list
+  }
+  const filters = raw.filters ?? []
+  if (!Array.isArray(filters) || !filters.every(isFilter)) {
+    return undefined
+  }
+  query.filters = filters
+  if (raw.sort !== undefined) {
+    const descending = (raw.sort as Partial<Sort> | null)?.descending
+    if (!isField(raw.sort) || typeof descending !== 'boolean') {
+      return undefined
+    }
+    query.sort = { component: raw.sort.component, path: raw.sort.path, descending }
+  }
+  return query
+}
+
+/** A query for the entities with a component, showing it as a column if its values can be read. */
+export function entitiesWith(typePath: string, readable: boolean): Query {
+  return { ...EMPTY_QUERY, with: [typePath], columns: readable ? [typePath] : [] }
+}
 
 /** BRP can't filter or sort on values, so these queries must fetch them all. */
 export function needsAllValues(query: Query) {

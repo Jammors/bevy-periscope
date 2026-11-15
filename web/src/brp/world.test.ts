@@ -6,6 +6,7 @@ import {
   describeAddError,
   describeReadError,
   displayValue,
+  duplicateEntity,
   entityLabel,
   findResources,
   inspectEntity,
@@ -14,6 +15,9 @@ import {
   listHierarchy,
   listResources,
   loadResources,
+  parseEntityJson,
+  parseEntityLabel,
+  spawnComponents,
   writeValue,
 } from './world'
 
@@ -363,5 +367,108 @@ describe('entityLabel', () => {
 
   test('decodes a generation too large for a number', () => {
     expect(entityLabel((1n << 53n) + 4294967258n)).toBe('37v2097152')
+  })
+})
+
+describe('parseEntityLabel', () => {
+  test('reads back what entityLabel writes', () => {
+    for (const id of [4294967258, 4294967295, 2 * 2 ** 32 + 4294967258, (1n << 53n) + 4294967258n]) {
+      expect(parseEntityLabel(entityLabel(id))).toBe(id)
+    }
+  })
+
+  test('refuses anything else', () => {
+    expect(parseEntityLabel('37')).toBeUndefined()
+    expect(parseEntityLabel('v0')).toBeUndefined()
+    expect(parseEntityLabel('37v0x')).toBeUndefined()
+    expect(parseEntityLabel(`${2 ** 32}v0`)).toBeUndefined()
+  })
+})
+
+describe('duplicateEntity', () => {
+  const components = {
+    'bevy_ecs::name::Name': 'Player',
+    'game::Health': { current: 10 },
+    'bevy_ecs::hierarchy::Children': [1, 2],
+  }
+
+  test('spawns a renamed copy without the children', async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_components': Object.keys(components),
+        'world.get_components': { components, errors: {} },
+        'world.spawn_entity': { entity: 77 },
+      },
+    })
+
+    expect(await duplicateEntity(client, 5)).toEqual({ entity: 77, skipped: [] })
+    expect(client.params.at(-1)).toEqual({
+      components: { 'bevy_ecs::name::Name': 'Player (copy)', 'game::Health': { current: 10 } },
+    })
+  })
+
+  test('adds components one at a time when the app refuses one', async () => {
+    const calls: [string, unknown][] = []
+    const client: BrpClient = {
+      call: async <T,>(method: string, params?: unknown) => {
+        calls.push([method, params])
+        const sent = (params as { components?: Record<string, unknown> })?.components ?? {}
+        if (method === 'world.list_components') return Object.keys(components) as T
+        if (method === 'world.get_components') return { components, errors: {} } as T
+        if (method === 'world.spawn_entity') {
+          if ('game::Health' in sent) throw new BrpError(-1, 'Unknown component type')
+          return { entity: 77 } as T
+        }
+        if (method === 'world.insert_components' && 'game::Health' in sent) {
+          throw new BrpError(-1, 'Unknown component type')
+        }
+        return null as T
+      },
+      callAll: async () => [],
+      watch: async () => {},
+    }
+
+    expect(await duplicateEntity(client, 5)).toEqual({ entity: 77, skipped: ['game::Health'] })
+    expect(calls.filter(([method]) => method === 'world.insert_components')).toHaveLength(2)
+  })
+
+  test("won't copy an entity that holds a resource", async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_components': ['bevy_ecs::resource::IsResource'],
+        'world.get_components': { components: { 'bevy_ecs::resource::IsResource': [] }, errors: {} },
+      },
+    })
+
+    await expect(duplicateEntity(client, 5)).rejects.toThrow('resources')
+  })
+})
+
+describe('spawnComponents', () => {
+  test("leaves out children and a resource's mark", async () => {
+    const client = fakeClient({ call: { 'world.spawn_entity': { entity: 8 } } })
+
+    await spawnComponents(client, {
+      'game::Health': { current: 1 },
+      'bevy_ecs::hierarchy::Children': [1],
+      'bevy_ecs::resource::IsResource': [],
+    })
+
+    expect(client.params).toEqual([{ components: { 'game::Health': { current: 1 } } }])
+  })
+})
+
+describe('parseEntityJson', () => {
+  test('reads components keyed by type path, keeping large entity IDs', () => {
+    expect(parseEntityJson('{"game::Owner": 18446744069414584321}')).toEqual({
+      'game::Owner': 18446744069414584321n,
+    })
+  })
+
+  test('explains what it needs', () => {
+    expect(() => parseEntityJson('{')).toThrow('not valid JSON')
+    expect(() => parseEntityJson('[1]')).toThrow('JSON object of components')
+    expect(() => parseEntityJson('"Player"')).toThrow('JSON object of components')
+    expect(() => parseEntityJson('{}')).toThrow('no components')
   })
 })

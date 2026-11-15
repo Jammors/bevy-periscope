@@ -201,6 +201,17 @@
   animation: ps-pulse 2.4s ease-out infinite;
 }
 
+/* A value that just changed lights up, then fades back, so live changes catch the eye. */
+@keyframes ps-changed {
+  from { background-color: color-mix(in oklab, var(--primary) 30%, transparent); }
+  to { background-color: transparent; }
+}
+
+.ps-changed {
+  border-radius: 3px;
+  animation: ps-changed 1.4s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0s !important;
