@@ -14,10 +14,13 @@ Periscope is a static web app that talks directly to your app through the [Bevy 
 
 - **Map:** see your world as a hierarchy, by archetype, as a spatial map, as system data flow, or on a 3D globe.
 - **Entities and resources:** browse, search and sort them, and inspect their values. Your own entities are listed apart from Bevy's resource holders, systems and observers. The inspector follows the selected entity or resource live, and **Live** keeps the entity list up to date.
-- **Query:** build a query one component at a time, with `with`, `without` and value filters, and paged results that can refresh live.
+- **Query:** build a query one component at a time, with `with`, `without` and value filters, and paged results that can refresh live. Save a query by name to run it again later. Saved queries are kept for each app.
 - **Watch:** pin entities, components and resources to a sidebar that stays live on every tab, where you can also edit them. Pins are kept for each app.
-- **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn and despawn entities.
-- **Keyboard:** move through tables and the inspector with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`. Pin with `p`, edit with `e`, and delete with `d` after confirming with `y`. Switch tabs with `1` to `4`, and press `?` for every shortcut.
+- **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn, duplicate and despawn entities. Values light up when they change, and numbers count to their new value.
+- **Copy:** copy a component, resource or whole entity as JSON, from its copy button or with `y`.
+- **Search everything:** `Ctrl K` (`⌘K` on a Mac) opens one search across entities, resources, components, saved queries, views and commands.
+- **Links:** the URL keeps the open tab, the selected entity or resource, the map view and the query, so reloading, Back and bookmarks all work.
+- **Keyboard:** move through tables and the inspector with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`. Pin with `p`, edit with `e`, copy with `y`, and delete with `d` after confirming with `y`. Switch tabs with `1` to `4`, and press `?` for every shortcut.
 - **Reconnect:** Periscope remembers the last app it connected to, notices when your app stops, and reloads when it comes back.
 
 Features your app's BRP doesn't offer are hidden, based on `rpc.discover`.

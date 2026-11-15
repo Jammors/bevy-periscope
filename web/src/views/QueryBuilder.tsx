@@ -43,6 +43,8 @@ function validate(registry: Registry, query: Query) {
 
 type QueryBuilderProps = {
   connection: Connection
+  /** The query to start from, such as one opened from a link or a saved query. */
+  initial?: Query
   onRun: (query: Query) => void
 }
 
@@ -50,11 +52,11 @@ type QueryBuilderProps = {
  * Builds a query one component at a time: pick a component, then say what to do
  * with it. Everything stays in one column, so the eye doesn't have to travel.
  */
-export function QueryBuilder({ connection, onRun }: QueryBuilderProps) {
+export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) {
   const { registry } = connection
   const inputId = useId()
   const fieldsId = useId()
-  const [draft, setDraft] = useState<Query>(EMPTY_QUERY)
+  const [draft, setDraft] = useState<Query>(initial ?? EMPTY_QUERY)
   const [text, setText] = useState('')
   const [unknown, setUnknown] = useState<string>()
   const [picked, setPicked] = useState<string>()

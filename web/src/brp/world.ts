@@ -191,6 +191,44 @@ export async function spawnEntity(client: BrpClient, name: string) {
   return entity
 }
 
+/** Appended to a duplicate's Name, so it can be told apart from the original. */
+const COPY_SUFFIX = ' (copy)'
+
+/**
+ * Spawns a copy of an entity with every component BRP can read. Children are left out,
+ * since inserting them would take them from the original. Components the app refuses
+ * are added one at a time, so one bad component doesn't stop the rest, and are returned.
+ */
+export async function duplicateEntity(client: BrpClient, entity: EntityId) {
+  const { components } = await inspectEntity(client, entity)
+  if (IS_RESOURCE in components) {
+    throw new Error("This entity holds one of the app's resources, which can't be copied.")
+  }
+  const copied = Object.fromEntries(
+    Object.entries(components)
+      .filter(([typePath]) => typePath !== CHILDREN_COMPONENT)
+      .map(([typePath, value]) => [
+        typePath,
+        typePath === NAME_COMPONENT && typeof value === 'string' ? value + COPY_SUFFIX : value,
+      ]),
+  )
+  try {
+    const { entity: copy } = await client.call<{ entity: EntityId }>('world.spawn_entity', {
+      components: copied,
+    })
+    return { entity: copy, skipped: [] as string[] }
+  } catch {
+    const { entity: copy } = await client.call<{ entity: EntityId }>('world.spawn_entity', {
+      components: {},
+    })
+    const skipped: string[] = []
+    for (const [typePath, value] of Object.entries(copied)) {
+      await insertComponent(client, copy, typePath, value).catch(() => skipped.push(typePath))
+    }
+    return { entity: copy, skipped }
+  }
+}
+
 /** Despawns an entity, unless it holds a resource. Checking first costs one small request. */
 export async function despawnEntity(client: BrpClient, entity: EntityId) {
   const components = await client.call<string[]>('world.list_components', { entity })
@@ -214,6 +252,10 @@ export async function removeComponent(client: BrpClient, entity: EntityId, compo
     throw new Error(RESOURCE_ENTITY_ERROR)
   }
   return client.call('world.remove_components', { entity, components: [component] })
+}
+
+export async function readResource(client: BrpClient, resource: string) {
+  return (await client.call<{ value: unknown }>('world.get_resources', { resource })).value
 }
 
 export function insertResource(client: BrpClient, resource: string, value: unknown) {
@@ -293,4 +335,21 @@ export function entityLabel(id: EntityId) {
   const bits = BigInt(id)
   const index = INDEX_MASK - (bits & INDEX_MASK)
   return `${index}v${bits >> INDEX_BITS}`
+}
+
+const ENTITY_LABEL = /^(\d+)v(\d+)$/
+
+/** Reads an entity written like `37v0`, as `entityLabel` writes it. */
+export function parseEntityLabel(text: string): EntityId | undefined {
+  const match = ENTITY_LABEL.exec(text)
+  if (!match) {
+    return undefined
+  }
+  const [index, generation] = [BigInt(match[1]), BigInt(match[2])]
+  if (index > INDEX_MASK || generation > INDEX_MASK) {
+    return undefined
+  }
+  const bits = (generation << INDEX_BITS) | (INDEX_MASK - index)
+  // A number when it fits, like the IDs BRP sends, so the two compare equal.
+  return bits <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(bits) : bits
 }

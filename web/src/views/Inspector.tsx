@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, CopyPlus } from 'lucide-react'
 import {
   describeReadError,
   despawnEntity,
   displayValue,
+  duplicateEntity,
   entityLabel,
   insertComponent,
   inspectEntity,
@@ -16,7 +17,9 @@ import {
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
+import { CopyButton } from '@/components/CopyButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
+import { ChangingText } from '@/components/ValueView'
 import { WatchButton } from '@/components/WatchPanel'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
@@ -26,6 +29,8 @@ import { valuePreview } from '@/lib/preview'
 import { useEntityWatch } from '@/lib/useEntityWatch'
 import { despawnPrompt } from '@/lib/prompts'
 import { useLoad } from '@/lib/useLoad'
+import { useCopy } from '@/lib/useCopy'
+import { useToast } from '@/lib/toast'
 import { useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
@@ -52,6 +57,8 @@ type InspectorProps = {
   /** Whether this inspector is on screen, and so worth watching live. */
   active: boolean
   onDespawned?: () => void
+  /** Called with the copy Duplicate spawned, so the page can open it. */
+  onDuplicated?: (entity: EntityId) => void
   /** Called on h or ← from a closed component, to go back to the list beside the inspector. */
   onBack?: () => void
 }
@@ -86,6 +93,7 @@ type ComponentRowProps = {
   onEditingChange: (editing: boolean) => void
   canRemove: boolean
   onChanged: () => void
+  onCopy: () => void
   rowProps: ReturnType<typeof useRowNavigation>['rowProps']
 }
 
@@ -113,9 +121,12 @@ function ComponentRow(props: ComponentRowProps) {
               {name}
             </CardTitle>
             {!open && (
-              <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
-                {valuePreview(display)}
-              </span>
+              // Keyed by entity, so moving to another entity isn't taken for a change.
+              <ChangingText
+                key={String(entity)}
+                text={valuePreview(display)}
+                className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary"
+              />
             )}
           </CollapsibleTrigger>
           {methods.has('world.mutate_components') && (
@@ -131,12 +142,15 @@ function ComponentRow(props: ComponentRowProps) {
               }}
             />
           )}
+          <CopyButton name={name} onCopy={props.onCopy} />
           <WatchButton item={watchItem(entity, entityName, typePath, name)} />
         </div>
         {/* Stays mounted, so collapsing a row keeps any unsaved edit. */}
         <CollapsibleContent keepMounted>
           <CardContent className="px-5 pt-1 pb-3">
             <EditableValue
+              // Keyed by entity, so values don't light up as changed when moving between entities.
+              key={String(entity)}
               client={client}
               registry={registry}
               target={{ entity, component: typePath }}
@@ -183,7 +197,8 @@ function isEngineType(typePath: string) {
   return isEngineCrate(typePath.split('::')[0])
 }
 
-export function Inspector({ connection, entity, active, onDespawned, onBack }: InspectorProps) {
+export function Inspector(props: InspectorProps) {
+  const { connection, entity, active, onDespawned, onDuplicated, onBack } = props
   const { client, registry, methods } = connection
   const load = useCallback(() => inspectEntity(client, entity), [client, entity])
   const details = useLoad(load)
@@ -208,6 +223,9 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
   const [removing, setRemoving] = useState<string>()
   const [filter, setFilter] = useState('')
   const { toggle } = useWatchList()
+  const copy = useCopy()
+  const toast = useToast()
+  const [duplicating, setDuplicating] = useState(false)
 
   // Worked out before the early returns below, since the row keys feed a hook.
   const components = details.data?.components ?? {}
@@ -232,6 +250,31 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
     setOpen((current) => withMember(current, typePath, isOpen))
   }
 
+  function copyComponent(typePath: string) {
+    const value = entries.find(([candidate]) => candidate === typePath)?.[1]
+    void copy(shortName(registry, typePath), value)
+  }
+
+  async function duplicate() {
+    setDuplicating(true)
+    try {
+      const { entity: copied, skipped } = await duplicateEntity(client, entity)
+      notifyChange(ANY_TYPE)
+      onDuplicated?.(copied)
+      const name = entityName ?? entityLabel(entity)
+      toast(
+        skipped.length === 0
+          ? `Duplicated ${name} as ${entityLabel(copied)}`
+          : `Duplicated ${name}, without ${skipped.map((typePath) => shortName(registry, typePath)).join(', ')}`,
+        { error: skipped.length > 0 },
+      )
+    } catch (error) {
+      toast(`Couldn't duplicate: ${error instanceof Error ? error.message : String(error)}`, { error: true })
+    } finally {
+      setDuplicating(false)
+    }
+  }
+
   const { body, rowProps } = useRowNavigation<HTMLDivElement>({
     keys: [...own, ...engine].map(([typePath]) => typePath),
     onAction: (typePath, action) => {
@@ -249,6 +292,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
         }
       },
       p: (typePath) => toggle(watchItem(entity, entityName, typePath, shortName(registry, typePath))),
+      y: copyComponent,
       d: (typePath) => {
         if (canRemove) {
           setRemoving(typePath)
@@ -286,6 +330,7 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
         editing={editing.has(typePath)}
         onEditingChange={(isEditing) => setEditing((current) => withMember(current, typePath, isEditing))}
         onChanged={() => notifyChange(typePath)}
+        onCopy={() => copyComponent(typePath)}
         canRemove={canRemove}
         rowProps={rowProps}
       />
@@ -306,6 +351,23 @@ export function Inspector({ connection, entity, active, onDespawned, onBack }: I
             {watch.live && <Pill live>LIVE</Pill>}
           </div>
           <div className="flex items-center gap-1">
+            <CopyButton
+              name={entityName ?? entityLabel(entity)}
+              // Every component BRP could read, keyed by type, as world.spawn_entity takes them.
+              onCopy={() => void copy(entityName ?? entityLabel(entity), Object.fromEntries(entries))}
+            />
+            {methods.has('world.spawn_entity') && !holdsResource && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={duplicating}
+                title="Spawn a copy of this entity, without its children"
+                onClick={duplicate}
+              >
+                <CopyPlus />
+                Duplicate
+              </Button>
+            )}
             {methods.has('world.despawn_entity') && !holdsResource && (
               <ConfirmButton
                 {...despawnPrompt(entity)}

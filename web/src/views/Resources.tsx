@@ -6,12 +6,14 @@ import {
   findResources,
   insertResource,
   NO_SERDE,
+  readResource,
   removeResource,
   type Connection,
 } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
+import { CopyButton } from '@/components/CopyButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { NameSortHead } from '@/components/EntityTable'
 import { Highlight } from '@/components/Highlight'
@@ -20,8 +22,10 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useRouteParam } from '@/lib/route'
 import { isTyping, useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
+import { useCopy } from '@/lib/useCopy'
 import { useLoad } from '@/lib/useLoad'
 import { type RowAction, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchedValues } from '@/lib/useWatchedValues'
@@ -112,6 +116,7 @@ type ResourcePanelProps = {
   editing: boolean
   onEditingChange: (editing: boolean) => void
   onSaved: () => void
+  onCopy: () => void
 }
 
 /** Follows the selected resource live, by reading only that one, like the entity inspector. */
@@ -138,6 +143,7 @@ function ResourcePanel(props: ResourcePanelProps) {
                 onClick={() => props.onEditingChange(!props.editing)}
               />
             )}
+            {readable && <CopyButton name={name} onCopy={props.onCopy} />}
             {readable && <WatchButton item={item} />}
           </div>
           <p className="font-mono text-xs break-all text-text-tertiary">{resource.typePath}</p>
@@ -189,7 +195,8 @@ export function Resources({ connection, active }: { connection: Connection; acti
   }, [client])
   const resources = useLoad(load)
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<string>()
+  // In the URL, so a reload or a link opens the same resource.
+  const [selected, setSelected] = useRouteParam('resources', 'resource')
   const [adding, setAdding] = useState(false)
   // A to Z by default, since the app lists resources in no useful order.
   const [order, setOrder] = useState<NameOrder>('asc')
@@ -222,11 +229,24 @@ export function Resources({ connection, active }: { connection: Connection; acti
     setExpanded((current) => ({ ...current, [crate]: open }))
   }
 
+  // A resource opened from elsewhere, like the palette or a link, opens its crate, once.
+  const [placed, setPlaced] = useState<string>()
+  if (selected !== undefined && selected !== placed) {
+    const group = groups.find((candidate) => candidate.items.some(({ typePath }) => typePath === selected))
+    if (group) {
+      setPlaced(selected)
+      if (!isOpen(group)) {
+        setOpen(group.crate, true)
+      }
+    }
+  }
+
   const keys = groups.flatMap((group) => [
     crateKey(group.crate),
     ...(isOpen(group) ? group.items.map(({ typePath }) => typePath) : []),
   ])
   const { toggle } = useWatchList()
+  const copy = useCopy()
   useShortcuts({ r: resources.reload }, active)
   const panel = useRef<HTMLDivElement>(null)
   const [editing, setEditing] = useState(false)
@@ -251,6 +271,12 @@ export function Resources({ connection, active }: { connection: Connection; acti
     d: (typePath) => {
       if (visible.some((candidate) => candidate.typePath === typePath) && methods.has('world.remove_resources')) {
         setRemoving(typePath)
+      }
+    },
+    y: (typePath) => {
+      const resource = visible.find((candidate) => candidate.typePath === typePath)
+      if (resource?.readable) {
+        void copy(resource.name, readResource(client, typePath))
       }
     },
   }
@@ -394,6 +420,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
               editing={editing}
               onEditingChange={setEditing}
               onSaved={resources.reload}
+              onCopy={() => resourceKeys.y(selectedResource.typePath)}
             />
           </div>
         ) : (

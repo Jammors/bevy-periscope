@@ -1,5 +1,6 @@
 import { stringifyJson } from '@/brp/json'
 import { cn } from '@/lib/utils'
+import { useChangeCount, useCountUp } from '@/lib/useValueChange'
 
 const MAX_ITEMS = 100
 
@@ -17,10 +18,32 @@ function dataColor(value: unknown) {
   }
 }
 
+/** Lights up when it changes, and a number counts to its new value. */
 function Primitive({ value }: { value: unknown }) {
+  const text = stringifyJson(value)
+  const changes = useChangeCount(text)
+  const shown = useCountUp(value, text)
   return (
-    <span className={cn('block font-mono text-xs/[18px] break-all tabular-nums', dataColor(value))}>
-      {stringifyJson(value)}
+    <span
+      // A new key restarts the animation on each change.
+      key={changes}
+      className={cn(
+        'block w-fit max-w-full font-mono text-xs/[18px] break-all tabular-nums',
+        dataColor(value),
+        changes > 0 && 'ps-changed',
+      )}
+    >
+      {shown}
+    </span>
+  )
+}
+
+/** Text that lights up when it changes, like a value in the inspector, for a preview or a cell. */
+export function ChangingText({ text, className }: { text: string; className?: string }) {
+  const changes = useChangeCount(text)
+  return (
+    <span key={changes} className={cn(className, changes > 0 && 'ps-changed')}>
+      {text}
     </span>
   )
 }

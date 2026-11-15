@@ -1,11 +1,14 @@
-import { useCallback, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
+import { Bookmark, X } from 'lucide-react'
 import { stringifyJson } from '@/brp/json'
 import {
   despawnEntity,
   entityLabel,
   type Connection,
   type EntityId,
+  inspectEntity,
   NAME_COMPONENT,
+  parseEntityLabel,
 } from '@/brp/world'
 import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
@@ -13,16 +16,22 @@ import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/Entity
 import { LiveToggle } from '@/components/LiveToggle'
 import { Pager } from '@/components/Pager'
 import { QueryChips } from '@/components/QueryChips'
+import { ChangingText } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { NameOrder } from '@/lib/sortByName'
-import type { Query } from '@/query/model'
+import { decodeQuery, encodeQuery, type Query } from '@/query/model'
 import { despawnPrompt } from '@/lib/prompts'
+import { useRouteParam } from '@/lib/route'
+import { useSavedQueries } from '@/lib/savedQueries'
+import { useCopy } from '@/lib/useCopy'
 import { LIVE_MS } from '@/lib/useLive'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
+import { cn } from '@/lib/utils'
 import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
@@ -53,17 +62,79 @@ type QueryViewProps = {
   active: boolean
 }
 
+/** Names the query being shown, to keep it in the saved list. */
+function SaveQuery({ onSave }: { onSave: (name: string) => void }) {
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+
+  if (!naming) {
+    return (
+      <Button variant="outline" size="sm" onClick={() => setNaming(true)}>
+        <Bookmark />
+        Save
+      </Button>
+    )
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (name.trim() !== '') {
+      onSave(name.trim())
+      setNaming(false)
+      setName('')
+    }
+  }
+
+  return (
+    <form className="flex items-center gap-2" onSubmit={handleSubmit}>
+      <Input
+        autoFocus
+        aria-label="Query name"
+        placeholder="Name this query"
+        className="h-8 w-48"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => event.key === 'Escape' && setNaming(false)}
+      />
+      <Button type="submit" size="sm" disabled={name.trim() === ''}>
+        Save
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setNaming(false)}>
+        Cancel
+      </Button>
+    </form>
+  )
+}
+
 export function QueryView({ connection, active }: QueryViewProps) {
   const { client, registry } = connection
-  const [query, setQuery] = useState<Query>()
+  // In the URL, so a reload, Back or a bookmark brings the query back.
+  const [encoded, setEncoded] = useRouteParam('query', 'q')
+  const query = useMemo(() => (encoded === undefined ? undefined : decodeQuery(encoded)), [encoded])
   const [run, setRun] = useState(0)
   const [requestedPage, setPage] = useState(0)
   const [live, setLive] = useState(false)
   const intervalMs = live ? LIVE_MS : 0
-  const [selected, setSelected] = useState<EntityId>()
+  const [selectedLabel, setSelectedLabel] = useRouteParam('query', 'entity')
+  const selected = selectedLabel === undefined ? undefined : parseEntityLabel(selectedLabel)
+  const setSelected = (id: EntityId | undefined) =>
+    setSelectedLabel(id === undefined ? undefined : entityLabel(id), { replace: id === undefined })
   const [nameOrder, setNameOrder] = useState<NameOrder>('none')
   // The builder folds into a summary once a query runs, until Edit opens it again.
-  const [editing, setEditing] = useState(true)
+  const [editing, setEditing] = useState(query === undefined)
+  // The query the builder holds. One arriving another way, such as Back or a saved query,
+  // starts the builder again from it.
+  const [built, setBuilt] = useState(encoded)
+  const [builderKey, setBuilderKey] = useState(0)
+  if (encoded !== built) {
+    setBuilt(encoded)
+    setBuilderKey((count) => count + 1)
+    setEditing(query === undefined)
+    setPage(0)
+  }
+  const saved = useSavedQueries()
+  const savedName = query && saved.nameOf(query)
+  const copy = useCopy()
   const { results, error, loading } = useQueryResults({
     client,
     query,
@@ -124,16 +195,36 @@ export function QueryView({ connection, active }: QueryViewProps) {
           setDespawning(row.entity)
         }
       },
+      y: (key) => {
+        const row = findRow(key)
+        if (row) {
+          const read = inspectEntity(client, row.entity).then(({ components }) => components)
+          void copy(name(row) ?? entityLabel(row.entity), read)
+        }
+      },
       ']': () => (turnPage(1) ? 'first' : undefined),
       '[': () => (turnPage(-1) ? 'first' : undefined),
     },
   })
 
   function runQuery(next: Query) {
-    setQuery(next)
+    const text = encodeQuery(next)
+    // Already in the builder, so it doesn't need starting again.
+    setBuilt(text)
+    setEncoded(text)
     setPage(0)
     setRun((count) => count + 1)
     setEditing(false)
+  }
+
+  /** Shows a saved query, running it again if it's the one already shown. */
+  function openQuery(next: Query) {
+    const text = encodeQuery(next)
+    if (text === encoded) {
+      refresh()
+    } else {
+      setEncoded(text)
+    }
   }
 
   // Every row has a Name column, so a Name picked as a column would repeat it.
@@ -151,6 +242,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
             <span className="flex-1 text-[15px] font-semibold">
               {editing ? 'Build a query' : 'Query'}
             </span>
+            {query &&
+              (savedName ? (
+                <span className="inline-flex items-center gap-1.5 text-[13px] text-text-secondary">
+                  <Bookmark className="size-3.5 fill-current text-primary" />
+                  Saved as {savedName}
+                </span>
+              ) : (
+                <SaveQuery onSave={(name) => saved.save(name, query)} />
+              ))}
             {query && (
               <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
                 {editing ? 'Hide builder' : 'Edit'}
@@ -159,9 +259,42 @@ export function QueryView({ connection, active }: QueryViewProps) {
           </>
         }
       >
+        {saved.items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+            <span className="mr-1 text-xs font-medium text-text-tertiary">Saved</span>
+            {saved.items.map((item) => (
+              <span
+                key={item.name}
+                className={cn(
+                  'inline-flex items-center rounded-full border text-[13px] transition-colors',
+                  item.name === savedName ? 'border-primary bg-accent-subtle text-foreground' : 'hover:bg-surface-hover',
+                )}
+              >
+                <button
+                  type="button"
+                  title="Run this query"
+                  className="flex items-center gap-1.5 py-1 pr-1 pl-2.5"
+                  onClick={() => openQuery(item.query)}
+                >
+                  <Bookmark className={cn('size-3.5', item.name === savedName && 'fill-current text-primary')} />
+                  {item.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Forget ${item.name}`}
+                  title="Forget this query"
+                  className="mr-1 rounded-full p-1 text-text-tertiary hover:bg-surface-hover hover:text-foreground"
+                  onClick={() => saved.remove(item.name)}
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {/* Stays mounted while folded, so the draft survives. */}
         <div hidden={!editing} className="p-5">
-          <QueryBuilder connection={connection} onRun={runQuery} />
+          <QueryBuilder key={builderKey} connection={connection} initial={query} onRun={runQuery} />
         </div>
         {!editing && query && (
           <div className="px-5 py-4">
@@ -204,6 +337,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   connection={connection}
                   entity={selected}
                   onDespawned={() => setSelected(undefined)}
+                  onDuplicated={setSelected}
                   onBack={() => focusRow(String(selected))}
                 />
               </div>
@@ -278,7 +412,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                         !canSerialize(registry, typePath) ? (
                           <span className="font-sans text-muted-foreground">Can't be read</span>
                         ) : (
-                          cellText(row.components[typePath])
+                          <ChangingText text={cellText(row.components[typePath])} />
                         )}
                       </TableCell>
                     ))}

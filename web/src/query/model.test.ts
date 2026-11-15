@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { QueryRow } from '@/brp/world'
-import { EMPTY_QUERY, matchesFilter, needsAllValues, type Operator, readField, sortRows } from './model'
+import { decodeQuery, EMPTY_QUERY, encodeQuery, matchesFilter, needsAllValues, type Operator, readField, sortRows } from './model'
 
 const HEALTH = 'game::Health'
 const FACTION = 'game::Faction'
@@ -91,5 +91,30 @@ describe('needsAllValues', () => {
     expect(
       needsAllValues({ ...EMPTY_QUERY, sort: { component: HEALTH, path: '', descending: true } }),
     ).toBe(true)
+  })
+})
+
+describe('encoded queries', () => {
+  const query = {
+    ...EMPTY_QUERY,
+    columns: [HEALTH],
+    with: [FACTION],
+    filters: [{ component: HEALTH, path: 'current', operator: '<' as Operator, value: '20' }],
+    sort: { component: HEALTH, path: 'current', descending: true },
+  }
+
+  test('come back the same, without the empty lists', () => {
+    const text = encodeQuery(query)
+    expect(text).not.toContain('without')
+    expect(decodeQuery(text)).toEqual(query)
+    expect(decodeQuery(encodeQuery(EMPTY_QUERY))).toEqual(EMPTY_QUERY)
+  })
+
+  test("aren't read from anything else", () => {
+    expect(decodeQuery('not json')).toBeUndefined()
+    expect(decodeQuery('[]')).toBeUndefined()
+    expect(decodeQuery('{"with":[1]}')).toBeUndefined()
+    expect(decodeQuery('{"filters":[{"component":"a","path":"","operator":"~","value":""}]}')).toBeUndefined()
+    expect(decodeQuery('{"sort":{"component":"a","path":""}}')).toBeUndefined()
   })
 })

@@ -6,6 +6,8 @@ import {
   listEntities,
   NAME_COMPONENT,
   despawnEntity,
+  inspectEntity,
+  parseEntityLabel,
   spawnEntity,
   type Connection,
 } from '@/brp/world'
@@ -18,11 +20,13 @@ import { SearchBar } from '@/components/SearchBar'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { paginate } from '@/lib/paginate'
+import { PAGE_SIZE, paginate } from '@/lib/paginate'
 import { despawnPrompt } from '@/lib/prompts'
+import { useRouteParam } from '@/lib/route'
 import { useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
+import { useCopy } from '@/lib/useCopy'
 import { useLoad } from '@/lib/useLoad'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
@@ -59,11 +63,17 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const notifyChange = useNotifyWorldChange()
   useRefreshOnChange(entities.reload, active, WATCHED_TYPES)
   const [requestedPage, setPage] = useState(0)
-  const [selected, setSelected] = useState<EntityId>()
+  // In the URL, so a reload or a link opens the same entity.
+  const [selectedLabel, setSelectedLabel] = useRouteParam('entities', 'entity')
+  const selected = selectedLabel === undefined ? undefined : parseEntityLabel(selectedLabel)
+  // Opening an entity is a step Back can undo. Closing one, as on despawn, isn't.
+  const setSelected = (id: EntityId | undefined) =>
+    setSelectedLabel(id === undefined ? undefined : entityLabel(id), { replace: id === undefined })
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<NameOrder>('none')
   // Your own entities by default, since Bevy's are rarely what you came to look at.
-  const [owner, setOwner] = useState<Owner>('yours')
+  const [bevy, setBevy] = useRouteParam('entities', 'bevy')
+  const owner: Owner = bevy === undefined ? 'yours' : 'bevy'
   const shown = useMemo(
     () => (list ?? []).filter(({ engine }) => (owner === 'bevy') === (engine !== undefined)),
     [list, owner],
@@ -78,10 +88,21 @@ export function Entities({ connection, active }: { connection: Connection; activ
   // loaded for the table, so searching costs the app nothing.
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
+  // An entity opened from elsewhere, like the palette or a link, brings its page into view,
+  // once the list has it. Turning the page afterwards leaves it be.
+  const [placed, setPlaced] = useState<string>()
+  if (selectedLabel !== undefined && selectedLabel !== placed) {
+    const index = matches.findIndex(({ id }) => id === selected)
+    if (index !== -1) {
+      setPlaced(selectedLabel)
+      setPage(Math.floor(index / PAGE_SIZE))
+    }
+  }
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const { toggle } = useWatchList()
+  const copy = useCopy()
   function showOwner(next: Owner) {
-    setOwner(next)
+    setBevy(next === 'bevy' ? '1' : undefined, { replace: true })
     setPage(0)
   }
   useShortcuts({ r: entities.reload, b: () => showOwner(owner === 'bevy' ? 'yours' : 'bevy') }, active)
@@ -128,6 +149,13 @@ export function Entities({ connection, active }: { connection: Connection; activ
         const row = rows.find(({ id }) => String(id) === key)
         if (row && connection.methods.has('world.despawn_entity')) {
           setDespawning(row.id)
+        }
+      },
+      y: (key) => {
+        const row = rows.find(({ id }) => String(id) === key)
+        if (row) {
+          const read = inspectEntity(client, row.id).then(({ components }) => components)
+          void copy(row.name ?? entityLabel(row.id), read)
         }
       },
       ']': () => (turnPage(1) ? 'first' : undefined),
@@ -222,6 +250,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               connection={connection}
               entity={selected}
               onDespawned={() => setSelected(undefined)}
+              onDuplicated={setSelected}
               onBack={() => focusRow(String(selected))}
             />
           </div>
