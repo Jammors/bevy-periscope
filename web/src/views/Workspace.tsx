@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { Keyboard } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Eyebrow, Pill } from '@/components/Console'
+import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchPanel } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useShortcuts } from '@/lib/shortcuts'
 import { useHeartbeat } from '@/lib/useHeartbeat'
 import { WatchListProvider } from '@/lib/watchList'
 import { WorldChangesProvider } from '@/lib/worldChanges'
@@ -35,6 +38,15 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
   const view = VIEWS.find(({ value }) => value === tab)
   // Nothing should poll or watch an app that has gone.
   const isActive = (value: string) => tab === value && !lost
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  // 1 to 4 pick the tabs in the order they're shown.
+  useShortcuts(
+    {
+      '?': () => setShowShortcuts(true),
+      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i + 1), () => setTab(value)])),
+    },
+    true,
+  )
 
   return (
     <WorldChangesProvider>
@@ -62,6 +74,15 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
           </TabsList>
           <div className="ml-auto flex items-center gap-3 md:ml-0">
             {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
+            <Button
+              variant="outline"
+              size="icon-lg"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              onClick={() => setShowShortcuts(true)}
+            >
+              <Keyboard />
+            </Button>
             <ThemeToggle />
             <Button variant="outline" onClick={onDisconnect}>
               Disconnect
@@ -107,6 +128,7 @@ export function Workspace({ connection, onReconnected, onDisconnect }: Workspace
           <QueryView connection={connection} active={isActive('query')} />
         </TabsContent>
       </main>
+      <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
     </Tabs>
     </WatchListProvider>
     </WorldChangesProvider>

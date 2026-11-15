@@ -1,7 +1,8 @@
 import { Search, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useShortcuts } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 
 type SearchBarProps = {
@@ -19,31 +20,12 @@ type SearchBarProps = {
   className?: string
 }
 
-function isTyping(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  )
-}
-
 /** Periscope's search field: tinted so it's easy to spot, and glowing while in use. */
 export function SearchBar(props: SearchBarProps) {
   const { label, placeholder, value, onChange, onEnter, onDown, shortcut, compact, className } = props
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!shortcut) {
-      return
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
-        event.preventDefault()
-        input.current?.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [shortcut])
+  useShortcuts({ '/': () => input.current?.focus() }, shortcut ?? false)
 
   return (
     <div className={cn('relative w-full', className)}>

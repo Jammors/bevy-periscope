@@ -13,10 +13,11 @@ Periscope is a static web app that talks directly to your app through the [Bevy 
 ## Features
 
 - **Map:** see your world as a hierarchy, by archetype, as a spatial map, as system data flow, or on a 3D globe.
-- **Entities and resources:** browse, search and sort them, and inspect their values. The inspector follows the selected entity or resource live, and **Live** keeps the entity list up to date. Press `/` to search and ↓ to reach the results, then move with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`.
+- **Entities and resources:** browse, search and sort them, and inspect their values. The inspector follows the selected entity or resource live, and **Live** keeps the entity list up to date.
 - **Query:** build a query one component at a time, with `with`, `without` and value filters, and paged results that can refresh live.
 - **Watch:** pin components and resources to a panel that stays live on every tab, where you can also edit them. Pins are kept for each app.
 - **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn and despawn entities.
+- **Keyboard:** move through tables with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`, pin rows with `p`, and switch tabs with `1` to `4`. Press `?` for every shortcut.
 - **Reconnect:** Periscope remembers the last app it connected to, notices when your app stops, and reloads when it comes back.
 
 Features your app's BRP doesn't offer are hidden, based on `rpc.discover`.

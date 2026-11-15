@@ -20,13 +20,14 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { useLoad } from '@/lib/useLoad'
 import { type RowAction, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { defaultValue } from '@/schema/edit'
 import { cn } from '@/lib/utils'
-import { watchKey } from '@/lib/watchList'
+import { useWatchList, watchKey } from '@/lib/watchList'
 import {
   canSerialize,
   type CrateGroup,
@@ -205,9 +206,19 @@ export function Resources({ connection, active }: { connection: Connection; acti
     crateKey(group.crate),
     ...(isOpen(group) ? group.items.map(({ typePath }) => typePath) : []),
   ])
+  const { toggle } = useWatchList()
+  useShortcuts({ r: resources.reload }, active)
   const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
     keys,
     selected,
+    rowKeys: {
+      p: (key) => {
+        const resource = visible.find(({ typePath }) => typePath === key)
+        if (resource?.readable) {
+          toggle({ kind: 'resource', resource: resource.typePath, label: resource.name })
+        }
+      },
+    },
     onAction: (key: string, action: RowAction) => {
       const group = groups.find((candidate) => crateKey(candidate.crate) === key)
       if (group) {

@@ -17,10 +17,12 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { paginate } from '@/lib/paginate'
+import { useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { useRowNavigation } from '@/lib/useRowNavigation'
+import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
 
@@ -60,6 +62,19 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const needle = search.trim().toLowerCase()
   const matches = needle ? sorted.filter(({ name }) => name?.toLowerCase().includes(needle)) : sorted
   const { rows, page, pageCount } = paginate(matches, requestedPage)
+  const { toggle } = useWatchList()
+  useShortcuts({ r: entities.reload }, active)
+
+  /** Returns whether there was a page to turn to. */
+  function turnPage(direction: 1 | -1) {
+    const next = page + direction
+    if (next < 0 || next >= pageCount) {
+      return false
+    }
+    setPage(next)
+    return true
+  }
+
   const { body: tableBody, focusFirst, rowProps } = useRowNavigation({
     keys: rows.map(({ id }) => String(id)),
     selected: selected === undefined ? undefined : String(selected),
@@ -71,13 +86,16 @@ export function Entities({ connection, active }: { connection: Connection; activ
       }
     },
     // Moving past either end of a page turns it.
-    onEdge: (direction) => {
-      const next = page + direction
-      if (next < 0 || next >= pageCount) {
-        return false
-      }
-      setPage(next)
-      return true
+    onEdge: turnPage,
+    rowKeys: {
+      p: (key) => {
+        const row = rows.find(({ id }) => String(id) === key)
+        if (row) {
+          toggle({ kind: 'entity', entity: row.id, label: row.name ?? entityLabel(row.id) })
+        }
+      },
+      ']': () => (turnPage(1) ? 'first' : undefined),
+      '[': () => (turnPage(-1) ? 'first' : undefined),
     },
   })
 

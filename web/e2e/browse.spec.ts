@@ -420,3 +420,38 @@ test('opens and closes resource crates with Vim keys', async ({ page }) => {
   await page.keyboard.press('l')
   await expect(page.getByText('Time<Fixed>', { exact: true })).toBeVisible()
 })
+
+test('? lists the shortcuts, and number keys switch tabs', async ({ page }) => {
+  await page.keyboard.press('?')
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(dialog).toContainText('Pin the row to the Watch panel')
+  // Shortcuts are off while the list is open.
+  await page.keyboard.press('3')
+  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await page.keyboard.press('3')
+  await expect(page.getByRole('tab', { name: 'Resources' })).toHaveAttribute('aria-selected', 'true')
+
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await expect(dialog).toBeVisible()
+})
+
+test('pins the focused row with p, and turns pages with brackets', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('Unit')
+  await search.press('ArrowDown')
+  const first = page.getByRole('row', { name: /Unit \d+/ }).first()
+  await expect(first).toBeFocused()
+
+  await page.keyboard.press('p')
+  await expect(first.getByRole('button', { name: /^Watch Unit \d+$/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Watching' })).toBeVisible()
+
+  await page.keyboard.press(']')
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible()
+  await expect(first).toBeFocused()
+  await page.keyboard.press('[')
+  await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible()
+})

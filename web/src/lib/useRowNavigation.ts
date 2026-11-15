@@ -12,6 +12,11 @@ type Options = {
   onAction: (key: string, action: RowAction) => string | void
   /** Called when moving past the first or last row. Returns true if it brought in more rows, such as another page. */
   onEdge?: (direction: 1 | -1) => boolean
+  /**
+   * More keys for the focused row, such as p to pin it. Returns where focus goes if the
+   * rows change, such as the first row of another page.
+   */
+  rowKeys?: Record<string, (key: string) => 'first' | 'last' | void>
 }
 
 const ACTIONS: Record<string, RowAction> = {
@@ -31,7 +36,7 @@ const GG_MS = 500
  * Arrow keys, and Vim's j, k, gg, G, h and l, for moving through a table's rows. Only one
  * row is in the tab order at a time, so Tab enters and leaves the table in one step.
  */
-export function useRowNavigation({ keys, selected, onAction, onEdge }: Options) {
+export function useRowNavigation({ keys, selected, onAction, onEdge, rowKeys }: Options) {
   const body = useRef<HTMLTableSectionElement>(null)
   const [current, setCurrent] = useState<string>()
   // A row to focus once it renders, after a crate expands or a page turns.
@@ -92,6 +97,8 @@ export function useRowNavigation({ keys, selected, onAction, onEdge }: Options) 
       focus(keys.at(-1))
     } else if (action !== undefined) {
       focus(onAction(key, action) ?? undefined)
+    } else if (rowKeys?.[event.key]) {
+      pending.current = rowKeys[event.key](key) ?? pending.current
     } else if (event.key !== 'g') {
       return
     }
