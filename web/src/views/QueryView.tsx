@@ -1,6 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { stringifyJson } from '@/brp/json'
-import { entityLabel, type Connection, type EntityId, NAME_COMPONENT } from '@/brp/world'
+import {
+  despawnEntity,
+  entityLabel,
+  type Connection,
+  type EntityId,
+  NAME_COMPONENT,
+} from '@/brp/world'
+import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { LiveToggle } from '@/components/LiveToggle'
@@ -10,8 +17,11 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { NameOrder } from '@/lib/sortByName'
 import type { Query } from '@/query/model'
+import { despawnPrompt } from '@/lib/prompts'
 import { LIVE_MS } from '@/lib/useLive'
-import { useRefreshOnChange } from '@/lib/worldChanges'
+import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
+import { useWatchList } from '@/lib/watchList'
+import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { canSerialize, shortName } from '@/schema/registry'
 import { Inspector } from '@/views/Inspector'
@@ -65,6 +75,59 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
   const refresh = useCallback(() => setRun((count) => count + 1), [])
   useRefreshOnChange(refresh, active)
+  const notifyChange = useNotifyWorldChange()
+  const { toggle } = useWatchList()
+  const inspector = useRef<HTMLDivElement>(null)
+  // The entity d asked to despawn, while its confirmation is open.
+  const [despawning, setDespawning] = useState<EntityId>()
+  const rows = results?.rows ?? []
+  const page = results?.page ?? 0
+  const pageCount = results?.pageCount ?? 1
+
+  /** Returns whether there was a page to turn to. */
+  function turnPage(direction: 1 | -1) {
+    const next = page + direction
+    if (next < 0 || next >= pageCount) {
+      return false
+    }
+    setPage(next)
+    return true
+  }
+
+  const findRow = (key: string) => rows.find(({ entity }) => String(entity) === key)
+  // The same keys as the Entities table.
+  const { body: tableBody, focusRow, rowProps } = useRowNavigation({
+    keys: rows.map(({ entity }) => String(entity)),
+    selected: selected === undefined ? undefined : String(selected),
+    onAction: (key, action) => {
+      const row = findRow(key)
+      if (!row || action === 'collapse') {
+        return
+      }
+      if (row.entity === selected) {
+        focusActiveRow(inspector.current)
+      } else {
+        setSelected(row.entity)
+      }
+    },
+    onEdge: turnPage,
+    rowKeys: {
+      p: (key) => {
+        const row = findRow(key)
+        if (row) {
+          toggle({ kind: 'entity', entity: row.entity, label: name(row) ?? entityLabel(row.entity) })
+        }
+      },
+      d: (key) => {
+        const row = findRow(key)
+        if (row && connection.methods.has('world.despawn_entity')) {
+          setDespawning(row.entity)
+        }
+      },
+      ']': () => (turnPage(1) ? 'first' : undefined),
+      '[': () => (turnPage(-1) ? 'first' : undefined),
+    },
+  })
 
   function runQuery(next: Query) {
     setQuery(next)
@@ -135,12 +198,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
             selected === undefined ? (
               <p className="p-5 text-sm text-text-secondary">Select a row to inspect it.</p>
             ) : (
-              <Inspector
-                active={active}
-                connection={connection}
-                entity={selected}
-                onDespawned={() => setSelected(undefined)}
-              />
+              <div ref={inspector}>
+                <Inspector
+                  active={active}
+                  connection={connection}
+                  entity={selected}
+                  onDespawned={() => setSelected(undefined)}
+                  onBack={() => focusRow(String(selected))}
+                />
+              </div>
             )
           }
           stats={[
@@ -189,10 +255,11 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   ))}
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody ref={tableBody}>
                 {results.rows.map((row) => (
                   <TableRow
                     key={String(row.entity)}
+                    {...rowProps(String(row.entity))}
                     data-state={row.entity === selected ? 'selected' : undefined}
                     className="cursor-pointer"
                     onClick={() => setSelected(row.entity)}
@@ -227,6 +294,19 @@ export function QueryView({ connection, active }: QueryViewProps) {
           </div>
         </Console>
       )}
+      {/* For d, which asks first, just like the inspector's Despawn button. */}
+      <ConfirmDialog
+        {...despawnPrompt(despawning ?? 0)}
+        open={despawning !== undefined}
+        onOpenChange={(isOpen) => !isOpen && setDespawning(undefined)}
+        onConfirm={() => despawnEntity(client, despawning!)}
+        onDone={() => {
+          if (despawning === selected) {
+            setSelected(undefined)
+          }
+          notifyChange(ANY_TYPE)
+        }}
+      />
     </div>
   )
 }

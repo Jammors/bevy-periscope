@@ -35,7 +35,6 @@ test('shows only resources present in the world', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
 
   await expect(page.getByText('GameClock', { exact: true })).toBeVisible()
-  await expect(page.getByText('tick')).toBeVisible()
   await expect(page.getByText('AccessibilityRequested')).toHaveCount(0)
 })
 
@@ -115,7 +114,7 @@ test('keeps an unsaved edit when a component is collapsed', async ({ page }) => 
 
 test('keeps field names and values on the same line', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
   const key = await page.getByText('tick', { exact: true }).boundingBox()
   const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
 
@@ -152,11 +151,10 @@ test('opens a resource in the inspector', async ({ page }) => {
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await expect(inspector).toContainText('Select a resource to inspect it.')
 
-  const row = page.getByRole('button', { name: /^GameClock/ })
-  await expect(row).toContainText('tick')
+  const row = page.getByRole('row', { name: /^GameClock/ })
   await row.click()
 
-  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(row).toHaveAttribute('data-state', 'selected')
   await expect(inspector.getByText(/::GameClock$/)).toBeVisible()
   await expect(inspector.getByRole('button', { name: 'Edit GameClock' })).toBeVisible()
 })
@@ -166,7 +164,7 @@ test('groups resources by crate with engine crates collapsed', async ({ page }) 
   await expect(page.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(page.getByText('Time<Fixed>', { exact: true })).toBeHidden()
 
-  await page.getByRole('button', { name: /bevy_time/ }).click()
+  await page.getByRole('row', { name: /bevy_time/ }).click()
 
   await expect(page.getByText('Time<Fixed>', { exact: true })).toBeVisible()
 })
@@ -259,7 +257,7 @@ test('refreshes the entity table live', async ({ page }) => {
 
 test('follows the open resource live', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await expect(inspector.getByText('LIVE', { exact: true })).toBeVisible()
 
@@ -269,7 +267,8 @@ test('follows the open resource live', async ({ page }) => {
 
 test('pins values to the Watch panel, which stays across tabs', async ({ page }) => {
   const panel = page.getByRole('region', { name: 'Watching' })
-  await expect(panel).toHaveCount(0)
+  // Closed, the sidebar is a strip showing how many values are pinned.
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('0')
 
   // Units come after the first page, so search for one.
   await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Unit')
@@ -277,11 +276,14 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   const pin = page.getByRole('button', { name: /^Watch Unit \d+ · Health$/ })
   await pin.click()
   await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('1')
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   await expect(panel.getByText(/^Unit \d+ · Health$/)).toBeVisible()
 
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
-  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await inspector.getByRole('button', { name: 'Watch GameClock' }).click()
   await page.getByRole('tab', { name: 'Query' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
 
@@ -292,18 +294,18 @@ test('pins values to the Watch panel, which stays across tabs', async ({ page })
   await panel.getByRole('button', { name: 'Stop watching GameClock' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Clear all' }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toContainText('Nothing pinned yet')
 })
 
 test('keeps pins after a reload', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  await page.getByRole('button', { name: /^GameClock/ }).click()
-  await page.getByRole('button', { name: 'Watch GameClock' }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).getByRole('button', { name: 'Watch GameClock' }).click()
 
   // Reloading reconnects by itself, because Periscope remembers the connection.
   await page.reload()
 
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   await expect(panel.getByText('GameClock', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
 })
@@ -324,11 +326,11 @@ test('Enter opens the only matching resource', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   const search = page.getByRole('searchbox', { name: 'Search resources' })
   await search.fill('gameclock')
-  await expect(page.getByRole('button', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
+  await expect(page.getByRole('row', { name: /^GameClock/ }).locator('mark')).toHaveText('GameClock')
 
   await search.press('Enter')
 
-  await expect(page.getByRole('button', { name: /^GameClock/ })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('row', { name: /^GameClock/ })).toHaveAttribute('data-state', 'selected')
 })
 
 test('pins a whole entity from its row', async ({ page }) => {
@@ -340,6 +342,7 @@ test('pins a whole entity from its row', async ({ page }) => {
   // Pinning doesn't select the row.
   await expect(row).not.toHaveAttribute('data-state', 'selected')
   const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
   const entity = panel.getByRole('button', { name: 'Mess Hall value' })
   await expect(entity).toContainText('ChildOf')
 
@@ -347,4 +350,157 @@ test('pins a whole entity from its row', async ({ page }) => {
   await expect(panel.getByText('Name', { exact: true })).toBeVisible()
   // Exact, since TransformTreeChanged also starts with Transform.
   await expect(panel.getByRole('button', { name: 'Edit Mess Hall · Transform', exact: true })).toBeVisible()
+})
+
+test('pins a resource from its row, and marks one that cannot be read', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const row = page.getByRole('row', { name: /^GameClock/ })
+  await row.getByRole('button', { name: 'Watch GameClock' }).click()
+
+  // Pinning doesn't select the row.
+  await expect(row).not.toHaveAttribute('data-state', 'selected')
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toContainText('tick')
+
+  // A resource without serde support can't be watched, so its row says why instead.
+  const opaque = page.getByRole('row', { name: /^NativeContext/ })
+  await expect(opaque).toContainText('OPAQUE')
+  await expect(opaque.getByRole('button')).toHaveCount(0)
+})
+
+test('moves through entities with arrow and Vim keys', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('Unit')
+  const units = page.getByRole('row', { name: /Unit \d+/ })
+
+  // ↓ leaves the search bar for the first row, and j and k move like ↓ and ↑.
+  await search.press('ArrowDown')
+  await expect(units.first()).toBeFocused()
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await page.keyboard.press('k')
+  await expect(units.nth(1)).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(units.nth(1)).toHaveAttribute('data-state', 'selected')
+
+  // G goes to the last row on the page, and moving past it turns the page.
+  await page.keyboard.press('G')
+  await page.keyboard.press('j')
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible()
+  await expect(units.first()).toBeFocused()
+
+  // gg goes back to the first row, and moving before it turns back.
+  await page.keyboard.press('k')
+  await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible()
+  await page.keyboard.press('g')
+  await page.keyboard.press('g')
+  await expect(units.first()).toBeFocused()
+})
+
+test('opens and closes resource crates with Vim keys', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('searchbox', { name: 'Search resources' }).press('ArrowDown')
+  const crate = page.getByRole('row', { name: /periscope_fixture/ })
+  await expect(crate).toBeFocused()
+
+  // The fixture's resources are sorted A to Z, so Difficulty comes first. l opens it.
+  await page.keyboard.press('j')
+  const difficulty = page.getByRole('row', { name: /^Difficulty/ })
+  await expect(difficulty).toBeFocused()
+  await page.keyboard.press('l')
+  await expect(difficulty).toHaveAttribute('data-state', 'selected')
+
+  // h backs up to the crate, and h again closes it.
+  await page.keyboard.press('h')
+  await expect(crate).toBeFocused()
+  await page.keyboard.press('h')
+  await expect(crate).toHaveAttribute('aria-expanded', 'false')
+  await expect(difficulty).toHaveCount(0)
+
+  // Engine crates start closed, and l on the last one opens it.
+  await page.keyboard.press('G')
+  const time = page.getByRole('row', { name: /bevy_time/ })
+  await expect(time).toBeFocused()
+  await page.keyboard.press('l')
+  await expect(page.getByText('Time<Fixed>', { exact: true })).toBeVisible()
+})
+
+test('? lists the shortcuts, and number keys switch tabs', async ({ page }) => {
+  await page.keyboard.press('?')
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(dialog).toContainText('Pin the row to the Watch panel')
+  // Shortcuts are off while the list is open. The page behind it is hidden from the
+  // accessibility tree, so the tab is checked once the list closes.
+  await page.keyboard.press('3')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Entities' })).toHaveAttribute('aria-selected', 'true')
+
+  await page.keyboard.press('3')
+  await expect(page.getByRole('tab', { name: 'Resources' })).toHaveAttribute('aria-selected', 'true')
+
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await expect(dialog).toBeVisible()
+})
+
+test('pins the focused row with p, and turns pages with brackets', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  await search.fill('Unit')
+  await search.press('ArrowDown')
+  const first = page.getByRole('row', { name: /Unit \d+/ }).first()
+  await expect(first).toBeFocused()
+
+  await page.keyboard.press('p')
+  await expect(first.getByRole('button', { name: /^Watch Unit \d+$/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Watching' })).toBeVisible()
+
+  await page.keyboard.press(']')
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible()
+  await expect(first).toBeFocused()
+  await page.keyboard.press('[')
+  await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible()
+})
+
+test("lists your entities apart from Bevy's own", async ({ page }) => {
+  const owner = page.getByRole('group', { name: 'Whose entities' })
+  const search = page.getByRole('searchbox', { name: 'Search entities by name' })
+  // An entity's row, not the one saying nothing matched.
+  const messHall = page.getByRole('row', { name: /^\d+v\d+ Mess Hall/ })
+  await expect(owner.getByRole('button', { name: /^Yours/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('RESOURCE', { exact: true })).toHaveCount(0)
+  // Searched for, since there are more of your entities than fit on a page.
+  await search.fill('Mess Hall')
+  await expect(messHall).toBeVisible()
+
+  // Esc clears the search, then leaves it, so b reaches the page.
+  await search.press('Escape')
+  await search.press('Escape')
+  // b switches to Bevy's: resource holders, then systems and observers BRP can't see into.
+  await page.keyboard.press('b')
+  await expect(owner.getByRole('button', { name: /^Bevy/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('RESOURCE', { exact: true }).first()).toBeVisible()
+  await search.fill('Mess Hall')
+  await expect(messHall).toHaveCount(0)
+
+  await owner.getByRole('button', { name: /^Yours/ }).click()
+  await expect(messHall).toBeVisible()
+})
+
+test('pinning keeps the page still, and w opens the Watch sidebar', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const row = page.getByRole('row', { name: /^GameClock/ })
+  const before = await row.boundingBox()
+
+  // The closed sidebar is always there, so the first pin doesn't move the page.
+  await row.getByRole('button', { name: 'Watch GameClock' }).click()
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await expect(panel.getByRole('button', { name: 'Show watched values' })).toHaveText('1')
+  expect(await row.boundingBox()).toEqual(before)
+
+  await page.keyboard.press('w')
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toBeVisible()
+  await page.keyboard.press('w')
+  await expect(panel.getByRole('button', { name: 'GameClock value' })).toHaveCount(0)
 })

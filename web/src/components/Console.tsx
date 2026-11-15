@@ -37,7 +37,8 @@ export function Console(props: ConsoleProps) {
     <section
       className={cn(
         'rounded-2xl border bg-card',
-        overflowVisible ? 'relative z-20' : 'overflow-hidden',
+        // Clip rather than hide, since hidden would stop the inspector below from sticking.
+        overflowVisible ? 'relative z-20' : 'overflow-clip',
       )}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
@@ -58,7 +59,10 @@ export function Console(props: ConsoleProps) {
               wideAside ? 'flex-[999_1_480px]' : 'flex-[1_1_360px] lg:max-w-105',
             )}
           >
-            {aside}
+            {/* Stays in view while the list beside it scrolls, and scrolls itself if it's taller than the window. */}
+            <div className="lg:sticky lg:top-4 lg:max-h-[calc(100svh-2rem)] lg:overflow-y-auto">
+              {aside}
+            </div>
           </aside>
         )}
       </div>

@@ -2,11 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
 import {
   connect,
+  despawnEntity,
   describeAddError,
   describeReadError,
   displayValue,
   entityLabel,
+  findResources,
   inspectEntity,
+  removeComponent,
   listEntities,
   listHierarchy,
   listResources,
@@ -25,6 +28,10 @@ function fakeClient({ call = {}, callAll = [] }: Handlers): BrpClient & { params
     params,
     call: async <T,>(method: string, methodParams?: unknown) => {
       params.push(methodParams)
+      // An error stands for a call that BRP rejects.
+      if (call[method] instanceof Error) {
+        throw call[method]
+      }
       return call[method] as T
     },
     callAll: async <T,>() => callAll as CallResult<T>[],
@@ -50,17 +57,59 @@ describe('connect', () => {
 })
 
 describe('listEntities', () => {
-  test('includes entities with and without a name', async () => {
-    const client = fakeClient({
-      call: {
-        'world.query': [
-          { entity: 1, components: { 'bevy_ecs::name::Name': 'Unit 0' } },
-          { entity: 2, components: {} },
-        ],
-      },
-    })
+  const NAME = 'bevy_ecs::name::Name'
+  const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+  const registry = {
+    'game::Health': { typePath: 'game::Health', shortPath: 'Health', kind: 'Struct', reflectTypes: ['Component'] },
+  }
 
-    expect(await listEntities(client)).toEqual([{ id: 1, name: 'Unit 0' }, { id: 2 }])
+  /** Answers the main query and the query for entities without any component in turn. */
+  function client(main: unknown, hidden: unknown) {
+    const fake = fakeClient({})
+    fake.call = async <T,>(_method: string, params?: unknown) => {
+      fake.params.push(params)
+      const result = (params as { filter?: unknown }).filter ? hidden : main
+      if (result instanceof Error) {
+        throw result
+      }
+      return result as T
+    }
+    return fake
+  }
+
+  test("marks Bevy's own entities, and keeps the app's whether named or not", async () => {
+    const fake = client(
+      [
+        { entity: 1, components: { [NAME]: 'Unit 0' }, has: { [IS_RESOURCE]: false } },
+        { entity: 2, components: {}, has: { [IS_RESOURCE]: false } },
+        { entity: 3, components: {}, has: { [IS_RESOURCE]: true } },
+        { entity: 4, components: {}, has: { [IS_RESOURCE]: false } },
+      ],
+      [{ entity: 4, components: {} }],
+    )
+
+    expect(await listEntities(fake, registry)).toEqual([
+      { id: 1, name: 'Unit 0' },
+      { id: 2 },
+      { id: 3, engine: 'resource' },
+      { id: 4, engine: 'hidden' },
+    ])
+    expect(fake.params).toContainEqual({ data: {}, filter: { without: ['game::Health'] } })
+  })
+
+  test('still lists entities when the app has no IsResource', async () => {
+    const fake = fakeClient({})
+    let calls = 0
+    fake.call = async <T,>(_method: string, params?: unknown) => {
+      calls++
+      if ((params as { data: { has?: unknown } }).data.has) {
+        throw new BrpError(-23402, 'Unknown component type: `bevy_ecs::resource::IsResource`')
+      }
+      return ((params as { filter?: unknown }).filter ? [] : [{ entity: 1, components: {} }]) as T
+    }
+
+    expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
+    expect(calls).toBe(3)
   })
 })
 
@@ -145,6 +194,73 @@ describe('loadResources', () => {
       entries: [{ typePath: 'game::Present', value: 3 }],
       absent: ['game::Absent'],
     })
+  })
+})
+
+describe('resource entities', () => {
+  test("won't despawn an entity that holds a resource, since Bevy would crash", async () => {
+    const client = fakeClient({
+      call: { 'world.list_components': ['game::Clock', 'bevy_ecs::resource::IsResource'] },
+    })
+
+    await expect(despawnEntity(client, 4)).rejects.toThrow('holds one of the app')
+    // Only the check went out, not the despawn.
+    expect(client.params).toEqual([{ entity: 4 }])
+  })
+
+  test('despawns any other entity', async () => {
+    const client = fakeClient({ call: { 'world.list_components': ['game::Health'] } })
+
+    await despawnEntity(client, 9)
+
+    expect(client.params).toEqual([{ entity: 9 }, { entity: 9 }])
+  })
+
+  test("won't remove IsResource", async () => {
+    const client = fakeClient({})
+
+    await expect(removeComponent(client, 4, 'bevy_ecs::resource::IsResource')).rejects.toThrow('holds one of the app')
+    expect(client.params).toEqual([])
+  })
+})
+
+describe('findResources', () => {
+  test('finds present resources with one query, without reading them', async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_resources': ['game::Absent', 'game::Clock', 'game::Opaque'],
+        'world.query': [
+          { entity: 1, components: {}, has: { 'game::Absent': false, 'game::Clock': true, 'game::Opaque': false } },
+          { entity: 2, components: {}, has: { 'game::Absent': false, 'game::Clock': false, 'game::Opaque': true } },
+          // A resource that isn't reflected, so it matches none of them.
+          { entity: 3, components: {}, has: { 'game::Absent': false, 'game::Clock': false, 'game::Opaque': false } },
+        ],
+      },
+    })
+
+    expect(await findResources(client)).toEqual({
+      present: ['game::Clock', 'game::Opaque'],
+      absent: ['game::Absent'],
+    })
+    expect(client.params[1]).toEqual({
+      data: { has: ['game::Absent', 'game::Clock', 'game::Opaque'] },
+      filter: { with: ['bevy_ecs::resource::IsResource'] },
+    })
+  })
+
+  test('reads every resource when the app keeps resources off entities', async () => {
+    const client = fakeClient({
+      call: {
+        'world.list_resources': ['game::Present', 'game::Absent'],
+        'world.query': new BrpError(-23402, 'Unknown component type: `bevy_ecs::resource::IsResource`'),
+      },
+      callAll: [
+        { ok: true, value: { value: 3 } },
+        { ok: false, error: new BrpError(-23501, 'Resource not registered: `game::Absent`') },
+      ],
+    })
+
+    expect(await findResources(client)).toEqual({ present: ['game::Present'], absent: ['game::Absent'] })
   })
 })
 

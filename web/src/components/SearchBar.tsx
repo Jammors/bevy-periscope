@@ -1,7 +1,8 @@
 import { Search, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useShortcuts } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 
 type SearchBarProps = {
@@ -10,6 +11,8 @@ type SearchBarProps = {
   value: string
   onChange: (value: string) => void
   onEnter?: () => void
+  /** Called on ↓, to move from the bar into the results. */
+  onDown?: () => void
   /** Whether `/` focuses this bar. Only one visible bar should take it. */
   shortcut?: boolean
   /** A smaller bar, for narrow panels and map overlays. */
@@ -17,31 +20,12 @@ type SearchBarProps = {
   className?: string
 }
 
-function isTyping(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  )
-}
-
 /** Periscope's search field: tinted so it's easy to spot, and glowing while in use. */
 export function SearchBar(props: SearchBarProps) {
-  const { label, placeholder, value, onChange, onEnter, shortcut, compact, className } = props
+  const { label, placeholder, value, onChange, onEnter, onDown, shortcut, compact, className } = props
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!shortcut) {
-      return
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
-        event.preventDefault()
-        input.current?.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [shortcut])
+  useShortcuts({ '/': () => input.current?.focus() }, shortcut ?? false)
 
   return (
     <div className={cn('relative w-full', className)}>
@@ -62,6 +46,9 @@ export function SearchBar(props: SearchBarProps) {
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             onEnter?.()
+          } else if (event.key === 'ArrowDown' && onDown) {
+            event.preventDefault()
+            onDown()
           } else if (event.key === 'Escape') {
             if (value) {
               onChange('')

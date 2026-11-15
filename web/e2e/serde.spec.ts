@@ -60,7 +60,10 @@ test('shows resources that exist but cannot be read', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
 
   await expect(page.getByText('NativeContext', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: /^NativeContext/ }).click()
+  await page.getByRole('row', { name: /^NativeContext/ }).click()
   await expect(page.getByText('Can\'t be read: this type has no serde support.')).toBeVisible()
+
+  // The others still read, one unreadable resource doesn't spoil them.
+  await page.getByRole('row', { name: /^ServerConfig/ }).click()
   await expect(page.getByText('maxPlayers')).toBeVisible()
 })

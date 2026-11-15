@@ -1,10 +1,16 @@
 import type { BrpClient } from '@/brp/client'
-import type { Registry } from '@/schema/registry'
+import { componentTypes, type Registry } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
 export const CHILD_OF_COMPONENT = 'bevy_ecs::hierarchy::ChildOf'
 export const CHILDREN_COMPONENT = 'bevy_ecs::hierarchy::Children'
+/** Marks the entity that holds a resource. Bevy panics if one is despawned or loses this. */
+export const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+
+const RESOURCE_ENTITY_ERROR =
+  "This entity holds one of the app's resources. Bevy crashes the app if it's despawned or loses IsResource, so Periscope doesn't send that. Change the resource on the Resources tab instead."
+
 
 /**
  * BRP reports a resource that is absent from the world in one of two ways, depending
@@ -29,7 +35,13 @@ export type Connection = {
   registry: Registry
 }
 
-export type EntitySummary = { id: EntityId; name?: string }
+/**
+ * Bevy's own entities: `resource` holds one of the app's resources, and `hidden` has no
+ * component BRP can see, which in practice means a one-shot system or an observer.
+ */
+export type EngineKind = 'resource' | 'hidden'
+
+export type EntitySummary = { id: EntityId; name?: string; engine?: EngineKind }
 
 export type HierarchyRow = EntitySummary & { parent?: EntityId }
 
@@ -66,13 +78,29 @@ export async function connect(client: BrpClient, url: string): Promise<Connectio
   return { client, url, methods, registry }
 }
 
-export async function listEntities(client: BrpClient): Promise<EntitySummary[]> {
-  const rows = await client.call<QueryRow[]>('world.query', {
-    data: { option: [NAME_COMPONENT] },
-  })
-  return rows.map(({ entity, components }) => {
+/**
+ * Lists every entity, marking Bevy's own. Resource holders come from the same query, and
+ * one more finds entities with none of the registry's components, which BRP can't show
+ * anything of. Apps without `IsResource` just get no marks.
+ */
+export async function listEntities(client: BrpClient, registry: Registry): Promise<EntitySummary[]> {
+  const without = componentTypes(registry).map(({ typePath }) => typePath)
+  const [rows, hidden] = await Promise.all([
+    client
+      .call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT], has: [IS_RESOURCE] } })
+      .catch(() => client.call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT] } })),
+    client.call<QueryRow[]>('world.query', { data: {}, filter: { without } }).catch(() => []),
+  ])
+  const hiddenIds = new Set(hidden.map(({ entity }) => String(entity)))
+
+  return rows.map(({ entity, components, has }): EntitySummary => {
     const name = components[NAME_COMPONENT]
-    return typeof name === 'string' ? { id: entity, name } : { id: entity }
+    const engine = has?.[IS_RESOURCE] ? 'resource' : hiddenIds.has(String(entity)) ? 'hidden' : undefined
+    return {
+      id: entity,
+      ...(typeof name === 'string' && { name }),
+      ...(engine && { engine }),
+    }
   })
 }
 
@@ -126,6 +154,32 @@ export async function loadResources(client: BrpClient) {
   return { entries, absent }
 }
 
+/**
+ * Which registered resources are in the world, without reading their values. Recent Bevy
+ * keeps each resource on its own entity, so one query finds them all. Older apps don't
+ * register `IsResource`, so for them this falls back to reading every resource.
+ */
+export async function findResources(client: BrpClient) {
+  const typePaths = await client.call<string[]>('world.list_resources')
+  let rows: QueryRow[]
+  try {
+    rows = await client.call<QueryRow[]>('world.query', {
+      data: { has: typePaths },
+      filter: { with: [IS_RESOURCE] },
+    })
+  } catch {
+    const { entries, absent } = await loadResources(client)
+    return { present: entries.map(({ typePath }) => typePath), absent }
+  }
+  const found = new Set(
+    rows.flatMap(({ has = {} }) => Object.keys(has).filter((typePath) => has[typePath])),
+  )
+  return {
+    present: typePaths.filter((typePath) => found.has(typePath)),
+    absent: typePaths.filter((typePath) => !found.has(typePath)),
+  }
+}
+
 export async function listResources(client: BrpClient): Promise<ResourceEntry[]> {
   return (await loadResources(client)).entries
 }
@@ -137,7 +191,12 @@ export async function spawnEntity(client: BrpClient, name: string) {
   return entity
 }
 
-export function despawnEntity(client: BrpClient, entity: EntityId) {
+/** Despawns an entity, unless it holds a resource. Checking first costs one small request. */
+export async function despawnEntity(client: BrpClient, entity: EntityId) {
+  const components = await client.call<string[]>('world.list_components', { entity })
+  if (components.includes(IS_RESOURCE)) {
+    throw new Error(RESOURCE_ENTITY_ERROR)
+  }
   return client.call('world.despawn_entity', { entity })
 }
 
@@ -150,7 +209,10 @@ export function insertComponent(
   return client.call('world.insert_components', { entity, components: { [component]: value } })
 }
 
-export function removeComponent(client: BrpClient, entity: EntityId, component: string) {
+export async function removeComponent(client: BrpClient, entity: EntityId, component: string) {
+  if (component === IS_RESOURCE) {
+    throw new Error(RESOURCE_ENTITY_ERROR)
+  }
   return client.call('world.remove_components', { entity, components: [component] })
 }
 
@@ -206,8 +268,11 @@ export function describeAddError(message: string) {
 }
 
 /** Turns BRP's message for a value it couldn't read into something readable. */
+/** Shown for a value without serde support, whether BRP said so or the registry did. */
+export const NO_SERDE = "Can't be read: this type has no serde support."
+
 export function describeReadError(message: string) {
-  return NOT_SERIALIZABLE.test(message) ? "Can't be read: this type has no serde support." : message
+  return NOT_SERIALIZABLE.test(message) ? NO_SERDE : message
 }
 
 // Room for an "Entity" column heading, even when every ID is short.
