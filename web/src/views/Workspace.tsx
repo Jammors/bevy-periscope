@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Search } from 'lucide-react'
+import { Keyboard, Search, Sparkles } from 'lucide-react'
 import type { Connection } from '@/brp/world'
+import { AskPanel } from '@/ask/AskPanel'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Eyebrow, Pill } from '@/components/Console'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
@@ -69,6 +70,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
   // Nothing should poll or watch an app that has gone.
   const isActive = (value: string) => tab === value && !lost
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showAsk, setShowAsk] = useState(false)
   const [showPalette, setShowPalette] = useState(false)
   // Ctrl+K or ⌘K, even from a search field, the way most apps open a palette.
   useEffect(() => {
@@ -85,6 +87,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
   useShortcuts(
     {
       '?': () => setShowShortcuts(true),
+      a: () => setShowAsk((shown) => !shown),
       // Home is 0, so the others keep the keys they had before it.
       ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
@@ -148,6 +151,18 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
             </Button>
             <Button
               variant="outline"
+              size="lg"
+              aria-label="Ask about your game"
+              aria-pressed={showAsk}
+              title="Ask about your game (a)"
+              className="gap-2 px-2.5 text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
+              onClick={() => setShowAsk(!showAsk)}
+            >
+              <Sparkles />
+              <span className="hidden lg:inline">Ask</span>
+            </Button>
+            <Button
+              variant="outline"
               size="icon-lg"
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts (?)"
@@ -204,9 +219,11 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
         open={showPalette}
         onOpenChange={setShowPalette}
         onShowShortcuts={() => setShowShortcuts(true)}
+        onAsk={() => setShowAsk(true)}
         onDisconnect={onDisconnect}
       />
     </Tabs>
+    <AskPanel key={connection.connectedAt} connection={connection} open={showAsk} onClose={() => setShowAsk(false)} />
     </div>
     </>
   )
