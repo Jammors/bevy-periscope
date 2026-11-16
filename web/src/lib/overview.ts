@@ -82,6 +82,7 @@ export async function loadOverview(
 export const FEATURE_METHODS: { method: string; feature: string }[] = [
   { method: 'schedule.graph', feature: 'The Systems tab' },
   { method: 'world.get_components+watch', feature: 'Live updates in the inspector' },
+  { method: 'world.list_components+watch', feature: 'Showing added and removed components live' },
   { method: 'world.mutate_components', feature: 'Editing components' },
   { method: 'world.insert_components', feature: 'Adding components' },
   { method: 'world.remove_components', feature: 'Removing components' },

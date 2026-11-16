@@ -57,7 +57,18 @@ export function EntityDetails({ connection, entity, active, showBevy, onShowBevy
   const details = useLoad(load)
   useRefreshOnChange(details.reload, active)
   const components = useMemo(() => details.data && Object.keys(details.data.components), [details.data])
-  const watch = useEntityWatch({ connection, entity, components, active, onStructureChange: details.reload })
+  const present = useMemo(
+    () => details.data && [...Object.keys(details.data.components), ...Object.keys(details.data.errors)],
+    [details.data],
+  )
+  const watch = useEntityWatch({
+    connection,
+    entity,
+    components,
+    present,
+    active,
+    onStructureChange: details.reload,
+  })
 
   if (details.status === 'failed') {
     return <p className="p-4 text-sm text-text-secondary">This entity is gone from the world.</p>

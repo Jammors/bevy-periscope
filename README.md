@@ -43,7 +43,7 @@ The Globe needs WebGL. By default it shows country outlines bundled with Perisco
 - BRP can't shorten a list, so removing list items replaces the whole component or resource. Periscope asks first if that would reset fields hidden from serde.
 - Immutable components are replaced instead of changed in place, which runs their hooks.
 - Duplicating an entity or spawning one from JSON leaves out `Children`, so no other entity loses its children. Entity references, such as `ChildOf`, are kept as they are, so JSON from another run of your app points at whichever entity has that ID now. If your app refuses a component, the others are still added, and Periscope names the ones it left out.
-- The inspector follows the components the entity had when it loaded. A component your app adds later appears after **Refresh** or a save, and a removal made outside Periscope can be missed while another tab is watching.
+- The inspector shows components your app adds or removes as it happens. Bevy hands each removal to only one watcher, so while another tab watches the same app, a removal made outside Periscope can be missed until **Refresh**.
 
 ## Asking about your game
 

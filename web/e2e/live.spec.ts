@@ -121,3 +121,29 @@ test('hides what the app does not offer', async ({ page }) => {
   await page.getByRole('tab', { name: 'Entities' }).click()
   await expect(page.getByRole('button', { name: 'Spawn entity' })).toBeHidden()
 })
+
+test('shows components added and removed outside Periscope', async ({ page, request }) => {
+  const brp = async (method: string, params: object) => {
+    const response = await request.post(BRP_URL, { data: { jsonrpc: '2.0', id: 1, method, params } })
+    return (await response.json()).result
+  }
+  const { entity } = await brp('world.spawn_entity', {
+    components: { 'bevy_ecs::name::Name': 'Live components probe' },
+  })
+  try {
+    await page.getByRole('tab', { name: 'Entities' }).click()
+    await page.getByPlaceholder('Search entities by name…').fill('Live components probe')
+    await page.getByRole('row').filter({ hasText: 'Live components probe' }).click()
+    await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
+    const seed = page.getByRole('button', { name: 'Seed details', exact: true })
+    await expect(seed).toHaveCount(0)
+
+    await brp('world.insert_components', { entity, components: { 'periscope_fixture::Seed': 7 } })
+    await expect(seed).toBeVisible()
+
+    await brp('world.remove_components', { entity, components: ['periscope_fixture::Seed'] })
+    await expect(seed).toHaveCount(0)
+  } finally {
+    await brp('world.despawn_entity', { entity })
+  }
+})

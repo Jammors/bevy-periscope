@@ -207,10 +207,15 @@ export function Inspector(props: InspectorProps) {
     () => details.data && Object.keys(details.data.components),
     [details.data],
   )
+  const present = useMemo(
+    () => details.data && [...Object.keys(details.data.components), ...Object.keys(details.data.errors)],
+    [details.data],
+  )
   const watch = useEntityWatch({
     connection,
     entity,
     components: watched,
+    present,
     active,
     onStructureChange: details.reload,
   })
