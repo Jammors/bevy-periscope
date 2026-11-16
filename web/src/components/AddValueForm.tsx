@@ -16,11 +16,13 @@ type AddValueFormProps = {
   onAdded: () => void
   /** Turns a BRP error into something clearer, when the form's owner knows how. */
   describeError?: (message: string) => string
+  /** Keeps the type and value after adding, for something sent again and again, like an event. */
+  keepValue?: boolean
 }
 
 /** Picks a type, prefills JSON from its schema, and adds it. */
 export function AddValueForm(props: AddValueFormProps) {
-  const { label, options, resolve, template, onAdd, onAdded, describeError } = props
+  const { label, options, resolve, template, onAdd, onAdded, describeError, keepValue } = props
   const id = useId()
   const [text, setText] = useState('')
   const [json, setJson] = useState('')
@@ -44,8 +46,10 @@ export function AddValueForm(props: AddValueFormProps) {
     }
     try {
       await onAdd(typePath, parseJson(json))
-      setText('')
-      setJson('')
+      if (!keepValue) {
+        setText('')
+        setJson('')
+      }
       setError(undefined)
       onAdded()
     } catch (caught) {

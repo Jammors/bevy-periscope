@@ -92,15 +92,29 @@ function referencedTypes(schema: unknown): string[] {
  * An enum depends on its active variant, such as `None`, so it is assumed readable.
  */
 export function canSerialize(registry: Registry, typePath: string, seen = new Set<string>()): boolean {
+  return serializes(registry, typePath, seen, false)
+}
+
+/** Like `canSerialize`, but an enum must serialize whichever variant it holds. */
+export function alwaysSerializes(registry: Registry, typePath: string) {
+  return serializes(registry, typePath, new Set(), true)
+}
+
+function serializes(registry: Registry, typePath: string, seen: Set<string>, everyVariant: boolean): boolean {
   const type = registry[typePath]
-  if (!type || type.kind === 'Enum' || type.reflectTypes?.includes('Serialize') || seen.has(typePath)) {
+  if (
+    !type ||
+    (type.kind === 'Enum' && !everyVariant) ||
+    type.reflectTypes?.includes('Serialize') ||
+    seen.has(typePath)
+  ) {
     return true
   }
   if (type.kind === 'Value') {
     return false
   }
   seen.add(typePath)
-  return referencedTypes(type).every((reference) => canSerialize(registry, reference, seen))
+  return referencedTypes(type).every((reference) => serializes(registry, reference, seen, everyVariant))
 }
 
 function refPath(ref: TypeRef | undefined) {

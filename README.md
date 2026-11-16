@@ -2,7 +2,7 @@
 
 # Bevy Periscope
 
-Periscope is a browser-based inspector for running [Bevy](https://bevy.org) apps. You can browse entities and resources, run queries, edit values, see which systems touch what data, and plot your world on a map, all while the app runs.
+Periscope is a browser-based inspector for running [Bevy](https://bevy.org) apps. You can browse entities and resources, run queries, edit values, watch and send events, see which systems touch what data, and plot your world on a map, all while the app runs.
 
 It's a static web app that talks to your app over the [Bevy Remote Protocol](https://docs.rs/bevy_remote) (BRP). There's no server to run alongside it and no crate to add to your app: if your app has BRP turned on, Periscope can connect to it.
 
@@ -126,6 +126,14 @@ The Globe can show each entity as its own point, group nearby entities with a co
 
 By default the Globe draws country outlines that ship with Periscope, so it works offline and contacts no map service. Set **Map** to **Detailed** for roads and place names from [OpenFreeMap](https://openfreemap.org). That needs internet access, and it requests map tiles for the area you're viewing. None of your app's data is sent.
 
+### Events
+
+Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link.
+
+You can also trigger any event type, and write messages for your systems to read. Periscope fills in a starting value from the type's schema, and keeps the form filled in so you can send it again.
+
+Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so the message form offers every type that isn't a component, resource or event, and tells you if the app rejects one. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
+
 ### Search and links
 
 `Ctrl K` (`⌘K` on macOS) opens one search across entities, resources, components, saved queries, views and commands.
@@ -140,7 +148,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | --- | --- |
 | `Ctrl K` / `⌘K` | Search everything and run commands |
 | `0` | Home |
-| `1` – `5` | Entities, Resources, Systems, Query, Visualize |
+| `1` – `6` | Entities, Resources, Systems, Query, Visualize, Events |
 | `/` | Search the current page |
 | `r` | Refresh Home, Entities or Resources |
 | `w` | Show or hide the Watch sidebar |
@@ -187,6 +195,8 @@ Some models, such as Qwen3, think before they answer. Periscope folds the thinki
 - **Immutable components:** these are replaced instead of edited in place, so their hooks run.
 - **Duplicating and pasting:** a copy leaves out `Children`, so no other entity loses its children. Other references to entities, such as `ChildOf`, are kept as they are. If you paste JSON from an earlier run of your app, those references point at whichever entity has that ID now. If your app rejects a component, Periscope adds the rest and tells you which ones it skipped.
 - **Removals across tabs:** Bevy delivers each component removal to only one watcher. If Periscope is open in more than one tab on the same app, a tab can miss a removal made by your app until you click **Refresh**.
+- **Watching events:** each watched type holds a connection open, and browsers allow about six per server, so Periscope watches up to three types at once. Periscope won't watch an event type that might not serialize, because Bevy stops the app when it observes one it can't serialize.
+- **Events Bevy keeps:** once a type has been watched, Bevy keeps collecting its events in the app, even after the watch stops, until the next watch collects them. Periscope marks these as **KEPT**. Each event's time is when Periscope received it, since BRP doesn't say when it fired. If two tabs watch the same type, each event reaches only one of them.
 - **Types without serde support:** BRP can't read or write a type that doesn't support serde, or any component or resource that holds one, even deep inside. Periscope names the fields at fault and shows the type's fields and their types, but can't show the values.
 
 ## Performance

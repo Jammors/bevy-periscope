@@ -20,6 +20,7 @@ import {
   Moon,
   Plus,
   Puzzle,
+  Radio,
   Search,
   Sparkles,
   Sun,
@@ -128,6 +129,7 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
   { tab: 'systems', label: 'Systems', icon: Workflow },
   { tab: 'query', label: 'Query', icon: ListFilter },
   { tab: 'visualize', label: 'Visualize', icon: MapIcon },
+  { tab: 'events', label: 'Events', icon: Radio },
 ]
 
 const MODE_ICONS: Record<string, LucideIcon> = {

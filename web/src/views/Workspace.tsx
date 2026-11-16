@@ -22,6 +22,7 @@ import { VisualizeView } from '@/views/map/VisualizeView'
 import { QueryView } from '@/views/QueryView'
 import { Resources } from '@/views/Resources'
 import { SystemsView } from '@/views/SystemsView'
+import { EventsView } from '@/views/EventsView'
 
 type WorkspaceProps = {
   connection: Connection
@@ -39,6 +40,7 @@ const VIEWS: { value: Tab; label: string; title: string }[] = [
   { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
   { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
+  { value: 'events', label: 'Events', title: 'What happens, as it happens.' },
 ]
 
 /** The views and everything they share, with what's open kept in the URL. */
@@ -85,12 +87,11 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
-  // 1 to 4 pick the tabs in the order they're shown.
   useShortcuts(
     {
       '?': () => setShowShortcuts(true),
       a: () => setShowAsk((shown) => !shown),
-      // Home is 0, then the rest 1 to 5 in the order they're shown.
+      // Home is 0, then the rest 1 to 6 in the order they're shown.
       ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
     true,
@@ -216,6 +217,9 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
         </TabsContent>
         <TabsContent value="visualize" keepMounted>
           <VisualizeView connection={connection} active={isActive('visualize')} />
+        </TabsContent>
+        <TabsContent value="events" keepMounted>
+          <EventsView connection={connection} active={isActive('events')} />
         </TabsContent>
       </main>
       <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
