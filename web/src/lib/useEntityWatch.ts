@@ -6,19 +6,24 @@ import type { Connection, EntityId } from '@/brp/world'
 const FLUSH_MS = 100
 
 const WATCH_VALUES = 'world.get_components+watch'
+const WATCH_LIST = 'world.list_components+watch'
 
 /** Tied to what was watched, so nothing carries over to another entity or a restarted app. */
 type Changed = { client: BrpClient; entity: EntityId; values: Record<string, unknown> }
 
 type ValueChange = { components: Record<string, unknown>; removed: string[] }
 
+type ListChange = { added: string[]; removed: string[] }
+
 type WatchOptions = {
   connection: Connection
   entity: EntityId
   /** The components to follow, once the entity has loaded. */
   components: string[] | undefined
+  /** Every component it had when loaded, including those that can't be read. */
+  present: string[] | undefined
   active: boolean
-  /** Called when a watched component is removed, or the entity stops existing. */
+  /** Called when a component is added or removed, or the entity stops existing. */
   onStructureChange: () => void
 }
 
@@ -35,6 +40,7 @@ export function useEntityWatch({
   connection,
   entity,
   components,
+  present,
   active,
   onStructureChange,
 }: WatchOptions) {
@@ -44,6 +50,8 @@ export function useEntityWatch({
   const watchValues = active && methods.has(WATCH_VALUES) && components !== undefined
   // Joined so a reload that finds the same components doesn't restart the watch.
   const list = components?.join('\n')
+  const watchList = active && methods.has(WATCH_LIST) && present !== undefined
+  const known = present?.join('\n')
 
   useEffect(() => {
     notify.current = onStructureChange
@@ -70,7 +78,7 @@ export function useEntityWatch({
     const params = { entity, components: list.split('\n') }
     client
       .watch<ValueChange>(
-        'world.get_components+watch',
+        WATCH_VALUES,
         params,
         ({ components: values, removed }) => {
           pending = { ...pending, ...values }
@@ -93,6 +101,33 @@ export function useEntityWatch({
       clearInterval(flush)
     }
   }, [client, entity, list, watchValues])
+
+  // Values don't report a component the entity gains, so its list is watched apart.
+  useEffect(() => {
+    if (!watchList || known === undefined) {
+      return
+    }
+    const stop = new AbortController()
+    const had = new Set(known.split('\n'))
+    client
+      .watch<ListChange>(
+        WATCH_LIST,
+        { entity },
+        ({ added, removed }) => {
+          // Changes from just before it loaded can come through first, and are already shown.
+          if (added.some((typePath) => !had.has(typePath)) || removed.some((typePath) => had.has(typePath))) {
+            notify.current()
+          }
+        },
+        stop.signal,
+      )
+      .catch(() => {
+        if (!stop.signal.aborted) {
+          notify.current()
+        }
+      })
+    return () => stop.abort()
+  }, [client, entity, known, watchList])
 
   return {
     live: watchValues,

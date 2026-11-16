@@ -2,10 +2,8 @@ import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'reac
 import { ChevronRight } from 'lucide-react'
 import {
   describeAddError,
-  describeReadError,
   findResources,
   insertResource,
-  NO_SERDE,
   readResource,
   removeResource,
   type Connection,
@@ -18,6 +16,7 @@ import { EditableValue, EditButton } from '@/components/EditableValue'
 import { NameSortHead } from '@/components/EntityTable'
 import { Highlight } from '@/components/Highlight'
 import { SearchBar } from '@/components/SearchBar'
+import { UnreadableValue } from '@/components/UnreadableValue'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -151,13 +150,11 @@ function ResourcePanel(props: ResourcePanelProps) {
         <CardContent>
           {/* The list doesn't read values, so this is the first read of this one. */}
           {!readable ? (
-            <p className="text-xs text-muted-foreground">{NO_SERDE}</p>
+            <UnreadableValue registry={registry} typePath={resource.typePath} />
           ) : reading === undefined ? (
             <p className="text-xs text-text-secondary">Loading…</p>
           ) : reading.error !== undefined ? (
-            <p className="text-xs break-all text-muted-foreground" title={reading.error}>
-              {describeReadError(reading.error)}
-            </p>
+            <UnreadableValue registry={registry} typePath={resource.typePath} message={reading.error} />
           ) : (
             <EditableValue
               client={client}

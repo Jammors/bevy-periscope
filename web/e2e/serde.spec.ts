@@ -42,7 +42,12 @@ test('labels unreadable components in query results and the inspector', async ({
 
   await row.click()
   const labels = page.getByText("Can't be read: this type has no serde support.")
-  await expect(labels.filter({ visible: true })).toHaveCount(2)
+  await expect(labels.filter({ visible: true })).toHaveCount(1)
+  // Telemetry itself is a plain struct, so the field holding the opaque type is named.
+  const telemetry = page.getByText('Can\'t be read: field handle (NativeHandle) has no serde support').filter({ visible: true })
+  await expect(telemetry).toBeVisible()
+  const fields = page.getByRole('definition').filter({ hasText: 'NativeHandle · no serde' }).filter({ visible: true })
+  await expect(fields).toBeVisible()
   await expect(page.getByText('Session', { exact: true })).toBeVisible()
 })
 

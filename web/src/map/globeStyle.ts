@@ -1,7 +1,6 @@
 import type { ExpressionSpecification, Map as MapLibre, StyleSpecification } from 'maplibre-gl'
-import { feature, mesh } from 'topojson-client'
-import type { GeometryCollection, Topology } from 'topojson-specification'
-import countries from 'world-atlas/countries-50m.json'
+import countries from '@/assets/world/countries-50m.json'
+import { features, sharedBorders, type TopoCollection, type Topology } from '@/map/topojson'
 
 export const ENTITY_SOURCE = 'entities'
 export const ENTITY_LAYER = 'entities'
@@ -41,9 +40,8 @@ const NOT_GROUPED: ['!', ['has', string]] = ['!', ['has', 'point_count']]
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const NOTHING_SELECTED = ''
 
-type Countries = Topology<{ countries: GeometryCollection; land: GeometryCollection }>
-
-const world = countries as unknown as Countries
+/** Natural Earth's 1:50m countries, as world-atlas prepares them. */
+const world = countries as Topology & { objects: { countries: TopoCollection; land: TopoCollection } }
 
 export function selectedFilter(key?: string) {
   return ['==', ['get', 'key'], key ?? NOTHING_SELECTED] as ['==', ['get', string], string]
@@ -107,11 +105,8 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
     version: 8,
     projection: { type: 'globe' },
     sources: {
-      land: { type: 'geojson', data: feature(world, world.objects.land) },
-      borders: {
-        type: 'geojson',
-        data: mesh(world, world.objects.countries, (a, b) => a !== b),
-      },
+      land: { type: 'geojson', data: features(world, world.objects.land) },
+      borders: { type: 'geojson', data: sharedBorders(world, world.objects.countries) },
       [ENTITY_SOURCE]: { type: 'geojson', data: EMPTY },
       // Grouped within 40 pixels, until zoomed in far enough that every point shows alone.
       [CLUSTER_SOURCE]: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 40, clusterMaxZoom: 14 },

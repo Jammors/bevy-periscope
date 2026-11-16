@@ -2,81 +2,40 @@
 
 # Bevy Periscope
 
-A locally hosted web tool for viewing, querying and editing the components and resources of a running [Bevy](https://bevy.org) app.
+Periscope is a browser-based inspector for running [Bevy](https://bevy.org) apps. You can browse entities and resources, run queries, edit values, watch and send events, see which systems touch what data, and plot your world on a map, all while the app runs.
 
-Periscope is a static web app that talks directly to your app through the [Bevy Remote Protocol](https://docs.rs/bevy_remote) (BRP). It has no backend, and your app doesn't depend on Periscope.
+It's a static web app that talks to your app over the [Bevy Remote Protocol](https://docs.rs/bevy_remote) (BRP). There's no server to run alongside it and no crate to add to your app: if your app has BRP turned on, Periscope can connect to it.
 
-**Status:** early development.
+> [!NOTE]
+> Periscope is in early development. Expect rough edges and breaking changes.
 
-![Periscope connecting to a Bevy app, then browsing entities, switching between map views, running a query and editing a component](https://jammor.com/assets/bevy-periscope/periscope-demo.gif)
+![Periscope connecting to a Bevy app, then browsing entities, switching views, running a query and editing a component](https://jammor.com/assets/bevy-periscope/periscope-demo.gif)
 
-## Features
+## Contents
 
-- **Home:** your app at a glance: how many entities have each of your components, your resources, saved queries with their matches, and any feature your app's BRP doesn't offer. Every row opens what it names.
-- **Systems:** see which systems read and write each component and resource, schedule by schedule.
-- **Visualize:** see your world as a hierarchy, by archetype, as a spatial map, or on a 3D globe or flat world map. Selecting something shows its live details in a sidebar, with a button to open it in Entities or Query.
-- **Entities and resources:** browse, search and sort them, and inspect their values. Your own entities are listed apart from Bevy's resource holders, systems and observers. The inspector follows the selected entity or resource live, and **Live** keeps the entity list up to date.
-- **Query:** build a query one component at a time, with `with`, `without` and value filters, and paged results that can refresh live. Save a query by name to run it again later. Saved queries are kept for each app. Export every match as JSON or CSV.
-- **Watch:** pin entities, components and resources to a sidebar that stays live on every tab, where you can also edit them. Pins are kept for each app.
-- **Edit:** change fields, lists, maps and enums, add and remove components and resources, and spawn, duplicate and despawn entities. Values light up when they change, and numbers count to their new value.
-- **Copy and paste:** copy a component, resource or whole entity as JSON, from its copy button or with `y`. Spawn an entity from that JSON again, in this app or another run of it, with **Spawn from JSON** or the palette.
-- **Ask:** chat with a model on your own server about your game, which it knows by its types' names. It has no tools yet, so it can't look at the world: those are planned to come from a separate MCP server. See [Asking about your game](#asking-about-your-game).
-- **Search everything:** `Ctrl K` (`⌘K` on a Mac) opens one search across entities, resources, components, saved queries, views and commands.
-- **Links:** the URL keeps the app, the open tab, the selected entity or resource, the map view and the query, so reloading, Back and bookmarks all work. A link opened in another browser connects to the app it names.
-- **Keyboard:** move through tables and the inspector with the arrow keys or Vim's `j`, `k`, `gg`, `G`, `h` and `l`. Pin with `p`, edit with `e`, copy with `y`, and delete with `d` after confirming with `y`. Go Home with `0`, switch tabs with `1` to `5`, open Ask with `a`, and press `?` for every shortcut.
-- **Reconnect:** Periscope remembers the last app it connected to, notices when your app stops, and reloads when it comes back.
+- [Getting started](#getting-started)
+- [Features](#features)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Ask: a local model for your game](#ask-a-local-model-for-your-game)
+- [Known limitations](#known-limitations)
+- [Performance](#performance)
+- [Security](#security)
+- [Development](#development)
+- [License](#license)
 
-Features your app's BRP doesn't offer are hidden, based on `rpc.discover`.
+## Getting started
 
-### Plotting positions
+### Requirements
 
-The Spatial and Globe views read positions from any component, not just `Transform`. Pick a detected source, or use **Custom…** to name a component and field.
+| | |
+| --- | --- |
+| Bevy | 0.20, with the `bevy_remote` and `http` features |
+| [Bun](https://bun.sh) | to install and run Periscope |
+| Browser | any recent one. The Globe view needs WebGL. |
 
-The Globe reads `lat` and `lng` fields by name, and takes `x` as longitude and `y` as latitude, like `geo_types::Point`. Use **Swap lat and lng** for data stored the other way round. Positions that can't be coordinates are counted under **Not plotted**, instead of being placed on the map.
+### 1. Turn on BRP in your app
 
-On the Globe, show entities one by one, grouped where they're close, with a count, or as a heat map of where they gather. Switch to a flat map to see the whole world at once. **Follow** keeps the selected entity in view as it moves, and **Measure** gives the distance between two places or entities, along the Earth's surface.
-
-The Globe needs WebGL. By default it shows country outlines bundled with Periscope, so it doesn't call a map service and works offline. Switch **Map** to **Detailed** for roads and place names from [OpenFreeMap](https://openfreemap.org), which is free and needs no key, but needs internet access and asks OpenFreeMap for the map around where you're looking. No game data is sent.
-
-### What to expect when editing
-
-- BRP can't shorten a list, so removing list items replaces the whole component or resource. Periscope asks first if that would reset fields hidden from serde.
-- Immutable components are replaced instead of changed in place, which runs their hooks.
-- Duplicating an entity or spawning one from JSON leaves out `Children`, so no other entity loses its children. Entity references, such as `ChildOf`, are kept as they are, so JSON from another run of your app points at whichever entity has that ID now. If your app refuses a component, the others are still added, and Periscope names the ones it left out.
-- The inspector follows the components the entity had when it loaded. A component your app adds later appears after **Refresh** or a save, and a removal made outside Periscope can be missed while another tab is watching.
-
-## Asking about your game
-
-Ask uses a model on your own server, through the OpenAI-compatible chat API, so nothing about your game goes to a hosted service. Periscope calls the server straight from the page.
-
-With [llama.cpp](https://github.com/ggml-org/llama.cpp), start `llama-server` with `--jinja`, which it needs for tool calls, and a model that supports them:
-
-```sh
-llama-server -m your-model.gguf --jinja --port 8080
-```
-
-With [vLLM](https://docs.vllm.ai), turn on tool calls, with the parser that fits your model, such as `hermes` for Qwen. vLLM refuses requests from any web page unless told otherwise, so allow Periscope's origin too:
-
-```sh
-vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
-  --allowed-origins '["http://localhost:5173"]'
-```
-
-Then open Ask with `a` or the Ask button, and set the server to `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. Leave the model empty to use the first one the server lists. Other OpenAI-compatible servers work too, as long as they allow requests from Periscope's page. An API key, if your server needs one, is kept in your browser and sent only to that server.
-
-Thinking models, like Qwen3, show their thinking folded away above each answer. Turn **Let the model think first** off in Ask's settings to skip it, which makes small models answer far faster. vLLM's `--reasoning-parser qwen3` sends thinking apart from the answer, but Periscope folds it either way.
-
-The model knows the names of your game's own components and resources, but has no tools, so it can't read entities or values, and is told to say so rather than guess. Tools are planned to come from a separate MCP server. Ask is ready for them: each tool call shows in the conversation, and a tool not marked read-only waits for you to allow it.
-
-## Performance
-
-BRP queries pause your app while they run. Filtering on a component's presence is cheap, but filtering or sorting on values has to fetch every matching value: on a test world of 100,000 entities, that froze the app for about half a second per query. Live queries slow down automatically to limit this, and pause when you leave the Query tab.
-
-The Spatial and Globe views read every position on each update, so they work the same way. Live updates start at 1s for up to 20,000 entities, and are off by default above that.
-
-## Set up your Bevy app
-
-Periscope targets Bevy 0.20. Enable Bevy's `bevy_remote` and `http` features, then add the remote plugins:
+Add Bevy's remote plugins, and allow Periscope's address to call the app:
 
 ```rust
 use bevy::{
@@ -97,19 +56,9 @@ fn main() {
 }
 ```
 
-The two headers let your browser call the app from Periscope's address.
+Without the two headers, the browser blocks Periscope's requests. Before you ship anything with BRP turned on, read [Security](#security).
 
-### Security
-
-BRP has no authentication, so anything that can reach the port can change your running app.
-
-- Enable BRP in development builds only.
-- Set `Access-Control-Allow-Origin` to Periscope's address, never `*`. Otherwise any website you visit can read your app's data.
-- The headers don't stop a website from sending blind write requests to an open BRP port, which is another reason to keep it out of release builds.
-
-## Run Periscope
-
-Requires [Bun](https://bun.sh).
+### 2. Run Periscope
 
 ```sh
 cd web
@@ -117,11 +66,163 @@ bun install
 bun run dev
 ```
 
-Open <http://localhost:5173> and connect. The BRP URL defaults to `http://127.0.0.1:15702`.
+Open <http://localhost:5173> and click **Connect**. The default address is `http://127.0.0.1:15702`, which is BRP's own default.
+
+Periscope remembers the last app it connected to. If the app stops, Periscope notices, and it reconnects when the app comes back.
+
+## Features
+
+Periscope asks your app which BRP methods it supports (`rpc.discover`) and hides any feature that needs a missing one. The Home page lists what's unavailable and why.
+
+### Home
+
+Home shows your app at a glance: how many entities have each of your components, which of your resources exist, and how many matches each saved query has. Click a row to open it.
+
+### Entities and resources
+
+Browse, search and sort entities and resources. Your own entities are listed separately from the ones Bevy uses for resources, systems and observers.
+
+The inspector follows the selected entity or resource live. When the app changes a value, the value is highlighted. When it adds or removes a component, the component appears or disappears. Turn on **Live** to keep the entity list itself up to date.
+
+### Query
+
+Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. Saved queries are kept per app, and you can export every match as JSON or CSV.
+
+### Editing
+
+- Change fields, lists, maps and enums in place.
+- Add and remove components and resources.
+- Spawn, duplicate and despawn entities.
+- Copy a component, resource or whole entity as JSON, and spawn a new entity from that JSON, in the same run of your app or a later one.
+
+[Known limitations](#known-limitations) covers what BRP can and can't do here.
+
+### Watch
+
+Pin entities, components and resources to a sidebar that stays visible on every tab. Pinned values update live and can be edited there. Pins are kept per app.
+
+### Systems
+
+See which systems read and write each component and resource, grouped by schedule.
+
+### Visualize
+
+Visualize shows your world in four views:
+
+- **Hierarchy:** entities as a parent and child tree.
+- **Archetypes:** entities grouped by the set of components they share.
+- **Spatial:** entities plotted by position on a 2D plane, which you can switch.
+- **Globe:** entities on a 3D globe or a flat world map.
+
+Selecting something shows its live details in a sidebar, with links to open it in Entities or Query.
+
+#### Plotting positions
+
+Spatial and Globe can read positions from any component, not only `Transform`. Pick one of the sources Periscope finds, or choose **Custom…** to name a component and field.
+
+The Globe reads fields named `lat` and `lng`. It also treats `x` as longitude and `y` as latitude, the way `geo_types::Point` stores them. If your data has them the other way round, use **Swap lat and lng**. Any value that can't be a coordinate is counted under **Not plotted** instead of being drawn in the wrong place.
+
+The Globe can show each entity as its own point, group nearby entities with a count, or draw a heat map. **Follow** keeps the selected entity in view as it moves, and **Measure** gives the distance between two points along the Earth's surface.
+
+By default the Globe draws country outlines that ship with Periscope, so it works offline and contacts no map service. Set **Map** to **Detailed** for roads and place names from [OpenFreeMap](https://openfreemap.org). That needs internet access, and it requests map tiles for the area you're viewing. None of your app's data is sent.
+
+### Events
+
+Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link.
+
+You can also trigger any event type, and write messages for your systems to read. Periscope fills in a starting value from the type's schema, and keeps the form filled in so you can send it again.
+
+Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so the message form offers every type that isn't a component, resource or event, and tells you if the app rejects one. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
+
+### Search and links
+
+`Ctrl K` (`⌘K` on macOS) opens one search across entities, resources, components, saved queries, views and commands.
+
+The URL records the connected app, the open tab, the selection, the Visualize view and the current query. That means reloading, the Back button and bookmarks all work. If you open a link in another browser, Periscope connects to the app the link names.
+
+## Keyboard shortcuts
+
+Press `?` in Periscope to see the full list. These are the main ones:
+
+| Key | Action |
+| --- | --- |
+| `Ctrl K` / `⌘K` | Search everything and run commands |
+| `0` | Home |
+| `1` – `6` | Entities, Resources, Systems, Query, Visualize, Events |
+| `/` | Search the current page |
+| `r` | Refresh Home, Entities or Resources |
+| `w` | Show or hide the Watch sidebar |
+| `a` | Show or hide Ask |
+| `j` `k` or `↓` `↑` | Next or previous row or component |
+| `gg` `G` | First or last row |
+| `l` `h` or `→` `←` | Open or close a row or component |
+| `e` | Edit |
+| `p` | Pin or unpin |
+| `y` | Copy as JSON |
+| `d` | Delete, after you confirm with `y` |
+| `[` `]` | Previous or next page |
+
+## Ask: a local model for your game
+
+Ask lets you chat about your game with a language model running on your own machine or network. Periscope uses the OpenAI-compatible chat API and calls your server straight from the browser, so nothing goes to a hosted service.
+
+At the moment the model knows the names of your game's components and resources, but it can't read entities or values. It's told to say so rather than guess. Tools that let it inspect the world are planned, and will come from a separate MCP server. Ask is already set up for them: every tool call is shown in the conversation, and any tool not marked read-only waits for your approval before it runs.
+
+### Setting up a model server
+
+**llama.cpp:** start `llama-server` with `--jinja`, which it needs for tool calls, and pick a model that supports tool calls:
+
+```sh
+llama-server -m your-model.gguf --jinja --port 8080
+```
+
+**vLLM:** turn on tool calls with the parser that matches your model, for example `hermes` for Qwen. vLLM rejects requests from web pages by default, so allow Periscope's address:
+
+```sh
+vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
+  --allowed-origins '["http://localhost:5173"]'
+```
+
+Then open Ask and set the server address: `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. If you leave the model blank, Periscope uses the first model the server lists.
+
+Other OpenAI-compatible servers work too, as long as they accept requests from Periscope's address. If your server needs an API key, the key is stored in your browser and sent only to that server.
+
+Some models, such as Qwen3, think before they answer. Periscope folds the thinking away above each answer. To skip it and get much faster answers from small models, turn off **Let the model think first** in Ask's settings.
+
+## Known limitations
+
+- **Shortening lists:** BRP can't shorten a list in place, so removing a list item replaces the whole component or resource. If that would reset fields that serde skips, Periscope asks first.
+- **Immutable components:** these are replaced instead of edited in place, so their hooks run.
+- **Duplicating and pasting:** a copy leaves out `Children`, so no other entity loses its children. Other references to entities, such as `ChildOf`, are kept as they are. If you paste JSON from an earlier run of your app, those references point at whichever entity has that ID now. If your app rejects a component, Periscope adds the rest and tells you which ones it skipped.
+- **Removals across tabs:** Bevy delivers each component removal to only one watcher. If Periscope is open in more than one tab on the same app, a tab can miss a removal made by your app until you click **Refresh**.
+- **Watching events:** each watched type holds a connection open, and browsers allow about six per server, so Periscope watches up to three types at once. Periscope won't watch an event type that might not serialize, because Bevy stops the app when it observes one it can't serialize.
+- **Events Bevy keeps:** once a type has been watched, Bevy keeps collecting its events in the app, even after the watch stops, until the next watch collects them. Periscope marks these as **KEPT**. Each event's time is when Periscope received it, since BRP doesn't say when it fired. If two tabs watch the same type, each event reaches only one of them.
+- **Types without serde support:** BRP can't read or write a type that doesn't support serde, or any component or resource that holds one, even deep inside. Periscope names the fields at fault and shows the type's fields and their types, but can't show the values.
+
+## Performance
+
+BRP requests run inside your app's frame, so a slow request pauses the app while it runs.
+
+Filtering on which components an entity has is cheap. Filtering or sorting on values is not, because every matching value has to be fetched. In a test world of 100,000 entities, one such query paused the app for about half a second. Live queries slow down on their own to limit this, and they pause when you leave the Query tab.
+
+Spatial and Globe read every position on each update, so they work the same way. Live updates start at once per second for up to 20,000 entities, and are off by default above that.
+
+## Security
+
+BRP has no authentication. Anything that can reach its port can read and change your running app.
+
+- Only turn on BRP in development builds.
+- Set `Access-Control-Allow-Origin` to Periscope's address, never `*`. With `*`, any website you visit can read your app's data.
+- That header doesn't stop a website from sending write requests it can't read the answer to. That's one more reason to keep BRP out of release builds.
 
 ## Development
 
-`fixture/` is a headless Bevy app with varied component and resource types. It's for development and tests, and it allows Periscope's origin by default.
+The repository has two parts:
+
+- `web/` is Periscope itself, built with React, TypeScript and Vite.
+- `fixture/` is a headless Bevy app with a wide mix of component and resource types, used for development and tests. It already allows Periscope's address.
+
+Run the fixture:
 
 ```sh
 cd fixture
@@ -132,17 +233,15 @@ From `web/`:
 
 ```sh
 bun run test       # unit tests
-bun run test:e2e   # browser tests, which start the dev server and fixture
+bun run test:e2e   # browser tests (start the dev server and fixture themselves)
 bun run lint
 bun run build
 ```
 
-Run `bunx playwright install chromium` once before the browser tests, and stop any fixture you started yourself, because the tests start their own.
-
-The globe tests run last, on their own, because drawing WebGL without a GPU uses a lot of CPU.
+Before the first browser test run, install Chromium with `bunx playwright install chromium`. The browser tests start their own fixture on port 15702, so stop any fixture you started yourself first. The Globe tests run last and on their own, because drawing WebGL without a GPU is CPU-heavy.
 
 ## License
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
 
-The Globe uses [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause), and country outlines from [Natural Earth](https://www.naturalearthdata.com) through [world-atlas](https://github.com/topojson/world-atlas) (ISC).
+The Globe uses [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause), and country outlines from [Natural Earth](https://www.naturalearthdata.com), as prepared by [world-atlas](https://github.com/topojson/world-atlas) (ISC). The outlines are included in `web/src/assets/world`, with world-atlas's licence.

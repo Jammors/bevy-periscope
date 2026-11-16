@@ -23,6 +23,8 @@ const DEFAULT_ENTITY_COUNT: u32 = 100;
 const DUNGEON_DEPTH: u32 = 8;
 const SWARM_SIZE: u32 = 120;
 const SCOUT_PERIOD_TICKS: u64 = 300;
+const HEARTBEAT_PERIOD_TICKS: u64 = 60;
+const SPOT_PERIOD_TICKS: u64 = 90;
 const PERISCOPE_ORIGIN: &str = "http://localhost:5173";
 
 #[derive(Component, Reflect, Default)]
@@ -253,6 +255,44 @@ enum Difficulty {
     },
 }
 
+/// Triggered about once a second, for watching events arrive.
+#[derive(Event, Reflect, Clone)]
+#[reflect(Event)]
+struct Heartbeat {
+    tick: u64,
+}
+
+/// Triggered on a unit now and then, for events that target an entity.
+#[derive(EntityEvent, Reflect, Clone)]
+#[reflect(Event)]
+struct Spotted {
+    entity: Entity,
+    by: String,
+}
+
+/// An event that serde can't handle. Bevy panics if it observes one it can't serialize,
+/// so Periscope must never offer to watch this. It's never triggered.
+#[derive(Event, Reflect)]
+#[reflect(Event)]
+struct NativeSignal {
+    handle: NativeHandle,
+}
+
+/// A message, which systems read in batches instead of observing.
+#[derive(Message, Reflect, Clone)]
+#[reflect(Message)]
+struct Announcement {
+    text: String,
+}
+
+/// The last announcement read, so writing a message over BRP has a visible effect.
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct LastAnnouncement {
+    text: String,
+    count: u32,
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let entity_count = args
@@ -276,6 +316,8 @@ fn main() {
         .init_resource::<ServerConfig>()
         .init_resource::<NativeContext>()
         .init_resource::<Weather>()
+        .init_resource::<LastAnnouncement>()
+        .add_message::<Announcement>()
         // Units spawn first, so they get the lowest entity ids and fill the first pages.
         .add_systems(
             Startup,
@@ -295,6 +337,8 @@ fn main() {
                 track_frame_time,
                 mirror_cooldowns,
                 rotate_scout,
+                emit_events,
+                read_announcements,
             ),
         )
         .run();
@@ -577,6 +621,32 @@ fn rotate_scout(mut commands: Commands, clock: Res<GameClock>, mut patrol: ResMu
             Some(commands.spawn(scout).id())
         }
     };
+}
+
+/// Triggers a heartbeat every second or so, and spots a different unit every second and a half.
+fn emit_events(mut commands: Commands, clock: Res<GameClock>, units: Query<Entity, With<Health>>) {
+    if clock.tick == 0 {
+        return;
+    }
+    if clock.tick.is_multiple_of(HEARTBEAT_PERIOD_TICKS) {
+        commands.trigger(Heartbeat { tick: clock.tick });
+    }
+    if clock.tick.is_multiple_of(SPOT_PERIOD_TICKS) {
+        let count = units.iter().len() as u64;
+        if let Some(entity) = (count > 0)
+            .then(|| units.iter().nth((clock.tick / SPOT_PERIOD_TICKS % count) as usize))
+            .flatten()
+        {
+            commands.trigger(Spotted { entity, by: "Scout".to_owned() });
+        }
+    }
+}
+
+fn read_announcements(mut messages: MessageReader<Announcement>, mut last: ResMut<LastAnnouncement>) {
+    for message in messages.read() {
+        last.text.clone_from(&message.text);
+        last.count += 1;
+    }
 }
 
 /// Places units in a loose spiral, so spatial views have a shape to show.

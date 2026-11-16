@@ -1,6 +1,6 @@
 import type { BrpClient } from '@/brp/client'
 import { parseJson } from '@/brp/json'
-import { componentTypes, type Registry } from '@/schema/registry'
+import { componentTypes, type Registry, type UnreadablePart, unreadableParts } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
 export const TRANSFORM_COMPONENT = 'bevy_transform::components::transform::Transform'
@@ -333,12 +333,32 @@ export function describeAddError(message: string) {
     : message
 }
 
-/** Turns BRP's message for a value it couldn't read into something readable. */
 /** Shown for a value without serde support, whether BRP said so or the registry did. */
 export const NO_SERDE = "Can't be read: this type has no serde support."
 
-export function describeReadError(message: string) {
-  return NOT_SERIALIZABLE.test(message) ? NO_SERDE : message
+/** BRP names the innermost type it couldn't serialize, like ``type `a::B` did not register``. */
+const UNSERIALIZED_TYPE = /type `([^`]+)` did not register/
+
+/**
+ * Why a value can't be read. Without serde support anywhere inside it, BRP refuses the
+ * whole value, so this names the fields at fault, from the registry or else BRP's message.
+ */
+export type ReadFailure =
+  | { kind: 'self' }
+  | { kind: 'fields'; parts: UnreadablePart[] }
+  | { kind: 'contains'; typePath: string }
+  | { kind: 'other'; message: string }
+
+export function readFailure(registry: Registry, typePath: string, message?: string): ReadFailure {
+  if (message !== undefined && !NOT_SERIALIZABLE.test(message)) {
+    return { kind: 'other', message }
+  }
+  const parts = unreadableParts(registry, typePath)
+  if (parts.length > 0) {
+    return parts[0].field === '' ? { kind: 'self' } : { kind: 'fields', parts }
+  }
+  const inner = message?.match(UNSERIALIZED_TYPE)?.[1]
+  return inner && inner !== typePath ? { kind: 'contains', typePath: inner } : { kind: 'self' }
 }
 
 // Room for an "Entity" column heading, even when every ID is short.
