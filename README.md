@@ -244,4 +244,4 @@ Before the first browser test run, install Chromium with `bunx playwright instal
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
 
-The Globe uses [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause), and country outlines from [Natural Earth](https://www.naturalearthdata.com) via [world-atlas](https://github.com/topojson/world-atlas) (ISC).
+The Globe uses [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause), and country outlines from [Natural Earth](https://www.naturalearthdata.com), as prepared by [world-atlas](https://github.com/topojson/world-atlas) (ISC). The outlines are included in `web/src/assets/world`, with world-atlas's licence.

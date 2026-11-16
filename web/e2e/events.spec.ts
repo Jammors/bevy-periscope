@@ -26,8 +26,11 @@ test('logs the events it watches, and keeps them in the link', async ({ page }) 
 })
 
 test("won't watch an event Bevy can't serialize", async ({ page }) => {
-  await expect(page.getByRole('checkbox', { name: 'NativeSignal' })).toBeDisabled()
-  await expect(page.getByText("Can't be watched: Bevy stops the app if it observes an event it can't serialize.")).toBeVisible()
+  const checkbox = page.getByRole('checkbox', { name: 'NativeSignal' })
+  await expect(checkbox).toBeDisabled()
+  // Bevy has one of its own too, so this looks only at NativeSignal's.
+  const item = page.getByRole('listitem').filter({ has: checkbox })
+  await expect(item.getByText("Can't be watched: Bevy stops the app if it observes an event it can't serialize.")).toBeVisible()
 })
 
 test('watches at most three types at once', async ({ page }) => {

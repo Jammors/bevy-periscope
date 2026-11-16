@@ -131,9 +131,11 @@ test('shows components added and removed outside Periscope', async ({ page, requ
     components: { 'bevy_ecs::name::Name': 'Live components probe' },
   })
   try {
+    // The list loaded on connecting, before the probe existed.
     await page.getByRole('tab', { name: 'Entities' }).click()
+    await page.keyboard.press('r')
     await page.getByPlaceholder('Search entities by name…').fill('Live components probe')
-    await page.getByRole('row').filter({ hasText: 'Live components probe' }).click()
+    await page.getByRole('cell', { name: 'Live components probe', exact: true }).click()
     await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
     const seed = page.getByRole('button', { name: 'Seed details', exact: true })
     await expect(seed).toHaveCount(0)
