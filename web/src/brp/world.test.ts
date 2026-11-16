@@ -4,7 +4,7 @@ import {
   connect,
   despawnEntity,
   describeAddError,
-  describeReadError,
+  readFailure,
   displayValue,
   duplicateEntity,
   entityLabel,
@@ -20,6 +20,7 @@ import {
   spawnComponents,
   writeValue,
 } from './world'
+import type { Registry } from '@/schema/registry'
 
 type Handlers = {
   call?: Record<string, unknown>
@@ -346,15 +347,39 @@ describe('writeValue', () => {
   })
 })
 
-describe('describeReadError', () => {
-  test('explains a missing serde implementation', () => {
-    const message = 'type `a::B` did not register the `ReflectSerialize` or `Other` type data'
+describe('readFailure', () => {
+  const missing = (typePath: string) => `type \`${typePath}\` did not register the \`ReflectSerialize\` or \`Other\` type data`
+  const registry: Registry = {
+    'a::Handle': { typePath: 'a::Handle', shortPath: 'Handle', kind: 'Value' },
+    'a::Telemetry': {
+      typePath: 'a::Telemetry',
+      shortPath: 'Telemetry',
+      kind: 'Struct',
+      properties: { handle: { type: { $ref: '#/$defs/a::Handle' } } },
+    },
+    'a::Mode': { typePath: 'a::Mode', shortPath: 'Mode', kind: 'Enum' },
+  }
 
-    expect(describeReadError(message)).toContain('no serde support')
+  test('blames the type itself when it is opaque', () => {
+    expect(readFailure(registry, 'a::Handle', missing('a::Handle'))).toEqual({ kind: 'self' })
+  })
+
+  test('names the field at fault', () => {
+    expect(readFailure(registry, 'a::Telemetry', missing('a::Handle'))).toEqual({
+      kind: 'fields',
+      parts: [{ field: 'handle', typePath: 'a::Handle' }],
+    })
+  })
+
+  test("falls back to BRP's message when the registry can't tell", () => {
+    expect(readFailure(registry, 'a::Mode', missing('a::Handle'))).toEqual({ kind: 'contains', typePath: 'a::Handle' })
   })
 
   test('leaves other messages alone', () => {
-    expect(describeReadError('Component `a::B` not present')).toBe('Component `a::B` not present')
+    expect(readFailure(registry, 'a::Telemetry', 'Component `a::B` not present')).toEqual({
+      kind: 'other',
+      message: 'Component `a::B` not present',
+    })
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canSerialize, componentTypes, groupByCrate, kindLabel, pickerGroups, matchesName, type Registry, resolveComponent, shortName } from './registry'
+import { canSerialize, componentTypes, fieldOutline, groupByCrate, kindLabel, pickerGroups, matchesName, type Registry, resolveComponent, shortName, unreadableParts } from './registry'
 
 function type(typePath: string, shortPath: string, reflectTypes: string[]) {
   return { typePath, shortPath, kind: 'Struct', reflectTypes }
@@ -189,5 +189,53 @@ describe('resolveComponent', () => {
   test('rejects ambiguous and unknown names', () => {
     expect(resolveComponent(registry, 'Tag')).toBeUndefined()
     expect(resolveComponent(registry, 'Nope')).toBeUndefined()
+  })
+})
+
+describe('unreadableParts and fieldOutline', () => {
+  const ref = (typePath: string) => ({ type: { $ref: `#/$defs/${typePath}` } })
+  const opaque: Registry = {
+    'a::Handle': { typePath: 'a::Handle', shortPath: 'Handle', kind: 'Value' },
+    'a::Seed': { typePath: 'a::Seed', shortPath: 'Seed', kind: 'Value', reflectTypes: ['Serialize'] },
+    'alloc::string::String': { typePath: 'alloc::string::String', shortPath: 'String', kind: 'Value', reflectTypes: ['Serialize'] },
+    'Vec<a::Handle>': { typePath: 'Vec<a::Handle>', shortPath: 'Vec<Handle>', kind: 'List', items: ref('a::Handle') },
+    'a::Pair': { typePath: 'a::Pair', shortPath: 'Pair', kind: 'TupleStruct', prefixItems: [ref('a::Seed'), ref('a::Handle')] },
+    'a::Telemetry': {
+      typePath: 'a::Telemetry',
+      shortPath: 'Telemetry',
+      kind: 'Struct',
+      properties: {
+        label: ref('alloc::string::String'),
+        handle: ref('a::Handle'),
+        spares: ref('Vec<a::Handle>'),
+        pair: ref('a::Pair'),
+      },
+    },
+  }
+
+  test('finds every field that has no serde support, however deep', () => {
+    expect(unreadableParts(opaque, 'a::Telemetry')).toEqual([
+      { field: 'handle', typePath: 'a::Handle' },
+      { field: 'spares[]', typePath: 'a::Handle' },
+      { field: 'pair.1', typePath: 'a::Handle' },
+    ])
+  })
+
+  test('blames an opaque type itself, and nothing in a readable one', () => {
+    expect(unreadableParts(opaque, 'a::Handle')).toEqual([{ field: '', typePath: 'a::Handle' }])
+    expect(unreadableParts(opaque, 'a::Seed')).toEqual([])
+  })
+
+  test('outlines fields with their types and whether they read', () => {
+    expect(fieldOutline(opaque, 'a::Pair')).toEqual([
+      { name: '0', typePath: 'a::Seed', readable: true },
+      { name: '1', typePath: 'a::Handle', readable: false },
+    ])
+    expect(fieldOutline(opaque, 'a::Telemetry').map(({ name, readable }) => [name, readable])).toEqual([
+      ['label', true],
+      ['handle', false],
+      ['spares', false],
+      ['pair', false],
+    ])
   })
 })

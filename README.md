@@ -187,7 +187,7 @@ Some models, such as Qwen3, think before they answer. Periscope folds the thinki
 - **Immutable components:** these are replaced instead of edited in place, so their hooks run.
 - **Duplicating and pasting:** a copy leaves out `Children`, so no other entity loses its children. Other references to entities, such as `ChildOf`, are kept as they are. If you paste JSON from an earlier run of your app, those references point at whichever entity has that ID now. If your app rejects a component, Periscope adds the rest and tells you which ones it skipped.
 - **Removals across tabs:** Bevy delivers each component removal to only one watcher. If Periscope is open in more than one tab on the same app, a tab can miss a removal made by your app until you click **Refresh**.
-- **Types without serde support:** BRP can't read or write types that don't support serde. Periscope lists them but can't show their values.
+- **Types without serde support:** BRP can't read or write a type that doesn't support serde, or any component or resource that holds one, even deep inside. Periscope names the fields at fault and shows the type's fields and their types, but can't show the values.
 
 ## Performance
 

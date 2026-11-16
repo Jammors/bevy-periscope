@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ChevronRight, CopyPlus } from 'lucide-react'
 import {
-  describeReadError,
   despawnEntity,
   displayValue,
   duplicateEntity,
@@ -19,6 +18,7 @@ import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { CopyButton } from '@/components/CopyButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
+import { UnreadableValue } from '@/components/UnreadableValue'
 import { ChangingText } from '@/components/ValueView'
 import { WatchButton } from '@/components/WatchPanel'
 import { SearchBar } from '@/components/SearchBar'
@@ -417,9 +417,7 @@ export function Inspector(props: InspectorProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5 pb-3">
-            <p className="text-xs break-all text-muted-foreground" title={error.message}>
-              {describeReadError(error.message)}
-            </p>
+            <UnreadableValue registry={registry} typePath={typePath} message={error.message} />
           </CardContent>
         </Card>
       ))}

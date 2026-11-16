@@ -103,6 +103,64 @@ export function canSerialize(registry: Registry, typePath: string, seen = new Se
   return referencedTypes(type).every((reference) => canSerialize(registry, reference, seen))
 }
 
+function refPath(ref: TypeRef | undefined) {
+  return ref?.type?.$ref?.replace('#/$defs/', '')
+}
+
+/** One field that stops BRP reading a type, such as `handle` holding a `NativeHandle`. */
+export type UnreadablePart = {
+  /** Where it sits, like `handle`, `0` or `slots[]`, or empty for the type itself. */
+  field: string
+  typePath: string
+}
+
+/**
+ * The fields that make a type unreadable, found from the registry like
+ * `canSerialize`. Fields are joined with dots, and `[]` stands for any element
+ * of a list, set or map. Enums are skipped, since their active variant decides.
+ */
+export function unreadableParts(registry: Registry, typePath: string): UnreadablePart[] {
+  const found: UnreadablePart[] = []
+  function walk(field: string, current: string, seen: Set<string>) {
+    const type = registry[current]
+    if (!type || type.kind === 'Enum' || type.reflectTypes?.includes('Serialize') || seen.has(current)) {
+      return
+    }
+    if (type.kind === 'Value') {
+      found.push({ field, typePath: current })
+      return
+    }
+    const inner = new Set(seen).add(current)
+    const visit = (name: string, ref: TypeRef | undefined) => {
+      const next = refPath(ref)
+      if (next) {
+        walk(name, next, inner)
+      }
+    }
+    for (const [name, ref] of Object.entries(type.properties ?? {})) {
+      visit(field ? `${field}.${name}` : name, ref)
+    }
+    type.prefixItems?.forEach((ref, i) => visit(field ? `${field}.${i}` : String(i), ref))
+    visit(`${field}[]`, type.items)
+    visit(`${field}[]`, type.valueType)
+  }
+  walk('', typePath, new Set())
+  return found
+}
+
+/** A struct's or tuple struct's fields and their types, for showing its shape without values. */
+export function fieldOutline(registry: Registry, typePath: string) {
+  const type = registry[typePath]
+  const fields: [string, TypeRef][] = [
+    ...Object.entries(type?.properties ?? {}),
+    ...(type?.prefixItems ?? []).map((ref, i): [string, TypeRef] => [String(i), ref]),
+  ]
+  return fields.map(([name, ref]) => {
+    const fieldType = refPath(ref)
+    return { name, typePath: fieldType, readable: fieldType === undefined || canSerialize(registry, fieldType) }
+  })
+}
+
 /** Registered component types, sorted by short name. Resources also reflect as components. */
 export function componentTypes(registry: Registry) {
   return Object.values(registry)
