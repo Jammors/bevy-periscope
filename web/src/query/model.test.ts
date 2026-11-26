@@ -35,6 +35,22 @@ describe('readField', () => {
   })
 })
 
+describe('suggested fields on serde-renamed values', () => {
+  // Loadout has #[serde(rename_all = "camelCase")], so BRP reports serde's names.
+  const loadout = row(4, { 'game::Loadout': { primaryWeapon: 'Crossbow', armorRating: 2.5 } })
+
+  test('reads a Rust field name from its camelCase value', () => {
+    expect(readField(loadout, { component: 'game::Loadout', path: 'primary_weapon' })).toBe('Crossbow')
+    expect(matchesFilter(loadout, { component: 'game::Loadout', path: 'primary_weapon', operator: '=', value: 'Crossbow' })).toBe(true)
+  })
+
+  test('sorts by a Rust field name', () => {
+    const lighter = row(5, { 'game::Loadout': { primaryWeapon: 'Bow', armorRating: 1 } })
+    const sorted = sortRows([loadout, lighter], { component: 'game::Loadout', path: 'armor_rating', descending: false })
+    expect(sorted.map(({ entity }) => entity)).toEqual([5, 4])
+  })
+})
+
 describe('matchesFilter', () => {
   test('compares numbers numerically', () => {
     expect(matches(HEALTH, 'current', '<', '9')).toBe(false)
@@ -55,6 +71,13 @@ describe('matchesFilter', () => {
 
   test('handles bigint values', () => {
     expect(matches('game::Serial', '', '>', '5')).toBe(true)
+  })
+
+  test('tells neighbouring u64 values apart', () => {
+    const seeded = row(3, { 'game::Seed': 18446744073709551614n })
+    const filter = { component: 'game::Seed', path: '', value: '18446744073709551615' }
+    expect(matchesFilter(seeded, { ...filter, operator: '=' })).toBe(false)
+    expect(matchesFilter(seeded, { ...filter, operator: '<' })).toBe(true)
   })
 
   test('never matches a row without the field', () => {

@@ -602,11 +602,17 @@ fn spawn_scene(mut commands: Commands) {
 }
 
 /// Alternates between sending a scout out and bringing it home.
-fn rotate_scout(mut commands: Commands, clock: Res<GameClock>, mut patrol: ResMut<Patrol>) {
+fn rotate_scout(
+    mut commands: Commands,
+    clock: Res<GameClock>,
+    mut patrol: ResMut<Patrol>,
+    entities: Query<()>,
+) {
     if clock.tick == 0 || !clock.tick.is_multiple_of(SCOUT_PERIOD_TICKS) {
         return;
     }
-    patrol.scout = match patrol.scout.take() {
+    // A scout despawned from outside, say from Periscope, counts as home.
+    patrol.scout = match patrol.scout.take().filter(|&scout| entities.contains(scout)) {
         Some(scout) => {
             commands.entity(scout).despawn();
             None
@@ -685,11 +691,52 @@ fn drift_positions(
     if clock.paused {
         return;
     }
-    let step = (clock.tick as f32 * 0.05).sin() * 0.5;
+    // f64, because f32 can't tell ticks apart past 2^24.
+    let step = ((clock.tick as f64 * 0.05).sin() * 0.5) as f32;
     for (mut position, transform) in &mut positions {
         position.0.y += step;
         if let Some(mut transform) = transform {
             transform.translation.y += step;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scout_returns_at_next_period_after_outside_despawn() {
+        let mut app = App::new();
+        let base = app.world_mut().spawn(Structure::Base).id();
+        let scout = app.world_mut().spawn(Structure::Scout).id();
+        app.insert_resource(GameClock { tick: SCOUT_PERIOD_TICKS, paused: false })
+            .insert_resource(Patrol { base, scout: Some(scout) })
+            .add_systems(Update, rotate_scout);
+
+        app.world_mut().despawn(scout);
+        app.update();
+
+        let mut scouts = app.world_mut().query::<&Structure>();
+        let count = scouts
+            .iter(app.world())
+            .filter(|s| matches!(s, Structure::Scout))
+            .count();
+        assert_eq!(count, 1, "a new scout should be sent out");
+    }
+
+    fn drift_step(tick: u64) -> f32 {
+        let mut app = App::new();
+        let entity = app.world_mut().spawn(Position(Vec3::ZERO)).id();
+        app.insert_resource(GameClock { tick, paused: false })
+            .add_systems(Update, drift_positions);
+        app.update();
+        app.world().get::<Position>(entity).unwrap().0.y
+    }
+
+    #[test]
+    fn drift_keeps_oscillating_on_long_runs() {
+        let tick = 1 << 27;
+        assert_ne!(drift_step(tick), drift_step(tick + 1));
     }
 }

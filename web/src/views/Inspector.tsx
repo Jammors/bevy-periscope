@@ -434,7 +434,8 @@ export function Inspector(props: InspectorProps) {
         <div className="shrink-0 px-5 py-4">
           <AddValueForm
             label="Add component"
-            options={componentTypes(registry)}
+            // Not IsResource, which would make this entity hold a resource.
+            options={componentTypes(registry).filter(({ typePath }) => typePath !== IS_RESOURCE)}
             resolve={(text) => resolveComponent(registry, text)}
             template={(typePath) => defaultValue(registry, typePath)}
             onAdd={(typePath, value) => insertComponent(client, entity, typePath, value)}

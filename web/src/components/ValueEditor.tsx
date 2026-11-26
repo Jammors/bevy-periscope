@@ -238,7 +238,10 @@ function FieldEditor({ write, resets, onSaved, field }: WriteProps & { field: Sc
             id={id}
             value={draft}
             aria-invalid={error !== undefined}
-            onChange={(event) => setEdit(event.target.value)}
+            onChange={(event) => {
+              setEdit(event.target.value)
+              setConfirming(false)
+            }}
           />
         )}
         <Button type="submit" size="sm" disabled={saving}>

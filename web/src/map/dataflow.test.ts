@@ -47,6 +47,22 @@ describe('buildFlow', () => {
     expect(inverted.systems[0].broad).toBe(true)
   })
 
+  test('keeps a system added twice apart', () => {
+    const twice = buildFlow({
+      ...raw,
+      systems: [
+        { name: 'game::tick', exclusive: false, filtered_accesses: [access([], [1])] },
+        { name: 'game::tick', exclusive: false, filtered_accesses: [access([1], [])] },
+      ],
+    })
+    const names = twice.systems.map(({ name }) => name)
+    expect(new Set(names).size).toBe(2)
+    const clock = twice.types.find(({ name }) => name === 'game::Clock')!
+    expect(clock.writers).toHaveLength(1)
+    expect(clock.readers).toHaveLength(1)
+    expect(clock.writers[0]).not.toBe(clock.readers[0])
+  })
+
   test('counts conflicts', () => {
     expect(flow.conflicts).toBe(1)
   })

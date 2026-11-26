@@ -92,7 +92,7 @@ export function rankSources(samples: Record<string, unknown>[]): DetectedSource[
   for (const components of samples) {
     for (const [component, value] of Object.entries(components)) {
       for (const path of findPointPaths(value)) {
-        const key = `${component}|${path}`
+        const key = sourceKey({ component, path })
         const source = found.get(key) ?? { component, path, count: 0 }
         source.count += 1
         found.set(key, source)

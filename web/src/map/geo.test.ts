@@ -4,6 +4,7 @@ import {
   distanceKm,
   formatDistance,
   greatCircle,
+  measureLine,
   pickGeoSource,
   plotBounds,
   plotEntities,
@@ -216,6 +217,16 @@ describe('greatCircle', () => {
   })
 })
 
+describe('measureLine', () => {
+  test('crosses 180° instead of jumping the long way round', () => {
+    // Pacific Station to Samoa Buoy.
+    const path = measureLine([178.4, -18], [-171.8, -13.8])
+    for (let i = 1; i < path.length; i++) {
+      expect(Math.abs(path[i][0] - path[i - 1][0])).toBeLessThan(180)
+    }
+  })
+})
+
 describe('plotFrame', () => {
   const at = (lngLat: [number, number], i: number) =>
     ({ key: String(i), id: i, lngLat }) as Parameters<typeof plotFrame>[0][number]
@@ -233,5 +244,12 @@ describe('plotFrame', () => {
     expect(lng).toBeGreaterThan(-3)
     expect(lng).toBeLessThan(0)
     expect(lat).toBeGreaterThan(51)
+  })
+  test('centres across 180° when the points straddle it', () => {
+    const lngs = [170, 172, 174, 176, 178, -178, -176, -174, -172, -170]
+    const lats = [80, -60, 0, 0, 0, 0, 0, 0, 0, 0]
+    const frame = plotFrame(lngs.map((lng, i) => at([lng, lats[i]], i)))
+    const [lng] = (frame as { center: [number, number] }).center
+    expect(Math.abs(lng)).toBeGreaterThanOrEqual(170)
   })
 })

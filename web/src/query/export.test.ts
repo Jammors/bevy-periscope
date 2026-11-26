@@ -26,6 +26,13 @@ describe('toCsv', () => {
         '38v0,,,No\r\n',
     )
   })
+
+  test('keeps a name a spreadsheet would run as a formula as text, but not a negative number', () => {
+    const tricky: QueryRow[] = [{ entity: 4294967258, components: { [NAME]: '=1+1', [HEALTH]: -5 }, has: {} }]
+    expect(toCsv(tricky, { ...EMPTY_QUERY, columns: [NAME, HEALTH] }, registry)).toBe(
+      "Entity,Name,Health\r\n37v0,'=1+1,-5\r\n",
+    )
+  })
 })
 
 describe('toJson', () => {

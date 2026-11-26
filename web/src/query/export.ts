@@ -38,8 +38,17 @@ export function toJson(rows: QueryRow[], query: Query) {
   return stringifyJson(exported, 2)
 }
 
+/** Text a spreadsheet would run as a formula, such as a player naming themselves `=HYPERLINK(…)`. */
+const FORMULA_START = /^[=+\-@\t\r]/
+
 function csvCell(value: unknown) {
-  const text = value === undefined || value === null ? '' : typeof value === 'string' ? value : stringifyJson(value)
+  // Only text is guarded, so a negative number stays a number.
+  const text =
+    value === undefined || value === null
+      ? ''
+      : typeof value === 'string'
+        ? value.replace(FORMULA_START, "'$&")
+        : stringifyJson(value)
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

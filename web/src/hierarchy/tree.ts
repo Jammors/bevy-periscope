@@ -55,7 +55,10 @@ export function summarize(roots: TreeNode[]): TreeStats {
     stats.entities += 1
     stats.deepest = Math.max(stats.deepest, depth)
     stats.widest = Math.max(stats.widest, node.children.length)
-    stack.push(...node.children.map((child) => ({ node: child, depth: depth + 1 })))
+    // A loop, since spreading a parent's 100k+ children into push overflows Chrome's stack.
+    for (const child of node.children) {
+      stack.push({ node: child, depth: depth + 1 })
+    }
   }
   return stats
 }
@@ -133,7 +136,10 @@ export function layoutTree(
 
   placeGroup(ROOT_GROUP, roots, 0)
 
-  const right = Math.max(0, ...layout.nodes.map(({ x }) => x), ...layout.more.map(({ x }) => x))
+  let right = 0
+  for (const { x } of [...layout.nodes, ...layout.more]) {
+    right = Math.max(right, x)
+  }
   layout.width = right + NODE_WIDTH
   layout.height = Math.max(1, row) * ROW_HEIGHT
   return layout

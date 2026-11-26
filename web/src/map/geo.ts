@@ -188,8 +188,12 @@ export function plotFrame(entities: PlottedEntity[]): PlotFrame | undefined {
   if (east - west <= MAX_FIT_SPAN && north - south <= MAX_FIT_SPAN) {
     return { bounds }
   }
+  // Longitudes counted east from the west edge, so points either side of 180° stay together.
+  const turn = 2 * MAX_LONGITUDE
+  const lngs = entities.map(({ lngLat: [lng] }) => (lng < west ? lng + turn : lng))
+  const lng = ((median(lngs) + MAX_LONGITUDE) % turn) - MAX_LONGITUDE
   return {
-    center: [median(entities.map(({ lngLat: [lng] }) => lng)), median(entities.map(({ lngLat: [, lat] }) => lat))],
+    center: [lng, median(entities.map(({ lngLat: [, lat] }) => lat))],
     zoom: SPREAD_ZOOM,
   }
 }
@@ -238,4 +242,13 @@ export function greatCircle(from: LngLat, to: LngLat, segments = 64): LngLat[] {
     const [x, y, z] = [0, 1, 2].map((axis) => wa * a[axis] + wb * b[axis])
     return [degrees(Math.atan2(y, x)), degrees(Math.atan2(z, Math.hypot(x, y)))] as LngLat
   })
+}
+
+/** The measure line between two places, with each point kept within half a turn of the last, so it crosses 180°. */
+export function measureLine(from: LngLat, to: LngLat): LngLat[] {
+  const path = greatCircle(from, to)
+  for (let i = 1; i < path.length; i++) {
+    path[i] = nearestTurn(path[i], path[i - 1][0])
+  }
+  return path
 }

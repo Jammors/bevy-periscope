@@ -1,7 +1,9 @@
+import { lowerSameLength } from '@/lib/fuzzy'
+
 /** Shows `text` with the first match of `search` marked, ignoring case. */
 export function Highlight({ text, search }: { text: string; search: string }) {
-  const needle = search.trim().toLowerCase()
-  const at = needle === '' ? -1 : text.toLowerCase().indexOf(needle)
+  const needle = lowerSameLength(search.trim())
+  const at = needle === '' ? -1 : lowerSameLength(text).indexOf(needle)
   if (at < 0) {
     return text
   }

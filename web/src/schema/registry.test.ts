@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canSerialize, componentTypes, fieldOutline, groupByCrate, kindLabel, pickerGroups, matchesName, type Registry, resolveComponent, shortName, unreadableParts } from './registry'
+import { canSerialize, componentTypes, fieldOutline, groupByCrate, kindLabel, pickerGroups, matchesName, type Registry, resolveAmong, resolveComponent, shortName, unreadableParts } from './registry'
 
 function type(typePath: string, shortPath: string, reflectTypes: string[]) {
   return { typePath, shortPath, kind: 'Struct', reflectTypes }
@@ -237,5 +237,23 @@ describe('unreadableParts and fieldOutline', () => {
       ['spares', false],
       ['pair', false],
     ])
+  })
+})
+
+describe('resolveAmong', () => {
+  const twoConfigs: Registry = {
+    'a::Config': type('a::Config', 'Config', ['Resource']),
+    'b::Config': type('b::Config', 'Config', ['Resource']),
+    'a::Score': type('a::Score', 'Score', ['Resource']),
+  }
+  const paths = Object.keys(twoConfigs)
+
+  test('resolves a full path, or a short name only one type uses', () => {
+    expect(resolveAmong(twoConfigs, paths, 'b::Config')).toBe('b::Config')
+    expect(resolveAmong(twoConfigs, paths, 'Score')).toBe('a::Score')
+  })
+
+  test('leaves a short name two types share unresolved', () => {
+    expect(resolveAmong(twoConfigs, paths, 'Config')).toBeUndefined()
   })
 })

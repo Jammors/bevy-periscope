@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { BrpClient } from '@/brp/client'
 import type { Connection } from '@/brp/world'
 import type { Registry } from '@/schema/registry'
-import { ask, type Step, systemPrompt, type Tool } from './agent'
+import { afterStop, ask, type Step, systemPrompt, type Tool } from './agent'
 import { DEFAULT_SETTINGS } from './llm'
 
 const realFetch = globalThis.fetch
@@ -84,6 +84,14 @@ describe('ask', () => {
     expect(requests[1].messages.map(({ role }) => role)).toEqual(['system', 'user', 'assistant', 'tool'])
   })
 
+  test('passes integers above 2^53 to tools exactly', async () => {
+    const { calls, tools } = fakeTools()
+    scriptModel([[toolCall('look', '{"entity":9007199254740993}')], [{ content: 'Done.' }]])
+    await run(tools, true)
+
+    expect(calls).toEqual([['look', { entity: 9007199254740993n }]])
+  })
+
   test('asks before a tool not marked read-only, and tells the model when declined', async () => {
     const { calls, tools } = fakeTools()
     const requests = scriptModel([[toolCall('change', '{"to":1}')], [{ content: 'Left it.' }]])
@@ -117,6 +125,36 @@ describe('ask', () => {
     expect(JSON.stringify(requests[1].messages)).not.toContain('Look it up.')
   })
 
+  test('stopping while a change waits ends the question, without running or publishing anything more', async () => {
+    const { calls, tools } = fakeTools()
+    const requests = scriptModel([[toolCall('change', '{}'), { tool_calls: [{ index: 1, id: 'call-2', function: { name: 'change', arguments: '{}' } }] }]])
+    const stop = new AbortController()
+    let published = 0
+    let confirms = 0
+    const asked = ask({
+      settings: DEFAULT_SETTINGS,
+      tools,
+      messages: [{ role: 'system', content: 'prompt' }],
+      steps: [],
+      question: 'Heal them',
+      onChange: () => published++,
+      confirm: async () => {
+        confirms++
+        stop.abort()
+        published = 0
+        return false
+      },
+      onChanged: () => {},
+      signal: stop.signal,
+    })
+
+    await expect(asked).rejects.toThrow()
+    expect(confirms).toBe(1)
+    expect(published).toBe(0)
+    expect(calls).toEqual([])
+    expect(requests).toHaveLength(1)
+  })
+
   test('reports an unknown tool to the model instead of stopping', async () => {
     scriptModel([[toolCall('nowhere', '{}')], [{ content: 'Sorry.' }]])
     const { steps } = await run([], true)
@@ -141,5 +179,34 @@ describe('systemPrompt', () => {
 
   test('with tools, says to call them', () => {
     expect(systemPrompt(connection, true)).toContain('Call the tools yourself')
+  })
+})
+
+describe('afterStop', () => {
+  const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'change', arguments: '{}' } })
+  const tool = (id: string, status: 'waiting' | 'running' | 'done'): Step => ({ kind: 'tool', id, name: 'change', args: {}, change: 'change {}', status })
+
+  test('marks tools left waiting or running as stopped, and answers their calls', () => {
+    const messages = [
+      { role: 'user' as const, content: 'Heal them' },
+      { role: 'assistant' as const, content: '', tool_calls: [call('a'), call('b'), call('c')] },
+      { role: 'tool' as const, tool_call_id: 'a', content: '{}' },
+    ]
+    const stopped = afterStop(messages, [tool('a', 'done'), tool('b', 'running'), tool('c', 'waiting')])
+
+    expect(stopped.steps.map((step) => step.kind === 'tool' && [step.status, step.stoppedWhile])).toEqual([
+      ['done', undefined],
+      ['stopped', 'running'],
+      ['stopped', 'waiting'],
+    ])
+    const replies = stopped.messages.slice(3)
+    expect(replies.map((reply) => reply.role === 'tool' && reply.tool_call_id)).toEqual(['b', 'c'])
+    expect(replies[0].content).toContain('may or may not have finished')
+    expect(replies[1].content).toContain("didn't")
+  })
+
+  test('leaves a finished conversation as it is', () => {
+    const messages = [{ role: 'user' as const, content: 'Hi' }, { role: 'assistant' as const, content: 'Hello.' }]
+    expect(afterStop(messages, []).messages).toBe(messages)
   })
 })

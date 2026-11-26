@@ -93,3 +93,13 @@ export function parseWatched(param: string | undefined) {
 export function formatWatched(types: string[]) {
   return types.length > 0 ? types.join('|') : undefined
 }
+
+/**
+ * The watched types it's safe to watch, even from an old or hand-written link: only ones
+ * Bevy can serialize, since it panics on one it can't, and no more than `MAX_WATCHED`.
+ */
+export function safeToWatch(types: EventType[], watched: string[]) {
+  return watched
+    .filter((typePath) => types.some((type) => type.typePath === typePath && type.observable))
+    .slice(0, MAX_WATCHED)
+}

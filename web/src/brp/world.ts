@@ -1,4 +1,4 @@
-import type { BrpClient } from '@/brp/client'
+import { BrpError, type BrpClient } from '@/brp/client'
 import { parseJson } from '@/brp/json'
 import { componentTypes, type Registry, type UnreadablePart, unreadableParts } from '@/schema/registry'
 
@@ -11,7 +11,8 @@ export const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
 
 const RESOURCE_ENTITY_ERROR =
   "This entity holds one of the app's resources. Bevy crashes the app if it's despawned or loses IsResource, so Periscope doesn't send that. Change the resource on the Resources tab instead."
-
+const ADD_RESOURCE_MARK_ERROR =
+  "IsResource marks the entity that holds one of the app's resources, so Periscope doesn't add it. Add the resource on the Resources tab instead."
 
 /**
  * BRP reports a resource that is absent from the world in one of two ways, depending
@@ -202,6 +203,7 @@ const COPY_SUFFIX = ' (copy)'
  * Children are left out, since inserting them would take them from their parent, and so is
  * the mark of a resource's entity. If the app refuses a component, the rest are added one at
  * a time, so one bad component doesn't stop them, and the refused ones are returned.
+ * Any other failure, such as a timeout, is thrown.
  */
 export async function spawnComponents(client: BrpClient, components: Record<string, unknown>) {
   const kept = Object.fromEntries(
@@ -210,7 +212,11 @@ export async function spawnComponents(client: BrpClient, components: Record<stri
   try {
     const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: kept })
     return { entity, skipped: [] as string[] }
-  } catch {
+  } catch (error) {
+    // Only a refusal means nothing spawned. After a timeout the app may still spawn it.
+    if (!(error instanceof BrpError)) {
+      throw error
+    }
     const { entity } = await client.call<{ entity: EntityId }>('world.spawn_entity', { components: {} })
     const skipped: string[] = []
     for (const [typePath, value] of Object.entries(kept)) {
@@ -262,12 +268,19 @@ export async function despawnEntity(client: BrpClient, entity: EntityId) {
   return client.call('world.despawn_entity', { entity })
 }
 
-export function insertComponent(
+/**
+ * Inserts a component, unless it's IsResource. Its insert hook makes the entity the holder of
+ * whichever resource the value names, and Periscope then can't despawn it.
+ */
+export async function insertComponent(
   client: BrpClient,
   entity: EntityId,
   component: string,
   value: unknown,
 ) {
+  if (component === IS_RESOURCE) {
+    throw new Error(ADD_RESOURCE_MARK_ERROR)
+  }
   return client.call('world.insert_components', { entity, components: { [component]: value } })
 }
 

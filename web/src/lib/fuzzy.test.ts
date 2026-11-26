@@ -10,6 +10,18 @@ function rank(search: string, texts: string[]) {
 }
 
 describe('fuzzyMatch', () => {
+  test('keeps indices on the original text after case-changing Unicode', () => {
+    const match = fuzzyMatch('gate', 'İstanbul Gate')
+    expect(match?.indices).toEqual([9, 10, 11, 12])
+    expect(match?.score).toBe(80 - 'İstanbul Gate'.length / 100)
+  })
+
+  test('finds a search with case-changing Unicode in it, as typed or as lowercase', () => {
+    expect(fuzzyMatch('İstanbul', 'İstanbul Gate')?.indices).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(fuzzyMatch('ΟΔΟΣ', 'ΟΔΟΣ')?.indices).toEqual([0, 1, 2, 3])
+    expect(fuzzyMatch('οδος', 'ΟΔΟΣ')?.indices).toEqual([0, 1, 2, 3])
+  })
+
   test('ignores case, and matches everything when empty', () => {
     expect(fuzzyMatch('PLAY', 'Player')?.indices).toEqual([0, 1, 2, 3])
     expect(fuzzyMatch('  ', 'Player')).toEqual({ score: 0, indices: [] })

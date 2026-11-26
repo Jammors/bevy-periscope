@@ -1,5 +1,15 @@
 export type FuzzyMatch = { score: number; indices: number[] }
 
+/**
+ * Lowercases `text` without changing its length, so indices into it are indices into `text`.
+ * Plain `toLowerCase` can grow a character, as `İ` becomes `i̇`, which shifts everything after.
+ * Final `ς` becomes `σ`, as a word's last `Σ` lowercases to either depending on context.
+ * Use it on both the search and the text, so they fold alike.
+ */
+export function lowerSameLength(text: string) {
+  return Array.from(text, (char) => char.toLowerCase().slice(0, char.length).replace('ς', 'σ')).join('')
+}
+
 /** Whether a word starts at `index`: after a space or separator, or at a capital in camelCase. */
 function isWordStart(text: string, index: number) {
   if (index === 0) {
@@ -15,11 +25,11 @@ function isWordStart(text: string, index: number) {
  * of them start words and the closer together they are. Shorter texts win ties.
  */
 export function fuzzyMatch(search: string, text: string): FuzzyMatch | undefined {
-  const needle = search.trim().toLowerCase()
+  const needle = lowerSameLength(search.trim())
   if (needle === '') {
     return { score: 0, indices: [] }
   }
-  const haystack = text.toLowerCase()
+  const haystack = lowerSameLength(text)
   const lengthPenalty = text.length / 100
 
   const at = haystack.indexOf(needle)

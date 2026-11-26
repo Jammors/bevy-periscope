@@ -5,9 +5,18 @@ const ENTITY = /^\d+v\d+$/
 
 const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\b\d+v\d+\b)/g
 
-type MarkdownProps = { text: string; onEntity: (label: string) => void }
+/**
+ * `known` is the entities the conversation has mentioned. Only those are linked in prose, as
+ * the model can't name others without guessing, and prose like "a 2v2 match" looks the same.
+ */
+type MarkdownProps = { text: string; known: ReadonlySet<string>; onEntity: (label: string) => void }
 
-function inline(text: string, onEntity: (label: string) => void): ReactNode[] {
+/** Every entity written in `texts`, for `known`. */
+export function entitiesIn(texts: string[]) {
+  return new Set(texts.flatMap((text) => text.match(/\b\d+v\d+\b/g) ?? []))
+}
+
+export function inline(text: string, onEntity: (label: string) => void, known: ReadonlySet<string>): ReactNode[] {
   return text.split(INLINE).map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`') && part.length > 1) {
       const code = part.slice(1, -1)
@@ -23,7 +32,7 @@ function inline(text: string, onEntity: (label: string) => void): ReactNode[] {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={i}>{part.slice(2, -2)}</strong>
     }
-    if (ENTITY.test(part)) {
+    if (ENTITY.test(part) && known.has(part)) {
       return <EntityButton key={i} label={part} onEntity={onEntity} />
     }
     return part
@@ -90,7 +99,7 @@ export function blocks(text: string): Block[] {
 }
 
 /** A model's answer, with entities as buttons. Not full Markdown, only what answers use. */
-export function Markdown({ text, onEntity }: MarkdownProps) {
+export function Markdown({ text, known, onEntity }: MarkdownProps) {
   return (
     <div className="flex flex-col gap-2 text-sm/6">
       {blocks(text).map((block, i) => {
@@ -102,13 +111,13 @@ export function Markdown({ text, onEntity }: MarkdownProps) {
           )
         }
         if (block.kind === 'paragraph') {
-          return <p key={i}>{inline(block.lines[0], onEntity)}</p>
+          return <p key={i}>{inline(block.lines[0], onEntity, known)}</p>
         }
         const List = block.kind === 'list' ? 'ul' : 'ol'
         return (
           <List key={i} className={`flex flex-col gap-1 pl-5 ${block.kind === 'list' ? 'list-disc' : 'list-decimal'}`}>
             {block.lines.map((line, j) => (
-              <li key={j}>{inline(line, onEntity)}</li>
+              <li key={j}>{inline(line, onEntity, known)}</li>
             ))}
           </List>
         )

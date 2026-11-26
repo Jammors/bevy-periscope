@@ -17,8 +17,8 @@ import { nodeColor, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpati
 import {
   distanceKm,
   formatDistance,
-  greatCircle,
   type LngLat,
+  measureLine,
   pickGeoSource,
   plotEntities,
   plotFrame,
@@ -415,7 +415,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       features.push({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'LineString', coordinates: greatCircle(from, to) },
+        geometry: { type: 'LineString', coordinates: measureLine(from, to) },
       })
     }
     map?.getSource<GeoJSONSource>(MEASURE_SOURCE)?.setData({ type: 'FeatureCollection', features })

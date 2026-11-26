@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,10 +45,26 @@ export function ConfirmButton(props: ConfirmProps) {
 
 /** Asks before a destructive action. Nothing happens until the action button is pressed. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { label, title, description, onConfirm, onDone, open, onOpenChange: setOpen, trigger } = props
+  const { label, title, description, onConfirm, onDone, open, onOpenChange, trigger } = props
   const [error, setError] = useState<string>()
+  const [pending, setPending] = useState(false)
+  // A ref as well, since a second y can arrive before the first one's render.
+  const running = useRef(false)
+
+  // A failure belongs to that attempt, so the next opening, maybe for another entity, starts clear.
+  function setOpen(next: boolean) {
+    if (!next) {
+      setError(undefined)
+    }
+    onOpenChange(next)
+  }
 
   async function confirm() {
+    if (running.current) {
+      return
+    }
+    running.current = true
+    setPending(true)
     setError(undefined)
     try {
       await onConfirm()
@@ -56,6 +72,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       onDone()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
+    } finally {
+      running.current = false
+      setPending(false)
     }
   }
 
@@ -98,7 +117,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           <AlertDialogCancel>
             Cancel <Hint>n</Hint>
           </AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={confirm}>
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={confirm}>
             {label} <Hint>y</Hint>
           </AlertDialogAction>
         </AlertDialogFooter>

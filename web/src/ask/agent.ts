@@ -1,6 +1,6 @@
 import type { Connection } from '@/brp/world'
 import { type ChatMessage, chat, type LlmSettings, type Reply, splitThinking, type ToolDefinition, type Usage } from '@/ask/llm'
-import { stringifyJson } from '@/brp/json'
+import { parseJson, stringifyJson } from '@/brp/json'
 import { isOwnType } from '@/lib/overview'
 import { componentTypes } from '@/schema/registry'
 
@@ -25,12 +25,40 @@ export type Step =
       args: Record<string, unknown>
       /** Set for a change, which waits for the user before it runs. */
       change?: string
-      status: 'waiting' | 'running' | 'done' | 'failed' | 'declined'
+      status: 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'stopped'
+      /** For a stopped step, what it was doing then, which says whether a change may have run. */
+      stoppedWhile?: 'waiting' | 'running'
       result?: unknown
       error?: string
     }
 
 export type ToolStep = Extract<Step, { kind: 'tool' }>
+
+/**
+ * What a stopped question leaves, made whole. Stop ends `ask` where it is, so a tool can be
+ * left waiting or running, and its call without a reply, which servers refuse on the next
+ * question. Those steps are marked stopped, and each unanswered call gets a reply saying so.
+ */
+export function afterStop(messages: ChatMessage[], steps: Step[]) {
+  const stopped = steps.map((step) =>
+    step.kind === 'tool' && (step.status === 'waiting' || step.status === 'running')
+      ? { ...step, status: 'stopped' as const, stoppedWhile: step.status }
+      : step,
+  )
+  const replied = new Set(messages.flatMap((message) => (message.role === 'tool' ? [message.tool_call_id] : [])))
+  const calls = messages.flatMap((message) => (message.role === 'assistant' ? (message.tool_calls ?? []) : []))
+  const replies = calls
+    .filter(({ id }) => !replied.has(id))
+    .map(({ id }): ChatMessage => {
+      const step = stopped.find((candidate) => candidate.kind === 'tool' && candidate.id === id)
+      const note =
+        step?.kind === 'tool' && step.stoppedWhile === 'running'
+          ? 'The user stopped this while it ran, so it may or may not have finished.'
+          : "The user stopped before this ran, so it didn't."
+      return { role: 'tool', tool_call_id: id, content: stringifyJson({ stopped: true, note }) }
+    })
+  return { messages: replies.length > 0 ? [...messages, ...replies] : messages, steps: stopped }
+}
 
 /**
  * A tool the model can call, in the shape MCP gives tools, so an MCP server's tools can be
@@ -102,7 +130,8 @@ function parseArguments(text: string): Record<string, unknown> {
   if (text.trim() === '') {
     return {}
   }
-  const parsed: unknown = JSON.parse(text)
+  // parseJson keeps integers above 2^53, like entity IDs, exact.
+  const parsed = parseJson(text)
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('Arguments must be a JSON object.')
   }
@@ -191,6 +220,8 @@ export async function ask(options: RunOptions) {
     }
 
     for (const call of reply.toolCalls) {
+      // Stopping ends the question, so nothing after it runs or reaches the panel.
+      signal.throwIfAborted()
       const at = steps.length
       const tool = tools.find(({ name }) => name === call.name)
       let step: ToolStep = { kind: 'tool', id: call.id, name: call.name, args: {}, status: 'running' }
@@ -210,7 +241,10 @@ export async function ask(options: RunOptions) {
         if (changes) {
           step = { ...step, change: `${tool.annotations?.title ?? tool.name} ${stringifyJson(step.args)}`, status: 'waiting' }
           replaceStep(at, step)
-          if (!(await options.confirm(step))) {
+          const allowed = await options.confirm(step)
+          // Stop declines a change that's waiting, but that isn't the user's answer to it.
+          signal.throwIfAborted()
+          if (!allowed) {
             finish({ declined: true, note: 'The user declined this change. Ask before trying again.' }, 'declined')
             continue
           }
@@ -218,10 +252,11 @@ export async function ask(options: RunOptions) {
           replaceStep(at, step)
         }
         const result = await tool.call(step.args)
-        finish(result, 'done')
         if (changes) {
           options.onChanged()
         }
+        signal.throwIfAborted()
+        finish(result, 'done')
       } catch (error) {
         if (signal.aborted) {
           throw error
