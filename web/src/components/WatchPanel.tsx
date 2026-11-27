@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight, ChevronsLeft, Pin, X } from 'lucide-react'
-import { type Connection, displayValue, NAME_COMPONENT } from '@/brp/world'
+import { type Connection, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { ChangingText } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,6 @@ import { useWatchedValues } from '@/lib/useWatchedValues'
 import { cn } from '@/lib/utils'
 import { useWatchList, type WatchItem, watchKey } from '@/lib/watchList'
 import { useNotifyWorldChange } from '@/lib/worldChanges'
-import { labelVectors } from '@/schema/edit'
 import { type Registry, shortName } from '@/schema/registry'
 
 type WatchPanelProps = {
@@ -43,7 +42,6 @@ type WatchEditorProps = {
   item: WatchItem
   value: unknown
   editing: boolean
-  onEditingChange: (editing: boolean) => void
 }
 
 /** Whether the app lets Periscope write this pinned value. A whole entity has no one value. */
@@ -68,13 +66,13 @@ function PinnedComponent({ connection, item, name, value }: PinnedComponentProps
           <EditButton name={item.label} editing={editing} onClick={() => setEditing(!editing)} />
         )}
       </div>
-      <WatchEditor connection={connection} item={item} value={value} editing={editing} onEditingChange={setEditing} />
+      <WatchEditor connection={connection} item={item} value={value} editing={editing} />
     </div>
   )
 }
 
 /** The pinned value with the inspector's editor. A draft survives the value changing live. */
-function WatchEditor({ connection, item, value, editing, onEditingChange }: WatchEditorProps) {
+function WatchEditor({ connection, item, value, editing }: WatchEditorProps) {
   const { client, registry, methods } = connection
   const notifyChange = useNotifyWorldChange()
 
@@ -107,13 +105,10 @@ function WatchEditor({ connection, item, value, editing, onEditingChange }: Watc
         registry={registry}
         target={{ entity: item.entity, component: item.component }}
         typePath={item.component}
-        name={item.label}
         value={value}
-        display={labelVectors(registry, item.component, displayValue(item.component, value))}
         readOnly={!methods.has('world.mutate_components')}
         onSaved={() => notifyChange(item.component)}
         editing={editing}
-        onEditingChange={onEditingChange}
       />
     )
   }
@@ -123,12 +118,10 @@ function WatchEditor({ connection, item, value, editing, onEditingChange }: Watc
       registry={registry}
       target={{ resource: item.resource }}
       typePath={item.resource}
-      name={item.label}
       value={value}
       readOnly={!methods.has('world.mutate_resources')}
       onSaved={() => notifyChange(item.resource)}
       editing={editing}
-      onEditingChange={onEditingChange}
     />
   )
 }
@@ -320,7 +313,6 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                           item={item}
                           value={reading.value}
                           editing={editing.has(key)}
-                          onEditingChange={(isEditing) => setEditingKey(key, isEditing)}
                         />
                       </div>
                     )}

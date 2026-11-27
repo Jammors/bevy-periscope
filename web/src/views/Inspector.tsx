@@ -154,13 +154,10 @@ function ComponentRow(props: ComponentRowProps) {
               registry={registry}
               target={{ entity, component: typePath }}
               typePath={typePath}
-              name={name}
               value={value}
-              display={display}
               readOnly={!methods.has('world.mutate_components')}
               onSaved={onChanged}
               editing={props.editing}
-              onEditingChange={props.onEditingChange}
             />
             {props.canRemove && (
               <ConfirmButton

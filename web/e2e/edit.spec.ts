@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
-/** Opens an entity with the given component in the inspector. */
+/** Opens an entity with the given component in the inspector, in edit mode. */
 async function inspect(page: Page, component: string) {
   await page.getByRole('tab', { name: 'Query' }).click()
   const input = page.getByLabel('Add a component', { exact: true })
@@ -24,24 +24,72 @@ function card(page: Page, title: string) {
   return page.locator('[data-slot=card]').filter({ has: cardTitle }).filter({ visible: true })
 }
 
-test('edits a number field', async ({ page }) => {
+/** Opens a value's editor by clicking its box, and returns the input. */
+async function field(scope: Locator, label: string) {
+  await scope.getByRole('button', { name: label, exact: true }).click()
+  return scope.getByRole('textbox', { name: label, exact: true })
+}
+
+/** Opens an enum's dropdown by clicking its box, and returns it. */
+async function variant(scope: Locator, label = 'Variant') {
+  await scope.getByRole('button', { name: label, exact: true }).click()
+  return scope.getByRole('combobox', { name: label, exact: true })
+}
+
+test('edits a number field, saving on Enter', async ({ page }) => {
   const max = 200 + (Date.now() % 700)
   await inspect(page, 'Health')
+  const health = card(page, 'Health')
 
-  await page.getByLabel('max').fill(String(max))
-  await card(page, 'Health').getByRole('button', { name: 'Save' }).nth(1).click()
+  await (await field(health, 'max')).fill(String(max))
+  await page.keyboard.press('Enter')
 
-  await page.getByRole('button', { name: 'Stop editing Health' }).click()
-  await expect(card(page, 'Health')).toContainText(String(max))
+  await expect(health.getByRole('textbox', { name: 'max' })).toHaveCount(0)
+  await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
 })
 
 test('rejects text in a number field without writing', async ({ page }) => {
   await inspect(page, 'Health')
+  const health = card(page, 'Health')
 
-  await page.getByLabel('max').fill('abc')
-  await card(page, 'Health').getByRole('button', { name: 'Save' }).nth(1).click()
+  await (await field(health, 'max')).fill('abc')
+  await page.keyboard.press('Enter')
 
-  await expect(card(page, 'Health').getByRole('alert')).toHaveText('Enter a number.')
+  await expect(health.getByRole('alert')).toHaveText('Enter a number.')
+})
+
+test('Escape puts a value back without writing it', async ({ page }) => {
+  await inspect(page, 'Health')
+  const health = card(page, 'Health')
+
+  await (await field(health, 'max')).fill('987654')
+  await page.keyboard.press('Escape')
+
+  await expect(health.getByRole('textbox', { name: 'max' })).toHaveCount(0)
+  await expect(health.getByRole('button', { name: 'max', exact: true })).toBeFocused()
+  await expect(health).not.toContainText('987654')
+})
+
+test('a click anywhere on a row edits its value', async ({ page }) => {
+  await inspect(page, 'Health')
+  const health = card(page, 'Health')
+
+  await health.locator('dt', { hasText: /^max$/ }).click()
+
+  await expect(health.getByRole('textbox', { name: 'max', exact: true })).toBeFocused()
+  await expect(health.getByRole('textbox', { name: 'current', exact: true })).toHaveCount(0)
+})
+
+test('arrow keys move between values, and Enter edits one', async ({ page }) => {
+  await inspect(page, 'Health')
+  const health = card(page, 'Health')
+
+  await health.getByRole('button', { name: 'current', exact: true }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(health.getByRole('button', { name: 'max', exact: true })).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(health.getByRole('textbox', { name: 'max', exact: true })).toBeFocused()
 })
 
 test('edits a boolean field', async ({ page }) => {
@@ -54,59 +102,63 @@ test('edits a boolean field', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'locked' })).toBeChecked({ checked: !wasChecked })
 })
 
-test('adds, changes and removes list items', async ({ page }) => {
+// The fixture is shared, so these change only an item they add, and leave the rest as they were.
+test('adds, changes and removes a list item', async ({ page }) => {
   await inspect(page, 'Inventory')
-  const items = page.getByRole('form', { name: 'items' })
+  const inventory = card(page, 'Inventory')
+  const items = inventory.getByRole('button', { name: /^items\.\d+$/ })
+  // Counted once the tree is drawn, which the Add button shows.
+  await expect(inventory.getByRole('button', { name: 'Add to items' })).toBeVisible()
+  const before = await items.count()
+  const added = `items.${before}`
 
-  await items.getByRole('button', { name: 'Add to items' }).click()
-  await items.getByLabel('items item 3', { exact: true }).fill('Torch')
-  await items.getByRole('button', { name: 'Save' }).click()
-  await expect(items.getByLabel('items item 3', { exact: true })).toHaveValue('Torch')
-  await expect(items.getByRole('button', { name: 'Save' })).toBeDisabled()
-
-  await items.getByRole('button', { name: 'Remove items item 1' }).click()
-  await items.getByRole('button', { name: 'Remove items item 1' }).click()
-  await items.getByRole('button', { name: 'Save' }).click()
+  await inventory.getByRole('button', { name: 'Add to items' }).click()
+  await (await field(inventory, added)).fill('Torch')
+  await page.keyboard.press('Enter')
+  await expect(inventory.getByRole('button', { name: added, exact: true })).toContainText('Torch')
 
   // BRP merges lists, so this only works if the whole component was replaced.
-  await expect(items.getByRole('textbox')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Stop editing Inventory' }).click()
-  await expect(card(page, 'Inventory')).toContainText('Torch')
-  await expect(card(page, 'Inventory')).not.toContainText('Sword')
+  await inventory.getByRole('button', { name: `Remove ${added}`, exact: true }).click()
+  await expect(items).toHaveCount(before)
+  await expect(inventory).not.toContainText('Torch')
 })
 
-test('adds and removes map entries', async ({ page }) => {
+test('adds, renames, changes and removes a map entry', async ({ page }) => {
   await inspect(page, 'Inventory')
-  const stats = page.getByRole('form', { name: 'stats' })
+  const inventory = card(page, 'Inventory')
 
-  await stats.getByRole('button', { name: 'Add to stats' }).click()
-  await stats.getByLabel('stats entry 2 key').fill('luck')
-  await stats.getByLabel('stats entry 2', { exact: true }).fill('7')
-  await stats.getByRole('button', { name: 'Remove stats entry 1' }).click()
-  await stats.getByRole('button', { name: 'Save' }).click()
+  await inventory.getByRole('button', { name: 'Add to stats' }).click()
+  await inventory.getByLabel(/^stats\.key\d+ key$/).fill('luck')
+  await page.keyboard.press('Enter')
+  await (await field(inventory, 'stats.luck')).fill('7')
+  await page.keyboard.press('Enter')
+  await expect(inventory.getByRole('button', { name: 'stats.luck', exact: true })).toContainText('7')
 
-  await expect(stats.getByRole('textbox')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Stop editing Inventory' }).click()
-  await expect(card(page, 'Inventory')).toContainText('luck')
-  await expect(card(page, 'Inventory')).not.toContainText('strength')
+  await inventory.getByRole('button', { name: 'Remove stats.luck', exact: true }).click()
+
+  await expect(inventory.getByRole('button', { name: 'stats.luck', exact: true })).toHaveCount(0)
+  await expect(inventory.getByRole('button', { name: /^stats\./ }).first()).toBeVisible()
 })
 
-test('points at a bad list row instead of writing it', async ({ page }) => {
+test('points at a bad map value instead of writing it', async ({ page }) => {
   await inspect(page, 'Inventory')
-  const stats = page.getByRole('form', { name: 'stats' })
+  const inventory = card(page, 'Inventory')
+  const entry = await inventory.getByRole('button', { name: /^stats\./ }).first().getAttribute('aria-label')
 
-  await stats.getByLabel('stats entry 1', { exact: true }).fill('lots')
-  await stats.getByRole('button', { name: 'Save' }).click()
+  await (await field(inventory, entry!)).fill('lots')
+  await page.keyboard.press('Enter')
 
-  await expect(stats.getByRole('alert')).toContainText('Enter a number')
+  await expect(inventory.getByRole('alert')).toContainText('Enter a number')
 })
 
 test('asks before a write that resets a field serde skips', async ({ page }) => {
   await inspect(page, 'Loadout')
   const loadout = card(page, 'Loadout')
-  await expect(loadout).toContainText('resets any fields hidden from serde')
+  const json = await field(loadout, 'Value')
 
-  await loadout.getByRole('button', { name: 'Save' }).click()
+  await json.fill(`${await json.inputValue()} `)
+  await page.keyboard.press('Control+Enter')
+  await expect(loadout).toContainText('resets any fields hidden from serde')
   await expect(card(page, 'CooldownReadout')).toContainText('3')
 
   await loadout.getByRole('button', { name: 'Confirm' }).click()
@@ -115,57 +167,50 @@ test('asks before a write that resets a field serde skips', async ({ page }) => 
   await expect(card(page, 'CooldownReadout')).toContainText('0')
 })
 
-test('changes an enum variant from a dropdown', async ({ page }) => {
+test('changes an enum variant from a dropdown, then its data', async ({ page }) => {
   await inspect(page, 'Faction')
   const faction = card(page, 'Faction')
 
-  await faction.getByLabel('Variant').selectOption('Axis')
-  await faction.getByLabel('Axis data').fill('"Orcs"')
-  await faction.getByRole('button', { name: 'Save' }).click()
+  await (await variant(faction)).selectOption('Axis')
+  await (await field(faction, '0')).fill('Orcs')
+  await page.keyboard.press('Enter')
 
-  await page.getByRole('button', { name: 'Stop editing Faction' }).click()
   await expect(faction).toContainText('"Orcs"')
 })
 
 test('changes a resource enum from a dropdown', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^Difficulty/ }).click()
-  await page.getByRole('button', { name: 'Edit Difficulty' }).click()
   const difficulty = card(page, 'Difficulty')
 
-  await difficulty.getByLabel('Variant').selectOption('Easy')
-  await difficulty.getByRole('button', { name: 'Save' }).click()
+  await (await variant(difficulty)).selectOption('Easy')
 
-  await page.getByRole('button', { name: 'Stop editing Difficulty' }).click()
-  await expect(difficulty).toContainText('"Easy"')
+  await expect(difficulty.getByRole('button', { name: 'Variant' })).toContainText('Easy')
 })
 
 test('learns renamed enum variants from the rejected write', async ({ page }) => {
   await inspect(page, 'Stance')
   const stance = card(page, 'Stance')
 
-  await stance.getByLabel('Variant').selectOption('Stunned')
-  await stance.getByRole('button', { name: 'Save' }).click()
+  await (await variant(stance)).selectOption('Stunned')
   await expect(stance.getByRole('alert')).toContainText('renames its variants')
 
-  await stance.getByLabel('Variant').selectOption('stunned')
-  await stance.getByLabel('stunned data').fill('5')
-  await stance.getByRole('button', { name: 'Save' }).click()
+  await stance.getByRole('combobox', { name: 'Variant' }).selectOption('stunned')
+  await (await field(stance, '0')).fill('5')
+  await page.keyboard.press('Enter')
 
-  await page.getByRole('button', { name: 'Stop editing Stance' }).click()
   await expect(stance).toContainText('stunned')
 })
 
 test('edits a resource with renamed fields as a whole', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^ServerConfig/ }).click()
-  await page.getByRole('button', { name: 'Edit ServerConfig' }).click()
   const config = card(page, 'ServerConfig')
 
-  await config.getByRole('textbox').fill('{"host": "0.0.0.0", "maxPlayers": 16}')
-  await config.getByRole('button', { name: 'Save' }).click()
+  await (await field(config, 'Value')).fill('{"host": "0.0.0.0", "maxPlayers": 16}')
+  await page.keyboard.press('Control+Enter')
 
-  await page.getByRole('button', { name: 'Stop editing ServerConfig' }).click()
+  await expect(config.getByRole('textbox')).toHaveCount(0)
   await expect(config).toContainText('0.0.0.0')
 })
 
@@ -246,10 +291,9 @@ test('replaces an immutable component without crashing the app', async ({ page }
   const geo = card(page, 'GeoPosition')
   await expect(geo).toContainText('immutable')
 
-  await geo.getByRole('textbox').fill('{"x": 12.5, "y": 34.5}')
-  await geo.getByRole('button', { name: 'Save' }).click()
+  await (await field(geo, 'Value')).fill('{"x": 12.5, "y": 34.5}')
+  await page.keyboard.press('Control+Enter')
 
-  await page.getByRole('button', { name: 'Stop editing GeoPosition' }).click()
   await expect(geo).toContainText('12.5')
   await page.getByRole('button', { name: 'Run query' }).click()
   await expect(page.getByText(/^\d+ matches/)).toBeVisible()
@@ -262,12 +306,9 @@ test('edits a pinned value from the Watch panel', async ({ page }) => {
   await panel.getByRole('button', { name: 'Show watched values' }).click()
 
   await panel.getByRole('button', { name: 'Difficulty value' }).click()
-  await panel.getByRole('button', { name: 'Edit Difficulty' }).click()
-  await panel.getByLabel('Variant').selectOption('Easy')
-  await panel.getByRole('button', { name: 'Save' }).click()
-  await panel.getByRole('button', { name: 'Stop editing Difficulty' }).click()
+  await (await variant(panel)).selectOption('Easy')
 
-  await expect(panel).toContainText('"Easy"')
+  await expect(panel.getByRole('button', { name: 'Variant' })).toContainText('Easy')
 })
 
 test('edits a component from the keyboard, starting in the table', async ({ page }) => {
@@ -285,9 +326,11 @@ test('edits a component from the keyboard, starting in the table', async ({ page
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
   await expect(inspector.locator('[data-row-key]:focus')).toHaveCount(1)
 
-  // e opens the focused component and puts the cursor in its first field.
+  // e opens the focused component and focuses its first value, which Enter then edits.
   await page.keyboard.press('e')
-  await expect(inspector.getByRole('button', { name: /^Stop editing/ })).toBeVisible()
+  await expect(inspector.getByRole('button', { name: /^Edit /, pressed: true })).toBeVisible()
+  await expect(inspector.locator('[data-value-field]:focus')).toHaveCount(1)
+  await page.keyboard.press('Enter')
   await expect(inspector.locator('input:focus, textarea:focus, select:focus')).toHaveCount(1)
 })
 
@@ -314,7 +357,7 @@ test('d asks before removing a resource, and n or y answer', async ({ page }) =>
   await expect(row).toHaveCount(0)
 })
 
-test('the pencil beside the pin edits, and so does clicking the value', async ({ page }) => {
+test('the pencil turns edit mode on and off, and a click edits a value', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^Difficulty/ }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
@@ -322,10 +365,12 @@ test('the pencil beside the pin edits, and so does clicking the value', async ({
 
   await pencil.click()
   await expect(pencil).toHaveAttribute('aria-pressed', 'true')
-  await expect(inspector.getByLabel('Variant')).toBeFocused()
+  await expect(inspector.getByRole('button', { name: 'Variant' })).toBeFocused()
   await pencil.click()
-  await expect(inspector.getByLabel('Variant')).toHaveCount(0)
+  await expect(pencil).toHaveAttribute('aria-pressed', 'false')
 
-  await inspector.getByTitle('Click to edit Difficulty').click()
-  await expect(inspector.getByRole('button', { name: 'Stop editing Difficulty' })).toBeVisible()
+  // A click edits just that value, without edit mode.
+  await inspector.getByRole('button', { name: 'Variant' }).click()
+  await expect(inspector.getByRole('combobox', { name: 'Variant' })).toBeFocused()
+  await expect(pencil).toHaveAttribute('aria-pressed', 'false')
 })

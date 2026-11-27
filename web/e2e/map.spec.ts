@@ -28,10 +28,10 @@ async function openInEntities(page: Page, name: RegExp) {
 /** Renames the entity open in Entities, through its inspector. */
 async function rename(page: Page, to: string) {
   await page.getByRole('button', { name: 'Name details' }).filter({ visible: true }).click()
-  await page.getByRole('button', { name: 'Edit Name' }).filter({ visible: true }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await inspector.getByRole('button', { name: 'Value', exact: true }).click()
   await inspector.getByRole('textbox', { name: 'Value' }).fill(JSON.stringify(to))
-  await inspector.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.keyboard.press('Enter')
 }
 
 test('shows the hierarchy, opened as far as stays readable', async ({ page }) => {
@@ -338,11 +338,11 @@ test('leaves the map alone when an unrelated value changes', async ({ page }) =>
   let queries = 0
   await openInEntities(page, /^Unit 0\b/)
   await page.getByRole('button', { name: 'Health details' }).filter({ visible: true }).click()
-  await page.getByRole('button', { name: 'Edit Health' }).filter({ visible: true }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await inspector.getByLabel('max').fill('150')
-  await inspector.getByRole('button', { name: 'Save' }).nth(1).click()
-  await expect(inspector.getByRole('button', { name: 'Stop editing Health' })).toBeVisible()
+  await inspector.getByRole('button', { name: 'max', exact: true }).click()
+  await inspector.getByRole('textbox', { name: 'max', exact: true }).fill('150')
+  await page.keyboard.press('Enter')
+  await expect(inspector.getByRole('button', { name: 'max', exact: true })).toContainText('150')
 
   // Coming back to the tree doesn't read the world again, since no name or parent changed.
   page.on('request', (request) => {

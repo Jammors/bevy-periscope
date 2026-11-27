@@ -164,12 +164,10 @@ function ResourcePanel(props: ResourcePanelProps) {
               registry={registry}
               target={{ resource: resource.typePath }}
               typePath={resource.typePath}
-              name={name}
               value={reading.value}
               readOnly={!methods.has('world.mutate_resources')}
               onSaved={onSaved}
               editing={props.editing}
-              onEditingChange={props.onEditingChange}
             />
           )}
           {methods.has('world.remove_resources') && (

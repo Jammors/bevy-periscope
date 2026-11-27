@@ -98,25 +98,25 @@ test('scrolls a long component list without squashing rows', async ({ page }) =>
   expect(reasonBox!.y + reasonBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height)
 })
 
-test('keeps an unsaved edit when a component is collapsed', async ({ page }) => {
+test('saves an edit when its component is collapsed', async ({ page }) => {
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('row', { name: /Unit \d+/ }).first().click()
   const details = page.getByRole('button', { name: 'Health details' })
   await details.click()
-  await page.getByRole('button', { name: 'Edit Health' }).click()
-  await page.getByLabel('max').fill('321')
+  await page.getByRole('button', { name: 'max', exact: true }).click()
+  await page.getByRole('textbox', { name: 'max', exact: true }).fill('321')
 
   await details.click()
   await details.click()
 
-  await expect(page.getByLabel('max')).toHaveValue('321')
+  await expect(page.getByRole('button', { name: 'max', exact: true })).toContainText('321')
 })
 
 test('keeps field names and values on the same line', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^GameClock/ }).click()
   const key = await page.getByText('tick', { exact: true }).boundingBox()
-  const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
+  const value = await page.getByText('tick', { exact: true }).locator('+ dd [data-value-field]').boundingBox()
 
   expect(value?.y).toBe(key?.y)
   expect(value?.height).toBe(key?.height)
