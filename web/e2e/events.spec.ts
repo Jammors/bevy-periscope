@@ -169,3 +169,24 @@ test('says when no entity has the name typed', async ({ page }) => {
 
   await expect(page.getByText('No entity has that name.')).toBeVisible()
 })
+
+test('says what changed after a message its reader writes to', async ({ page }) => {
+  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Inquiry' })
+  await page.getByRole('textbox', { name: 'Write message value' }).fill('{ "question": "anyone there?" }')
+  await page.getByRole('button', { name: 'Write message' }).click()
+
+  const report = page.getByRole('status').filter({ hasText: 'After your Inquiry' })
+  await expect(report).toContainText('answer_inquiries writes this, which changed')
+  await expect(report).toContainText('lines + "answer_inquiries read Inquiry: anyone there?"')
+  await report.getByRole('button', { name: 'SignalLog' }).click()
+  await expect(page).toHaveURL(/#\/resources\?resource=periscope_fixture%3A%3Asignals%3A%3ASignalLog/)
+})
+
+test('says when no system reads a message', async ({ page }) => {
+  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Beacon' })
+  await page.getByRole('button', { name: 'Write message' }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Beacon' })).toHaveText(
+    'No system reads Beacon, so nothing will take it.',
+  )
+})

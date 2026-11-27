@@ -138,8 +138,21 @@ describe('messages', () => {
     )
     const fixed = buildFlow(graph([{ name: 'game::audit', exclusive: false, filtered_accesses: [access([1], [])] }]))
 
-    expect(usedMessages([update, fixed])).toEqual([
+    expect(usedMessages([update, fixed])).toMatchObject([
       { typePath: 'game::Order', writers: ['send'], readers: ['audit', 'fill'] },
+    ])
+  })
+
+  test('lists the resources a message’s readers write, which may change when it is read', () => {
+    const flow = buildFlow(
+      graph([
+        { name: 'game::fill', exclusive: false, filtered_accesses: [access([1], [2])] },
+        { name: 'game::send', exclusive: false, filtered_accesses: [access([2], [1])] },
+      ]),
+    )
+
+    expect(usedMessages([flow])).toEqual([
+      { typePath: 'game::Order', writers: ['send'], readers: ['fill'], effects: ['game::Clock'] },
     ])
   })
 })

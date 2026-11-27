@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Pause, Play, Trash2 } from 'lucide-react'
 import {
   describeSendError,
@@ -28,8 +28,9 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { previewParts, previewText } from '@/schema/preview'
 import { buildTree } from '@/schema/tree'
-import { useRouteParam } from '@/lib/route'
+import { useRoute, useRouteParam } from '@/lib/route'
 import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
+import { changedResources, EFFECT_DELAY_MS, type ResourceChange, snapshot } from '@/lib/messageEffects'
 import { useLoad } from '@/lib/useLoad'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -310,6 +311,71 @@ function usedBy({ writers, readers }: UsedMessage) {
   return `${written} · ${read}`
 }
 
+type EffectReportProps = { registry: Registry; message: UsedMessage; changed: ResourceChange[] }
+
+/**
+ * What changed after a message was written, among the resources its readers write. BRP can't
+ * see a reader take a message, so this is the closest sign that one did.
+ */
+function EffectReport({ registry, message, changed }: EffectReportProps) {
+  const { go } = useRoute()
+  const name = messageLabel(registry, message.typePath)
+  const readers = message.readers.join(', ')
+  const link = (resource: string) => (
+    <button
+      key={resource}
+      type="button"
+      className="font-mono text-foreground underline underline-offset-2 hover:text-primary"
+      onClick={() => go('resources', { resource })}
+    >
+      {shortName(registry, resource)}
+    </button>
+  )
+  let text: ReactNode
+  if (message.readers.length === 0) {
+    text = <>No system reads {name}, so nothing will take it.</>
+  } else if (message.effects.length === 0) {
+    text = (
+      <>
+        {readers} {message.readers.length === 1 ? 'writes' : 'write'} no resources, so Periscope can't see
+        whether {name} was read.
+      </>
+    )
+  } else if (changed.length > 0) {
+    return (
+      <div role="status" className="flex flex-col gap-1.5 text-xs text-text-secondary">
+        <p>
+          After your {name}, {readers} {message.readers.length === 1 ? 'writes' : 'write'}{' '}
+          {changed.length === 1 ? 'this, which changed' : 'these, which changed'}:
+        </p>
+        {changed.map(({ resource, lines, more }) => (
+          <div key={resource} className="flex flex-col gap-0.5">
+            {link(resource)}
+            <ul className="flex flex-col font-mono text-[11px] wrap-anywhere text-foreground">
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+              {more > 0 && <li className="text-text-tertiary">+{more} more changes</li>}
+            </ul>
+          </div>
+        ))}
+      </div>
+    )
+  } else {
+    text = (
+      <>
+        Nothing {readers} {message.readers.length === 1 ? 'writes' : 'write'} changed after your {name}:{' '}
+        {message.effects.map((resource, i) => [i > 0 && ', ', link(resource)])}.
+      </>
+    )
+  }
+  return (
+    <p role="status" className="text-xs text-text-secondary">
+      {text}
+    </p>
+  )
+}
+
 function SendForms({ connection, types }: { connection: Connection; types: EventType[] }) {
   const { client, registry, methods } = connection
   const toast = useToast()
@@ -347,6 +413,8 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
     [entityList.data],
   )
   const fields = (typePath: string) => entityFields(registry, typePath)
+  // What the last message written seemed to do, from the resources its readers write.
+  const [effect, setEffect] = useState<{ message: UsedMessage; changed: ResourceChange[] }>()
 
   return (
     <>
@@ -398,12 +466,21 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
               )
             }}
             onAdd={async (typePath, value) => {
+              const message = used.data?.find((item) => item.typePath === typePath)
+              const before = await snapshot(client, message?.effects ?? [])
               await writeMessage(client, typePath, value)
               toast(`Wrote ${shortName(registry, typePath)}`)
+              setEffect(undefined)
+              if (!message) return
+              // BRP can't see a reader take a message, so this looks for what its readers write.
+              await new Promise((resolve) => setTimeout(resolve, EFFECT_DELAY_MS))
+              const after = await snapshot(client, message.effects)
+              setEffect({ message, changed: changedResources(before, after) })
             }}
             onAdded={() => {}}
             describeError={describeSendError}
           />
+          {effect && <EffectReport registry={registry} {...effect} />}
           <p className="text-xs text-text-secondary">
             {canFind ? (
               <>
