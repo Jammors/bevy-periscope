@@ -16,7 +16,7 @@ import {
   WRITE_MESSAGE,
   writeMessage,
 } from '@/brp/events'
-import type { Connection } from '@/brp/world'
+import { type Connection, listEntities } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Pill, Tag } from '@/components/Console'
 import { SearchBar } from '@/components/SearchBar'
@@ -34,7 +34,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { loadUsedMessages, messageLabel, SCHEDULE_GRAPH, type UsedMessage } from '@/map/dataflow'
-import { defaultValue } from '@/schema/edit'
+import { defaultValue, entityFields } from '@/schema/edit'
 import { isEngineCrate, matchesName, type Registry, shortName } from '@/schema/registry'
 
 /** Past this many event types, the list gets a search of its own. */
@@ -339,6 +339,14 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
     [types],
   )
   const template = (typePath: string) => defaultValue(registry, typePath)
+  // For fields that hold an entity, such as an entity event's target, offered by name.
+  const loadEntities = useCallback(() => listEntities(client, registry), [client, registry])
+  const entityList = useLoad(loadEntities)
+  const entities = useMemo(
+    () => (entityList.data ?? []).filter(({ engine }) => engine === undefined),
+    [entityList.data],
+  )
+  const fields = (typePath: string) => entityFields(registry, typePath)
 
   return (
     <>
@@ -348,6 +356,8 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
             label="Trigger event"
             options={eventOptions}
             dropdown={{ placeholder: 'Choose an event' }}
+            entityFields={fields}
+            entities={entities}
             resolve={(text) => resolveType(types, text)}
             template={template}
             keepValue
@@ -371,6 +381,8 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
             // Without the schedules, every type that might be a message, typed as before.
             options={canFind ? found : candidates}
             dropdown={canFind ? { placeholder: 'Choose a message', other: 'Another type…' } : undefined}
+            entityFields={fields}
+            entities={entities}
             // A message no system uses isn't listed, but can still be typed.
             resolve={(text) => resolveType(found, text) ?? resolveType(candidates, text)}
             template={template}

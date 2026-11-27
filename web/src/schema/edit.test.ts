@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   defaultValue,
+  entityFields,
   encodeVariant,
   expectedVariants,
   getAt,
@@ -89,5 +90,33 @@ describe('values', () => {
     const hidden: Registry = { ...registry, Hidden: struct('Hidden', { items: ref('String'), secret: ref('i32') }) }
     expect(hidesFields(hidden, 'Hidden', { items: '' })).toBe(true)
     expect(hidesFields(hidden, 'Hidden', { items: '', secret: 1 })).toBe(false)
+  })
+})
+
+describe('entityFields', () => {
+  const ENTITY = 'bevy_ecs::entity::Entity'
+  const withEntities: Registry = {
+    ...registry,
+    [ENTITY]: { typePath: ENTITY, shortPath: 'Entity', kind: 'Value', type: 'object' },
+    Damaged: struct('Damaged', { victim: ref(ENTITY), amount: ref('f32') }),
+    Explode: { typePath: 'Explode', shortPath: 'Explode', kind: 'TupleStruct', prefixItems: [ref(ENTITY)] },
+    Link: { typePath: 'Link', shortPath: 'Link', kind: 'TupleStruct', prefixItems: [ref(ENTITY), ref(ENTITY)] },
+  }
+
+  test('finds named fields that hold an entity', () => {
+    expect(entityFields(withEntities, 'Damaged')).toEqual([{ keys: ['victim'], label: 'victim' }])
+  })
+
+  test('finds tuple fields, with a single one being the whole value', () => {
+    expect(entityFields(withEntities, 'Explode')).toEqual([{ keys: [], label: 'Entity' }])
+    expect(entityFields(withEntities, 'Link')).toEqual([
+      { keys: [0], label: '0' },
+      { keys: [1], label: '1' },
+    ])
+  })
+
+  test('finds none in a type without entities, or an unknown one', () => {
+    expect(entityFields(withEntities, 'Health')).toEqual([])
+    expect(entityFields(withEntities, 'Unknown')).toEqual([])
   })
 })
