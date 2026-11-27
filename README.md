@@ -109,7 +109,7 @@ See which systems read and write each component and resource, grouped by schedul
 
 Visualize shows your world in four views:
 
-- **Hierarchy:** entities as a parent and child tree.
+- **Hierarchy:** entities as a parent and child tree. Each column is as wide as the longest name in it, up to 40 characters. Longer names are cut in the middle, keeping both ends, and show in full when you hover or focus them.
 - **Archetypes:** entities grouped by the set of components they share.
 - **Spatial:** entities plotted by position on a 2D plane, which you can switch.
 - **Globe:** entities on a 3D globe or a flat world map.

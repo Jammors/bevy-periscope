@@ -1,10 +1,23 @@
-import type { EntityId, HierarchyRow } from '@/brp/world'
+import { entityLabel, type EntityId, type HierarchyRow } from '@/brp/world'
 
 export const PAGE_SIZE = 50
-export const ROW_HEIGHT = 44
-export const COLUMN_WIDTH = 232
-export const NODE_WIDTH = 184
-export const NODE_HEIGHT = 36
+// Two lines: the name, then the entity and how many children it has.
+export const ROW_HEIGHT = 56
+export const NODE_HEIGHT = 46
+// Room between columns for the lines joining them.
+export const COLUMN_GAP = 48
+// Narrow enough for short names, and wide enough for the line under the name.
+export const MIN_NODE_WIDTH = 160
+/** Names longer than this are cut in the middle, keeping both ends. */
+export const MAX_NAME_CHARS = 40
+// A character of a name at 13px averages about 0.45rem. Capitals take more, so CSS still
+// clips the rare name that runs over.
+const CHAR_WIDTH = 7.2
+// The line under the name is monospace at 11px, which measures 7px a character in Geist Mono.
+const META_CHAR_WIDTH = 7
+// The node's padding, the button that opens and closes it, and the borders, with a little
+// slack for rounding.
+const NODE_CHROME = 16 + 28 + 6
 
 const collator = new Intl.Collator(undefined, { numeric: true })
 
@@ -74,10 +87,45 @@ export function pathTo(nodes: Map<string, TreeNode>, key: string | undefined) {
   return path
 }
 
-export type PlacedNode = { node: TreeNode; x: number; y: number }
-export type PlacedMore = { parentKey: string; hidden: number; x: number; y: number }
-type Point = { x: number; y: number; key?: string }
+/** The name shown for a node: Unnamed without one, and cut in the middle past the limit. */
+export function displayName(node: TreeNode) {
+  return middleTruncate(node.name ?? 'Unnamed', MAX_NAME_CHARS)
+}
 
+/**
+ * Cuts text in the middle, keeping more of the start than the end. Siblings often share a
+ * start and differ at the end, like `Dungeon Level 1` to `8`, so the end tells them apart.
+ */
+export function middleTruncate(text: string, max: number) {
+  const chars = [...text]
+  if (chars.length <= max) {
+    return text
+  }
+  const kept = max - 1
+  const start = Math.ceil(kept * 0.55)
+  const head = chars.slice(0, start).join('').trimEnd()
+  const tail = chars.slice(chars.length - (kept - start)).join('').trimStart()
+  return `${head}…${tail}`
+}
+
+/** The line under a node's name: its entity, and how many children it has. */
+export function metaText(node: TreeNode) {
+  const count = node.children.length
+  const children = count === 0 ? '' : count === 1 ? ' · 1 child' : ` · ${count} children`
+  return `${entityLabel(node.id)}${children}`
+}
+
+/** How wide a node needs to be for a name, and a line under it, this long. */
+export function nodeWidth(chars: number, metaChars = 0) {
+  const text = Math.max(chars * CHAR_WIDTH, metaChars * META_CHAR_WIDTH)
+  return Math.max(MIN_NODE_WIDTH, Math.ceil(text) + NODE_CHROME)
+}
+
+export type PlacedNode = { node: TreeNode; x: number; y: number; width: number }
+export type PlacedMore = { parentKey: string; hidden: number; x: number; y: number; width: number }
+type Point = { depth: number; y: number; key?: string }
+
+/** A line from the right edge of a parent to the left edge of its child. */
 export type Edge = { from: { x: number; y: number }; to: { x: number; y: number }; toKey: string }
 
 export type TreeLayout = {
@@ -93,31 +141,37 @@ export const ROOT_GROUP = ''
 
 /**
  * Places visible nodes left to right. Each leaf takes the next row and a parent
- * lines up with its first child, which keeps roots in view on long branches.
+ * lines up with its first child, which keeps roots in view on long branches. Each column
+ * is as wide as the longest name shown in it, up to the limit, so names aren't clipped.
  */
 export function layoutTree(
   roots: TreeNode[],
   expanded: Set<string>,
   shown: Map<string, number>,
 ): TreeLayout {
-  const layout: TreeLayout = { nodes: [], more: [], edges: [], width: 0, height: 0 }
+  // Placed by depth first, since a column's width depends on every name shown in it.
+  const nodes: { node: TreeNode; depth: number; y: number }[] = []
+  const more: { parentKey: string; hidden: number; depth: number; y: number }[] = []
+  const links: { from: Point; to: Point }[] = []
+  const chars: number[] = []
+  const metaChars: number[] = []
   let row = 0
 
   function placeGroup(group: string, items: TreeNode[], depth: number) {
     const limit = shown.get(group) ?? PAGE_SIZE
     const visible: Point[] = items.slice(0, limit).map((node) => place(node, depth))
-    const x = depth * COLUMN_WIDTH
     if (items.length > limit) {
       const y = row * ROW_HEIGHT
-      layout.more.push({ parentKey: group, hidden: items.length - limit, x, y })
-      visible.push({ x, y })
+      more.push({ parentKey: group, hidden: items.length - limit, depth, y })
+      visible.push({ depth, y })
       row += 1
     }
     return visible
   }
 
-  function place(node: TreeNode, depth: number) {
-    const x = depth * COLUMN_WIDTH
+  function place(node: TreeNode, depth: number): Point {
+    chars[depth] = Math.max(chars[depth] ?? 0, [...displayName(node)].length)
+    metaChars[depth] = Math.max(metaChars[depth] ?? 0, metaText(node).length)
     const open = expanded.has(node.key) && node.children.length > 0
     const children = open ? placeGroup(node.key, node.children, depth + 1) : []
     let y: number
@@ -127,22 +181,35 @@ export function layoutTree(
       y = row * ROW_HEIGHT
       row += 1
     }
+    const point = { depth, y, key: node.key }
     for (const child of children) {
-      layout.edges.push({ from: { x, y }, to: child, toKey: child.key ?? '' })
+      links.push({ from: point, to: child })
     }
-    layout.nodes.push({ node, x, y })
-    return { x, y, key: node.key }
+    nodes.push({ node, depth, y })
+    return point
   }
 
   placeGroup(ROOT_GROUP, roots, 0)
 
-  let right = 0
-  for (const { x } of [...layout.nodes, ...layout.more]) {
-    right = Math.max(right, x)
+  const depths = Math.max(1, chars.length, ...more.map(({ depth }) => depth + 1))
+  const widths = Array.from({ length: depths }, (_, depth) =>
+    nodeWidth(chars[depth] ?? 0, metaChars[depth] ?? 0),
+  )
+  const lefts = widths.map((_, depth) =>
+    widths.slice(0, depth).reduce((sum, width) => sum + width + COLUMN_GAP, 0),
+  )
+
+  return {
+    nodes: nodes.map(({ node, depth, y }) => ({ node, x: lefts[depth], y, width: widths[depth] })),
+    more: more.map(({ depth, ...rest }) => ({ ...rest, x: lefts[depth], width: widths[depth] })),
+    edges: links.map(({ from, to }) => ({
+      from: { x: lefts[from.depth] + widths[from.depth], y: from.y },
+      to: { x: lefts[to.depth], y: to.y },
+      toKey: to.key ?? '',
+    })),
+    width: lefts[depths - 1] + widths[depths - 1],
+    height: Math.max(1, row) * ROW_HEIGHT,
   }
-  layout.width = right + NODE_WIDTH
-  layout.height = Math.max(1, row) * ROW_HEIGHT
-  return layout
 }
 
 /** Roughly how many nodes fit on screen while a tree still reads at a glance. */

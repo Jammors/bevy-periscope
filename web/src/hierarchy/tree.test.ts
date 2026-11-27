@@ -1,5 +1,21 @@
 import { describe, expect, test } from 'bun:test'
-import { autoExpanded, buildForest, layoutTree, NODE_WIDTH, PAGE_SIZE, pathTo, ROOT_GROUP, ROW_HEIGHT, summarize } from './tree'
+import {
+  autoExpanded,
+  buildForest,
+  COLUMN_GAP,
+  displayName,
+  layoutTree,
+  MAX_NAME_CHARS,
+  metaText,
+  middleTruncate,
+  MIN_NODE_WIDTH,
+  nodeWidth,
+  PAGE_SIZE,
+  pathTo,
+  ROOT_GROUP,
+  ROW_HEIGHT,
+  summarize,
+} from './tree'
 
 const rows = [
   { id: 1, name: 'Root' },
@@ -66,7 +82,7 @@ describe('layoutTree', () => {
 
     expect(layout.nodes.map(({ node }) => node.key)).toEqual(['1'])
     expect(layout.edges).toHaveLength(0)
-    expect(layout.width).toBe(NODE_WIDTH)
+    expect(layout.width).toBe(nodeWidth('Root'.length, metaText(roots[0]).length))
   })
 
   test('lines a parent up with its first child, with no nodes overlapping', () => {
@@ -78,6 +94,35 @@ describe('layoutTree', () => {
     expect(position('4').x).toBeGreaterThan(position('2').x)
     expect(layout.edges).toHaveLength(3)
     expect(new Set(cells).size).toBe(cells.length)
+  })
+
+  test('sizes each column to the longest name shown in it', () => {
+    const long = 'Workshop and Vehicle Maintenance Bay Two'
+    const named = [
+      { id: 1, name: 'Base' },
+      { id: 2, name: long, parent: 1 },
+      { id: 3, name: 'Armory', parent: 1 },
+    ]
+    const forest = buildForest(named)
+    const layout = layoutTree(forest.roots, new Set(['1']), none)
+    const position = (key: string) => layout.nodes.find(({ node }) => node.key === key)!
+    const meta = (key: string) => metaText(forest.nodes.get(key)!).length
+
+    expect(position('1').width).toBe(nodeWidth('Base'.length, meta('1')))
+    expect(position('2').width).toBe(nodeWidth(long.length, meta('2')))
+    expect(position('2').width).toBeGreaterThan(position('1').width)
+    expect(position('3').width).toBe(position('2').width)
+    expect(position('2').x).toBe(position('1').width + COLUMN_GAP)
+    expect(layout.width).toBe(position('2').x + position('2').width)
+  })
+
+  test('draws lines from the right edge of a parent to the left of its child', () => {
+    const layout = layoutTree(roots, new Set(['1']), none)
+    const root = layout.nodes.find(({ node }) => node.key === '1')!
+    const [edge] = layout.edges
+
+    expect(edge.from.x).toBe(root.x + root.width)
+    expect(edge.to.x).toBe(root.x + root.width + COLUMN_GAP)
   })
 
   test('caps children per parent, with a marker for the rest', () => {
@@ -136,5 +181,32 @@ describe('autoExpanded', () => {
   test("counts only a page of a big parent's children", () => {
     const big = [{ id: 1 }, ...Array.from({ length: PAGE_SIZE + 30 }, (_, i) => ({ id: i + 2, parent: 1 }))]
     expect(autoExpanded(buildForest(big).roots, PAGE_SIZE + 1)).toEqual(new Set(['1']))
+  })
+})
+
+describe('names', () => {
+  test('sizes a node for its name or the line under it, whichever is longer', () => {
+    expect(nodeWidth(0)).toBe(MIN_NODE_WIDTH)
+    expect(nodeWidth(40)).toBeGreaterThan(nodeWidth(20))
+    expect(nodeWidth(0, 40)).toBeGreaterThan(MIN_NODE_WIDTH)
+  })
+
+  test('cuts a long name in the middle, keeping more of the start', () => {
+    const name = 'Workshop and Vehicle Maintenance Bay Number Twelve'
+    const cut = middleTruncate(name, MAX_NAME_CHARS)
+
+    expect([...cut]).toHaveLength(MAX_NAME_CHARS)
+    expect(cut.startsWith('Workshop and Vehicle')).toBe(true)
+    expect(cut.endsWith('Number Twelve')).toBe(true)
+    expect(cut).toContain('…')
+  })
+
+  test('leaves a name within the limit alone', () => {
+    expect(middleTruncate('Dungeon Level 12', MAX_NAME_CHARS)).toBe('Dungeon Level 12')
+    expect(middleTruncate('x'.repeat(MAX_NAME_CHARS), MAX_NAME_CHARS)).toHaveLength(MAX_NAME_CHARS)
+  })
+
+  test('shows Unnamed for an entity without a name', () => {
+    expect(displayName({ key: '1', id: 1, children: [] })).toBe('Unnamed')
   })
 })
