@@ -156,29 +156,42 @@ export function messageOf(name: string) {
   return MESSAGES.exec(name)?.[1]
 }
 
-/** A message type some system uses, with the systems that write it and read it. */
-export type UsedMessage = { typePath: string; writers: string[]; readers: string[] }
+/**
+ * A message type some system uses, with the systems that write it and read it, and the
+ * resources its readers write, which may change when one is read.
+ */
+export type UsedMessage = { typePath: string; writers: string[]; readers: string[]; effects: string[] }
 
 /**
  * The message types used across schedules. A `MessageWriter` writes the message's queue and a
  * `MessageReader` reads it, so each schedule's data flow says who sends and who receives.
  */
 export function usedMessages(flows: Flow[]): UsedMessage[] {
-  const found = new Map<string, { writers: Set<string>; readers: Set<string> }>()
+  type Found = { writers: Set<string>; readers: Set<string>; effects: Set<string> }
+  const found = new Map<string, Found>()
   for (const flow of flows) {
+    // Resources only: a reader may touch thousands of entities' components, but few resources.
+    const resources = new Set(
+      flow.types.filter(({ resource, message }) => resource && !message).map(({ name }) => name),
+    )
     for (const { message, writers, readers } of flow.types) {
       if (!message) continue
-      const entry = found.get(message) ?? { writers: new Set<string>(), readers: new Set<string>() }
+      const entry = found.get(message) ?? { writers: new Set(), readers: new Set(), effects: new Set() }
       writers.forEach((system) => entry.writers.add(systemLabel(system)))
-      readers.forEach((system) => entry.readers.add(systemLabel(system)))
+      for (const system of readers) {
+        entry.readers.add(systemLabel(system))
+        const writes = flow.systems.find(({ name }) => name === system)?.writes ?? []
+        writes.filter((type) => resources.has(type)).forEach((type) => entry.effects.add(type))
+      }
       found.set(message, entry)
     }
   }
   return [...found]
-    .map(([typePath, { writers, readers }]) => ({
+    .map(([typePath, { writers, readers, effects }]) => ({
       typePath,
       writers: [...writers].sort(),
       readers: [...readers].sort(),
+      effects: [...effects].sort(),
     }))
     .toSorted((a, b) => a.typePath.localeCompare(b.typePath))
 }

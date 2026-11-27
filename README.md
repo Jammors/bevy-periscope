@@ -145,7 +145,7 @@ The Events tab handles both ways Bevy passes data between systems:
 
 For both, Periscope fills in a starting value from the type's schema, and keeps the form filled in so you can send it again.
 
-Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: any type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. A message no system uses isn't listed, but you can type its name. BRP can't stream messages, so they can't be watched like events. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
+Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: any type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. A message no system uses isn't listed, but you can type its name. BRP can't stream messages, so they can't be watched like events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
 
 ### Search and links
 

@@ -160,3 +160,32 @@ export function hidesFields(
     })
   )
 }
+
+const ENTITY_TYPE = 'bevy_ecs::entity::Entity'
+
+/** A field holding an entity, where it sits in the value, and what to call it. */
+export type EntityField = { keys: ValueKey[]; label: string }
+
+/**
+ * The fields of a type that hold an entity, such as an entity event's target, so a form can
+ * offer entities by name instead of asking for a raw ID. Only the type's own fields are
+ * looked at, which is where an event or message keeps its entities.
+ */
+export function entityFields(registry: Registry, typePath: string): EntityField[] {
+  const type = registry[typePath]
+  if (!type) return []
+  if (type.kind === 'Struct' && type.properties) {
+    return Object.entries(type.properties)
+      .filter(([, ref]) => refName(ref) === ENTITY_TYPE)
+      .map(([name]) => ({ keys: [name], label: name }))
+  }
+  if (type.kind === 'TupleStruct' && type.prefixItems) {
+    const items = type.prefixItems
+    // BRP unwraps a single field, so the whole value is the entity.
+    if (items.length === 1) {
+      return refName(items[0]) === ENTITY_TYPE ? [{ keys: [], label: 'Entity' }] : []
+    }
+    return items.flatMap((ref, i) => (refName(ref) === ENTITY_TYPE ? [{ keys: [i], label: String(i) }] : []))
+  }
+  return []
+}

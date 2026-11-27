@@ -1,10 +1,13 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { parseJson, stringifyJson } from '@/brp/json'
+import type { EntitySummary } from '@/brp/world'
+import { EntityField } from '@/components/EntityField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { type EntityField as EntityFieldAt, getAt, setAt } from '@/schema/edit'
 
 type AddValueFormProps = {
   label: string
@@ -26,6 +29,9 @@ type AddValueFormProps = {
    * short list. With `other`, the last choice opens a field to type a type that isn't listed.
    */
   dropdown?: { placeholder: string; other?: string }
+  /** The chosen type's fields that hold an entity, each offered by name from `entities`. */
+  entityFields?: (typePath: string) => EntityFieldAt[]
+  entities?: EntitySummary[]
 }
 
 const OTHER = '\u0000other'
@@ -34,6 +40,7 @@ const OTHER = '\u0000other'
 export function AddValueForm(props: AddValueFormProps) {
   const { label, options, resolve, template, onAdd, onAdded, describeError, keepValue, describe, dropdown } =
     props
+  const { entityFields, entities = [] } = props
   const id = useId()
   const [text, setText] = useState('')
   const [json, setJson] = useState('')
@@ -135,6 +142,13 @@ export function AddValueForm(props: AddValueFormProps) {
       {typePath && (
         <>
           {describe?.(typePath)}
+          <EntityFields
+            fields={entityFields?.(typePath) ?? []}
+            typePath={typePath}
+            entities={entities}
+            json={json}
+            onJsonChange={setJson}
+          />
           <Textarea
             aria-label={`${label} value`}
             className="font-mono text-xs"
@@ -155,4 +169,33 @@ export function AddValueForm(props: AddValueFormProps) {
       )}
     </form>
   )
+}
+
+type EntityFieldsProps = {
+  fields: EntityFieldAt[]
+  typePath: string
+  entities: EntitySummary[]
+  json: string
+  onJsonChange: (json: string) => void
+}
+
+/** A field per entity the value holds, which writes the picked entity's ID into the JSON. */
+function EntityFields({ fields, typePath, entities, json, onJsonChange }: EntityFieldsProps) {
+  let value: unknown
+  try {
+    value = parseJson(json)
+  } catch {
+    // Picking needs JSON it can change, so the fields wait until it's valid again.
+    return null
+  }
+  return fields.map((field) => (
+    <EntityField
+      // Keyed by type, so a draft doesn't carry over to another type's field.
+      key={`${typePath}:${field.label}`}
+      label={field.label}
+      entities={entities}
+      value={getAt(value, field.keys)}
+      onChange={(id) => onJsonChange(stringifyJson(setAt(value, field.keys, id), 2))}
+    />
+  ))
 }

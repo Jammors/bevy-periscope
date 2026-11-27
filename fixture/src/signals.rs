@@ -214,9 +214,10 @@ pub struct Damaged {
     amount: f32,
 }
 
-/// An entity event that bubbles up through parents, seen by an observer on Base.
+/// An entity event that bubbles up through parents, seen by an observer on Base. Without
+/// `auto_propagate`, it would only go up if an observer on the target asked it to.
 #[derive(EntityEvent, Reflect, Clone, Debug)]
-#[entity_event(propagate)]
+#[entity_event(propagate, auto_propagate)]
 #[reflect(Event)]
 pub struct Bubble {
     entity: Entity,
