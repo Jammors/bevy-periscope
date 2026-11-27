@@ -102,45 +102,50 @@ test('edits a boolean field', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'locked' })).toBeChecked({ checked: !wasChecked })
 })
 
-test('adds, changes and removes list items', async ({ page }) => {
+// The fixture is shared, so these change only an item they add, and leave the rest as they were.
+test('adds, changes and removes a list item', async ({ page }) => {
   await inspect(page, 'Inventory')
   const inventory = card(page, 'Inventory')
+  const items = inventory.getByRole('button', { name: /^items\.\d+$/ })
+  // Counted once the tree is drawn, which the Add button shows.
+  await expect(inventory.getByRole('button', { name: 'Add to items' })).toBeVisible()
+  const before = await items.count()
+  const added = `items.${before}`
 
   await inventory.getByRole('button', { name: 'Add to items' }).click()
-  await (await field(inventory, 'items.2')).fill('Torch')
+  await (await field(inventory, added)).fill('Torch')
   await page.keyboard.press('Enter')
-  await expect(inventory.getByRole('button', { name: 'items.2', exact: true })).toContainText('Torch')
-
-  await inventory.getByRole('button', { name: 'Remove items.0', exact: true }).click()
-  await expect(inventory.getByRole('button', { name: 'items.2', exact: true })).toHaveCount(0)
-  await inventory.getByRole('button', { name: 'Remove items.0', exact: true }).click()
+  await expect(inventory.getByRole('button', { name: added, exact: true })).toContainText('Torch')
 
   // BRP merges lists, so this only works if the whole component was replaced.
-  await expect(inventory.getByRole('button', { name: 'items.1', exact: true })).toHaveCount(0)
-  await expect(inventory).toContainText('Torch')
-  await expect(inventory).not.toContainText('Sword')
+  await inventory.getByRole('button', { name: `Remove ${added}`, exact: true }).click()
+  await expect(items).toHaveCount(before)
+  await expect(inventory).not.toContainText('Torch')
 })
 
-test('adds, renames and removes map entries', async ({ page }) => {
+test('adds, renames, changes and removes a map entry', async ({ page }) => {
   await inspect(page, 'Inventory')
   const inventory = card(page, 'Inventory')
 
   await inventory.getByRole('button', { name: 'Add to stats' }).click()
-  await inventory.getByLabel('stats.key2 key', { exact: true }).fill('luck')
+  await inventory.getByLabel(/^stats\.key\d+ key$/).fill('luck')
   await page.keyboard.press('Enter')
   await (await field(inventory, 'stats.luck')).fill('7')
   await page.keyboard.press('Enter')
-  await inventory.getByRole('button', { name: 'Remove stats.strength', exact: true }).click()
-
-  await expect(inventory.getByRole('button', { name: 'stats.strength', exact: true })).toHaveCount(0)
   await expect(inventory.getByRole('button', { name: 'stats.luck', exact: true })).toContainText('7')
+
+  await inventory.getByRole('button', { name: 'Remove stats.luck', exact: true }).click()
+
+  await expect(inventory.getByRole('button', { name: 'stats.luck', exact: true })).toHaveCount(0)
+  await expect(inventory.getByRole('button', { name: /^stats\./ }).first()).toBeVisible()
 })
 
 test('points at a bad map value instead of writing it', async ({ page }) => {
   await inspect(page, 'Inventory')
   const inventory = card(page, 'Inventory')
+  const entry = await inventory.getByRole('button', { name: /^stats\./ }).first().getAttribute('aria-label')
 
-  await (await field(inventory, 'stats.strength')).fill('lots')
+  await (await field(inventory, entry!)).fill('lots')
   await page.keyboard.press('Enter')
 
   await expect(inventory.getByRole('alert')).toContainText('Enter a number')

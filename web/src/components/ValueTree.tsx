@@ -167,7 +167,8 @@ const VALUE_TEXT = 'font-mono text-xs/[18px] tabular-nums'
 // Every editable value sits in a box, which reads as something to click, and a value as short
 // as 0 is still an easy target. The box looks the same while editing, so nothing moves.
 const FIELD = cn(
-  'inline-flex w-fit max-w-full min-w-[8ch] items-start gap-1.5 rounded-sm bg-background/60',
+  // A block, not inline, so text baselines can't nudge it off its key's line.
+  'flex w-fit max-w-full min-w-[8ch] items-start gap-1.5 rounded-sm bg-background/60',
   'px-1.5 py-0.5 text-left',
   // Outlined like an input, since a fill alone barely shows on the dark theme's cards.
   'ring-1 ring-border outline-none hover:ring-input focus-visible:ring-primary',

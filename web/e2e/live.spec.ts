@@ -46,8 +46,9 @@ test('fits the inspector header in a narrow panel', async ({ page }) => {
 test('keeps a draft while the value changes underneath it', async ({ page }) => {
   await inspect(page, 'Position')
   await page.getByRole('button', { name: 'Position details', exact: true }).click()
-  await page.getByRole('button', { name: 'x', exact: true }).filter({ visible: true }).click()
-  const draft = page.getByRole('textbox', { name: 'x', exact: true }).filter({ visible: true })
+  // y, since the fixture's positions drift up and down.
+  await page.getByRole('button', { name: 'y', exact: true }).filter({ visible: true }).click()
+  const draft = page.getByRole('textbox', { name: 'y', exact: true }).filter({ visible: true })
 
   // Starts out following the app, until the user types.
   const before = await draft.inputValue()
