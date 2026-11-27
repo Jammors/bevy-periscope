@@ -321,11 +321,15 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
           typePath: message.typePath,
           shortPath: messageLabel(registry, message.typePath),
           detail: usedBy(message),
-          engine: isEngineCrate(message.typePath.split('::')[0]),
+          group: isEngineCrate(message.typePath.split('::')[0]) ? "Bevy's" : 'Yours',
         }))
         // The app's own first, then Bevy's.
-        .toSorted((a, b) => Number(a.engine) - Number(b.engine) || a.shortPath.localeCompare(b.shortPath)),
+        .toSorted((a, b) => b.group.localeCompare(a.group) || a.shortPath.localeCompare(b.shortPath)),
     [used.data, registry],
+  )
+  const eventOptions = useMemo(
+    () => types.map((type) => ({ ...type, group: type.engine ? "Bevy's" : 'Yours' })),
+    [types],
   )
   const template = (typePath: string) => defaultValue(registry, typePath)
 
@@ -335,7 +339,8 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
         <div className="flex flex-col gap-1.5 p-5">
           <AddValueForm
             label="Trigger event"
-            options={types}
+            options={eventOptions}
+            dropdown={{ placeholder: 'Choose an event' }}
             resolve={(text) => resolveType(types, text)}
             template={template}
             keepValue
@@ -356,8 +361,9 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
         <div className="flex flex-col gap-1.5 p-5">
           <AddValueForm
             label="Write message"
-            // Without the schedules, every type that might be a message, as before.
+            // Without the schedules, every type that might be a message, typed as before.
             options={canFind ? found : candidates}
+            dropdown={canFind ? { placeholder: 'Choose a message', other: 'Another type…' } : undefined}
             // A message no system uses isn't listed, but can still be typed.
             resolve={(text) => resolveType(found, text) ?? resolveType(candidates, text)}
             template={template}
