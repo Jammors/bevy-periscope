@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import { Pause, Play, Trash2 } from 'lucide-react'
 import {
   describeSendError,
@@ -30,10 +30,12 @@ import { previewParts, previewText } from '@/schema/preview'
 import { buildTree } from '@/schema/tree'
 import { useRouteParam } from '@/lib/route'
 import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
+import { useLoad } from '@/lib/useLoad'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { loadUsedMessages, messageLabel, SCHEDULE_GRAPH, type UsedMessage } from '@/map/dataflow'
 import { defaultValue } from '@/schema/edit'
-import { matchesName, type Registry, shortName } from '@/schema/registry'
+import { isEngineCrate, matchesName, type Registry, shortName } from '@/schema/registry'
 
 /** Past this many event types, the list gets a search of its own. */
 const SEARCH_TYPES_FROM = 8
@@ -234,7 +236,8 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
   if (types.length === 0) {
     return (
       <p className="p-5 text-sm text-text-secondary">
-        This app has no event types registered with <code className="font-mono">#[reflect(Event)]</code>.
+        This app has no event types registered with <code className="font-mono">#[reflect(Event)]</code>. Messages,
+        read with <code className="font-mono">MessageReader</code>, can still be written below.
       </p>
     )
   }
@@ -251,7 +254,8 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
       <div>
         <p className="text-sm font-semibold">Watch</p>
         <p className="text-xs text-text-secondary">
-          Up to {MAX_WATCHED} at once, since each one holds a connection to the app open.
+          Events your observers see, up to {MAX_WATCHED} at once, since each one holds a connection to the app
+          open. Messages can't be watched: BRP can only stream observer events.
         </p>
       </div>
       {types.length > SEARCH_TYPES_FROM && (
@@ -299,19 +303,51 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
   )
 }
 
+/** "Written by a, b · read by c", or what's missing. */
+function usedBy({ writers, readers }: UsedMessage) {
+  const written = writers.length > 0 ? `written by ${writers.join(', ')}` : 'no system writes it'
+  const read = readers.length > 0 ? `read by ${readers.join(', ')}` : 'no system reads it'
+  return `${written} · ${read}`
+}
+
 function SendForms({ connection, types }: { connection: Connection; types: EventType[] }) {
   const { client, registry, methods } = connection
   const toast = useToast()
-  const messages = useMemo(() => messageCandidates(registry), [registry])
+  const candidates = useMemo(() => messageCandidates(registry), [registry])
+  // The schedules say which types are messages, since the registry doesn't.
+  const canFind = methods.has(SCHEDULE_GRAPH)
+  const loadMessages = useCallback(
+    () => (canFind ? loadUsedMessages(client) : Promise.resolve([])),
+    [client, canFind],
+  )
+  const used = useLoad(loadMessages)
+  const found = useMemo(
+    () =>
+      (used.data ?? [])
+        .map((message) => ({
+          typePath: message.typePath,
+          shortPath: messageLabel(registry, message.typePath),
+          detail: usedBy(message),
+          group: isEngineCrate(message.typePath.split('::')[0]) ? "Bevy's" : 'Yours',
+        }))
+        // The app's own first, then Bevy's.
+        .toSorted((a, b) => b.group.localeCompare(a.group) || a.shortPath.localeCompare(b.shortPath)),
+    [used.data, registry],
+  )
+  const eventOptions = useMemo(
+    () => types.map((type) => ({ ...type, group: type.engine ? "Bevy's" : 'Yours' })),
+    [types],
+  )
   const template = (typePath: string) => defaultValue(registry, typePath)
 
   return (
     <>
       {methods.has(TRIGGER_EVENT) && types.length > 0 && (
-        <div className="p-5">
+        <div className="flex flex-col gap-1.5 p-5">
           <AddValueForm
             label="Trigger event"
-            options={types}
+            options={eventOptions}
+            dropdown={{ placeholder: 'Choose an event' }}
             resolve={(text) => resolveType(types, text)}
             template={template}
             keepValue
@@ -322,16 +358,33 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
             onAdded={() => {}}
             describeError={describeSendError}
           />
+          <p className="text-xs text-text-secondary">
+            For events your observers see. Only types with <code className="font-mono">#[reflect(Event)]</code> can
+            be triggered.
+          </p>
         </div>
       )}
       {methods.has(WRITE_MESSAGE) && (
         <div className="flex flex-col gap-1.5 p-5">
           <AddValueForm
             label="Write message"
-            options={messages}
-            resolve={(text) => resolveType(messages, text)}
+            // Without the schedules, every type that might be a message, typed as before.
+            options={canFind ? found : candidates}
+            dropdown={canFind ? { placeholder: 'Choose a message', other: 'Another type…' } : undefined}
+            // A message no system uses isn't listed, but can still be typed.
+            resolve={(text) => resolveType(found, text) ?? resolveType(candidates, text)}
             template={template}
             keepValue
+            describe={(typePath) => {
+              const message = used.data?.find((item) => item.typePath === typePath)
+              return (
+                message && (
+                  <p className="text-xs text-text-secondary">
+                    {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
+                  </p>
+                )
+              )
+            }}
             onAdd={async (typePath, value) => {
               await writeMessage(client, typePath, value)
               toast(`Wrote ${shortName(registry, typePath)}`)
@@ -340,8 +393,15 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
             describeError={describeSendError}
           />
           <p className="text-xs text-text-secondary">
-            BRP can't list which types are messages, so every other type is offered. Systems read a message on their
-            next run.
+            {canFind ? (
+              <>
+                For messages your systems read with <code className="font-mono">MessageReader</code>. The ones your
+                systems read or write are listed, and one no system uses can still be typed. Systems read a message
+                on their next run, and BRP can't watch messages live.
+              </>
+            ) : (
+              "BRP can't list which types are messages, so every other type is offered. Systems read a message on their next run."
+            )}
           </p>
         </div>
       )}

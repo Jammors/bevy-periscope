@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
-import { listSchedules, loadFlow, systemLabel, withoutEngine } from '@/map/dataflow'
+import { listSchedules, loadFlow, messageLabel, messageOf, systemLabel, withoutEngine } from '@/map/dataflow'
 import {
   type AccessShown,
   conflictCounts,
@@ -86,7 +86,14 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
     [client, schedule],
   )
   const graph = useLoad(load)
-  const typeLabel = useCallback((name: string) => shortName(registry, name), [registry])
+  // A message's queue, `Messages<T>`, goes by the message's own name.
+  const typeLabel = useCallback(
+    (name: string) => {
+      const message = messageOf(name)
+      return message ? messageLabel(registry, message) : shortName(registry, name)
+    },
+    [registry],
+  )
 
   const whole = useMemo(() => {
     if (!graph.data) return undefined
@@ -234,7 +241,11 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
       stats={[
         { label: 'Systems', value: whole?.systems.length ?? 0 },
         { label: 'Types touched', value: whole?.types.length ?? 0 },
-        { label: 'Resources', value: whole?.types.filter(({ resource }) => resource).length ?? 0 },
+        {
+          label: 'Resources',
+          value: whole?.types.filter(({ resource, message }) => resource && !message).length ?? 0,
+        },
+        { label: 'Messages', value: whole?.types.filter(({ message }) => message).length ?? 0 },
         {
           label: 'Access conflicts',
           value: whole?.conflicts.length ?? 0,

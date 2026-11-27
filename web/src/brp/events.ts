@@ -60,7 +60,7 @@ export function messageCandidates(registry: Registry): SchemaType[] {
 }
 
 /** Finds a type by its full path, or by a short name only one of them uses. */
-export function resolveType(types: SchemaType[], text: string) {
+export function resolveType(types: { typePath: string; shortPath: string }[], text: string) {
   const matches = types.filter((type) => type.typePath === text || type.shortPath === text)
   return matches.length === 1 ? matches[0].typePath : undefined
 }

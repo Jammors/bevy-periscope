@@ -1,6 +1,6 @@
 import type { BrpClient } from '@/brp/client'
 import { IS_RESOURCE } from '@/brp/world'
-import { isEngineCrate } from '@/schema/registry'
+import { isEngineCrate, type Registry } from '@/schema/registry'
 
 type RawAccess = {
   reads: number[]
@@ -37,7 +37,14 @@ export type FlowSystem = {
   broad: boolean
 }
 
-export type FlowType = { name: string; resource: boolean; readers: string[]; writers: string[] }
+export type FlowType = {
+  name: string
+  resource: boolean
+  /** For a message's queue, `Messages<T>`, the message type `T`. */
+  message?: string
+  readers: string[]
+  writers: string[]
+}
 
 /** Two systems Bevy can't run in parallel, and the types they both touch, which may be none it can name. */
 export type FlowConflict = { systems: [string, string]; types: string[] }
@@ -57,7 +64,7 @@ export function buildFlow({ components, systems, conflicts }: RawGraph): Flow {
     let type = types.get(component.name)
     if (!type) {
       const resource = component.required.includes(marker)
-      type = { name: component.name, resource, readers: [], writers: [] }
+      type = { name: component.name, resource, message: messageOf(component.name), readers: [], writers: [] }
       types.set(component.name, type)
     }
     return type
@@ -126,8 +133,64 @@ export function withoutEngine({ systems, types, conflicts }: Flow): Flow {
 
 /** The part of a system's path a person recognises, such as `advance_clock`. */
 export function systemLabel(name: string) {
-  return name.split('::').filter((part) => !part.startsWith('{{')).at(-1) ?? name
+  // Generic arguments hold paths of their own, so only the name outside them is split.
+  const outer = name.replace(/<.*>/s, '')
+  return outer.split('::').filter((part) => !part.startsWith('{{')).at(-1) ?? name
 }
+
+/**
+ * A message type's short name. Bevy's own messages aren't always in the registry, so without
+ * one this drops the module paths, inside generic arguments too, like
+ * `CheckParentHasComponent<GlobalTransform>`.
+ */
+export function messageLabel(registry: Registry, typePath: string) {
+  return registry[typePath]?.shortPath ?? typePath.replace(/\b\w+::/g, '')
+}
+
+// A message's queue is a resource BRP names, though it doesn't reflect it, so this is the
+// only way to find out which types are messages.
+const MESSAGES = /^bevy_ecs::message::messages::Messages<(.+)>$/
+
+/** The message type a `Messages<T>` queue holds, or undefined for any other type. */
+export function messageOf(name: string) {
+  return MESSAGES.exec(name)?.[1]
+}
+
+/** A message type some system uses, with the systems that write it and read it. */
+export type UsedMessage = { typePath: string; writers: string[]; readers: string[] }
+
+/**
+ * The message types used across schedules. A `MessageWriter` writes the message's queue and a
+ * `MessageReader` reads it, so each schedule's data flow says who sends and who receives.
+ */
+export function usedMessages(flows: Flow[]): UsedMessage[] {
+  const found = new Map<string, { writers: Set<string>; readers: Set<string> }>()
+  for (const flow of flows) {
+    for (const { message, writers, readers } of flow.types) {
+      if (!message) continue
+      const entry = found.get(message) ?? { writers: new Set<string>(), readers: new Set<string>() }
+      writers.forEach((system) => entry.writers.add(systemLabel(system)))
+      readers.forEach((system) => entry.readers.add(systemLabel(system)))
+      found.set(message, entry)
+    }
+  }
+  return [...found]
+    .map(([typePath, { writers, readers }]) => ({
+      typePath,
+      writers: [...writers].sort(),
+      readers: [...readers].sort(),
+    }))
+    .toSorted((a, b) => a.typePath.localeCompare(b.typePath))
+}
+
+/** Every message type some system in the app reads or writes, from every schedule. */
+export async function loadUsedMessages(client: BrpClient) {
+  const schedules = await listSchedules(client)
+  return usedMessages(await Promise.all(schedules.map((schedule) => loadFlow(client, schedule))))
+}
+
+/** The BRP method that describes a schedule's systems and what they touch. */
+export const SCHEDULE_GRAPH = 'schedule.graph'
 
 export async function listSchedules(client: BrpClient) {
   const { schedule_labels } = await client.call<{ schedule_labels: string[] }>('schedule.list')
