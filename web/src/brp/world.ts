@@ -387,6 +387,25 @@ export function longestIdChars(ids: Iterable<EntityId>) {
   return longest
 }
 
+// Room for "Unnamed" and the sort arrow, or about what the column had before it fit its names.
+const MIN_NAME_CHARS = 28
+// Longer names are clipped, with the whole name on hover, so one can't take the whole table.
+const MAX_NAME_CHARS = 40
+
+/** The length of the longest name, within limits, so a Name column fits every row on every page. */
+export function longestNameChars(names: Iterable<string | undefined>) {
+  let longest = MIN_NAME_CHARS
+  for (const name of names) {
+    if (name !== undefined && name.length > longest) {
+      longest = name.length
+      if (longest >= MAX_NAME_CHARS) {
+        return MAX_NAME_CHARS
+      }
+    }
+  }
+  return longest
+}
+
 /** Formats an entity the way Bevy prints it, such as `37v0`. */
 export function entityLabel(id: EntityId) {
   const bits = BigInt(id)

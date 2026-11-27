@@ -4,6 +4,7 @@ import {
   describeAddError,
   findResources,
   insertResource,
+  longestNameChars,
   readResource,
   removeResource,
   type Connection,
@@ -21,6 +22,7 @@ import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { nameColumnWidth, totalWidth } from '@/lib/columnWidths'
 import { useRouteParam } from '@/lib/route'
 import { isTyping, useShortcuts } from '@/lib/shortcuts'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
@@ -215,6 +217,9 @@ export function Resources({ connection, active }: { connection: Connection; acti
       ),
     [resources.data, registry, order],
   )
+  // From every resource, so searching doesn't resize the column. Names sit indented under
+  // their crate, by about five characters.
+  const nameChars = useMemo(() => longestNameChars(sorted.map(({ name }) => name)) + 5, [sorted])
   const visible = sorted.filter((resource) => matchesName(registry, resource.typePath, search))
   const groups = groupByCrate(registry, visible)
 
@@ -353,6 +358,8 @@ export function Resources({ connection, active }: { connection: Connection; acti
     />
     <Console
       wideAside
+      // The Name column, then the pin's, which has room for an OPAQUE tag.
+      listWidth={totalWidth(nameColumnWidth(nameChars), '5rem')}
       header={
         <>
           <span className="text-[15px] font-semibold">Resources</span>
@@ -438,7 +445,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
       <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            <NameSortHead order={order} onOrderChange={setOrder} />
+            <NameSortHead order={order} chars={nameChars} onOrderChange={setOrder} />
             {/* Wide enough for the OPAQUE tag that replaces the pin. */}
             <TableHead className="w-20">
               <span className="sr-only">Watch</span>

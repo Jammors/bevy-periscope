@@ -16,6 +16,7 @@ import {
   listHierarchy,
   listResources,
   loadResources,
+  longestNameChars,
   parseEntityJson,
   parseEntityLabel,
   spawnComponents,
@@ -525,5 +526,13 @@ describe('parseEntityJson', () => {
     expect(() => parseEntityJson('[1]')).toThrow('JSON object of components')
     expect(() => parseEntityJson('"Player"')).toThrow('JSON object of components')
     expect(() => parseEntityJson('{}')).toThrow('no components')
+  })
+})
+
+describe('longestNameChars', () => {
+  test('fits the longest name, within limits', () => {
+    expect(longestNameChars([undefined, 'Unit 1'])).toBe(28)
+    expect(longestNameChars(['Unit 1', 'Player Camera Rig Controller Main'])).toBe(33)
+    expect(longestNameChars(['x'.repeat(100)])).toBe(40)
   })
 })

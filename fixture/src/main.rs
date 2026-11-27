@@ -524,7 +524,8 @@ fn spawn_scene(mut commands: Commands) {
                     ));
                 });
             base.spawn((
-                Name::new("Workshop"),
+                // Forty characters, the most a Name column makes room for, to check it fits.
+                Name::new("Workshop and Vehicle Maintenance Bay Two"),
                 Structure::Building { floors: 1 },
                 Transform::from_xyz(0.0, -100.0, 0.0),
             ));

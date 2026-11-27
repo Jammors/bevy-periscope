@@ -1,14 +1,14 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Highlight } from '@/components/Highlight'
 import { TableHead } from '@/components/ui/table'
+import { idColumnWidth, nameColumnWidth } from '@/lib/columnWidths'
 import { type NameOrder, NEXT_ORDER } from '@/lib/sortByName'
 
 /** The Entity column heading, sized for `chars` ID characters. Needs a `table-fixed` table. */
 export function EntityIdHead({ chars }: { chars: number }) {
   return (
-    // Mono like the IDs below, so `ch` measures one ID character.
-    <TableHead className="font-mono" style={{ width: `calc(${chars}ch + 1.5rem)` }}>
-      <span className="font-sans">Entity</span>
+    <TableHead style={{ width: idColumnWidth(chars) }}>
+      Entity
     </TableHead>
   )
 }
@@ -18,15 +18,18 @@ const SORT_ICONS = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown }
 type NameSortHeadProps = {
   order: NameOrder
   onOrderChange: (order: NameOrder) => void
+  /** Sizes the column for names this long. Without it, the column takes what's left. */
+  chars?: number
   className?: string
 }
 
 /** The Name column heading, which cycles through A to Z, Z to A and unsorted. */
-export function NameSortHead({ order, onOrderChange, className }: NameSortHeadProps) {
+export function NameSortHead({ order, onOrderChange, chars, className }: NameSortHeadProps) {
   const SortIcon = SORT_ICONS[order]
   return (
     <TableHead
       className={className}
+      style={chars === undefined ? undefined : { width: nameColumnWidth(chars) }}
       aria-sort={order === 'none' ? undefined : order === 'asc' ? 'ascending' : 'descending'}
     >
       <button
