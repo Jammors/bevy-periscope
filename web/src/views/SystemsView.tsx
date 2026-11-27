@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { Connection } from '@/brp/world'
+import { SCHEDULE_GRAPH } from '@/map/dataflow'
 import { DataFlowMap } from '@/views/map/DataFlowMap'
-
-const SCHEDULE_GRAPH = 'schedule.graph'
 
 type SystemsViewProps = { connection: Connection; active: boolean }
 

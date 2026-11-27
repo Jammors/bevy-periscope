@@ -179,7 +179,7 @@ function TypeNode({
       onBlur={() => props.onHover(undefined)}
       onClick={() => props.onSelect(focus)}
     >
-      <Tag>{type.resource ? 'RES' : 'COMP'}</Tag>
+      <Tag>{type.message ? 'MSG' : type.resource ? 'RES' : 'COMP'}</Tag>
       <span className="truncate">{typeLabel(type.name)}</span>
       {contended > 0 && (
         <span

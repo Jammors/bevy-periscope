@@ -20,6 +20,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 mod busy;
+mod signals;
 mod awkward;
 
 const DEFAULT_ENTITY_COUNT: u32 = 100;
@@ -322,6 +323,7 @@ fn main() {
         .init_resource::<LastAnnouncement>()
         .add_plugins(busy::plugin)
         .add_plugins(awkward::plugin)
+        .add_plugins(signals::plugin)
         .add_message::<Announcement>()
         // Units spawn first, so they get the lowest entity ids and fill the first pages.
         .add_systems(

@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { parseJson, stringifyJson } from '@/brp/json'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,8 +7,8 @@ import { Textarea } from '@/components/ui/textarea'
 
 type AddValueFormProps = {
   label: string
-  /** Full type paths to offer, with the short name people type. */
-  options: { typePath: string; shortPath: string }[]
+  /** Full type paths to offer, with the short name people type, and what to show under it. */
+  options: { typePath: string; shortPath: string; detail?: string }[]
   /** Finds the type for what was typed, if it is valid. */
   resolve: (text: string) => string | undefined
   template: (typePath: string) => unknown
@@ -18,11 +18,13 @@ type AddValueFormProps = {
   describeError?: (message: string) => string
   /** Keeps the type and value after adding, for something sent again and again, like an event. */
   keepValue?: boolean
+  /** Something to say about the chosen type, shown under the name. */
+  describe?: (typePath: string) => ReactNode
 }
 
 /** Picks a type, prefills JSON from its schema, and adds it. */
 export function AddValueForm(props: AddValueFormProps) {
-  const { label, options, resolve, template, onAdd, onAdded, describeError, keepValue } = props
+  const { label, options, resolve, template, onAdd, onAdded, describeError, keepValue, describe } = props
   const id = useId()
   const [text, setText] = useState('')
   const [json, setJson] = useState('')
@@ -67,7 +69,7 @@ export function AddValueForm(props: AddValueFormProps) {
       <Label htmlFor={id}>{label}</Label>
       <datalist id={`${id}-types`}>
         {options.map((option) => (
-          <option key={option.typePath} value={option.shortPath} label={option.typePath} />
+          <option key={option.typePath} value={option.shortPath} label={option.detail ?? option.typePath} />
         ))}
       </datalist>
       <Input
@@ -79,6 +81,7 @@ export function AddValueForm(props: AddValueFormProps) {
       />
       {typePath && (
         <>
+          {describe?.(typePath)}
           <Textarea
             aria-label={`${label} value`}
             className="font-mono text-xs"

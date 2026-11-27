@@ -147,6 +147,14 @@ test('shows Bevy systems from other schedules on request', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'propagate_parent_transforms' }).first()).toBeVisible()
 })
 
+test('names message queues by their message', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+
+  const announcement = page.getByRole('button', { name: 'Announcement', exact: true })
+  await expect(announcement).toBeVisible()
+  await expect(announcement).toContainText('MSG')
+})
+
 test('folds a busy schedule into modules, and opens one', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
   await page.getByLabel('Schedule').selectOption('Simulation')

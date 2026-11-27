@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { buildFlow, type RawGraph, systemLabel, withoutEngine } from './dataflow'
+import {
+  buildFlow,
+  messageLabel,
+  messageOf,
+  type RawGraph,
+  systemLabel,
+  usedMessages,
+  withoutEngine,
+} from './dataflow'
 
 const access = (reads: number[], writes: number[], inverted = false) => ({
   access: { reads, writes, reads_inverted: inverted, writes_inverted: false },
@@ -87,5 +95,51 @@ describe('systemLabel', () => {
   test('keeps the function name, and skips closures', () => {
     expect(systemLabel('game::systems::tick')).toBe('tick')
     expect(systemLabel('game::main::{{closure}}')).toBe('main')
+    expect(systemLabel('bevy_app::check<bevy_transform::GlobalTransform>')).toBe('check')
+  })
+})
+
+describe('messages', () => {
+  const queue = (message: string) => `bevy_ecs::message::messages::Messages<${message}>`
+  const graph = (systems: RawGraph['systems']): RawGraph => ({
+    components: [
+      { name: 'bevy_ecs::resource::IsResource', required: [] },
+      { name: queue('game::Order'), required: [0] },
+      { name: 'game::Clock', required: [0] },
+    ],
+    systems,
+    conflicts: [],
+  })
+
+  test('shortens a message type, inside generic arguments too', () => {
+    expect(messageLabel({}, 'bevy_app::hierarchy::Check<bevy_transform::GlobalTransform>')).toBe(
+      'Check<GlobalTransform>',
+    )
+  })
+
+  test('reads the message type out of its queue', () => {
+    expect(messageOf(queue('game::Order'))).toBe('game::Order')
+    expect(messageOf(queue('game::Wrapped<game::Order>'))).toBe('game::Wrapped<game::Order>')
+    expect(messageOf('game::Clock')).toBeUndefined()
+    expect(buildFlow(graph([])).types).toEqual([])
+  })
+
+  test('marks a message queue in the flow', () => {
+    const flow = buildFlow(graph([{ name: 'game::send', exclusive: false, filtered_accesses: [access([], [1])] }]))
+    expect(flow.types.find(({ name }) => name === queue('game::Order'))).toMatchObject({ message: 'game::Order' })
+  })
+
+  test('names who writes and who reads each message, across schedules', () => {
+    const update = buildFlow(
+      graph([
+        { name: 'game::send', exclusive: false, filtered_accesses: [access([], [1])] },
+        { name: 'game::fill', exclusive: false, filtered_accesses: [access([1, 2], [])] },
+      ]),
+    )
+    const fixed = buildFlow(graph([{ name: 'game::audit', exclusive: false, filtered_accesses: [access([1], [])] }]))
+
+    expect(usedMessages([update, fixed])).toEqual([
+      { typePath: 'game::Order', writers: ['send'], readers: ['audit', 'fill'] },
+    ])
   })
 })
