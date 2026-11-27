@@ -6,14 +6,23 @@ export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: 'http://localhost:5173' },
   projects: [
-    { name: 'app', testIgnore: /globe\.spec/ },
+    { name: 'app', testIgnore: /globe\.spec/, grepInvert: /@alone/ },
+    {
+      // Bevy hands each component removal to only one watcher, so a test that waits for one
+      // runs once no other page is watching the same fixture.
+      name: 'alone',
+      testIgnore: /globe\.spec/,
+      grep: /@alone/,
+      dependencies: ['app'],
+      workers: 1,
+    },
     {
       // CI has no GPU, and the globe needs WebGL, so Chromium draws it in software.
       // That uses so much CPU that other tests time out, so this runs alone, last,
       // and without the pulse animation.
       name: 'globe',
       testMatch: /globe\.spec/,
-      dependencies: ['app'],
+      dependencies: ['alone'],
       workers: 1,
       use: {
         launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
