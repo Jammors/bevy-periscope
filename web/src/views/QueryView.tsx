@@ -20,6 +20,7 @@ import { ChangingText } from '@/components/ValueView'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { idColumnWidth, nameColumnWidth, totalWidth } from '@/lib/columnWidths'
 import type { NameOrder } from '@/lib/sortByName'
 import { decodeQuery, encodeQuery, type Query } from '@/query/model'
 import { despawnPrompt } from '@/lib/prompts'
@@ -335,6 +336,12 @@ export function QueryView({ connection, active }: QueryViewProps) {
       {query && results && (
         <Console
           wideAside={narrow}
+          // The Entity and Name columns, and room for a value if there's one.
+          listWidth={totalWidth(
+            idColumnWidth(results.idChars),
+            nameColumnWidth(results.nameChars),
+            columns.length + query.has.length > 0 ? '12rem' : '0rem',
+          )}
           header={
             <>
               <span className="text-[15px] font-semibold">Results</span>
@@ -411,8 +418,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   <EntityIdHead chars={results.idChars} />
                   <NameSortHead
                     order={nameOrder}
-                    // With other columns beside it, a name gets room for about six words.
-                    className={narrow ? undefined : 'w-56'}
+                    chars={results.nameChars}
                     onOrderChange={(next) => {
                       setNameOrder(next)
                       setPage(0)

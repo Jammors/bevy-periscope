@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 export type Stat = { label: string; value: ReactNode; note?: string; alert?: boolean }
@@ -27,12 +27,14 @@ type ConsoleProps = {
   overflowVisible?: boolean
   /** Gives the side rail most of the width, for content that is only a short list. */
   wideAside?: boolean
+  /** With `wideAside`, how wide the list's columns add up to, which it gets if it can. */
+  listWidth?: string
   children: ReactNode
 }
 
 /** The main instrument frame: a header, content, optional side rail and a stat strip. */
 export function Console(props: ConsoleProps) {
-  const { header, aside, stats, overflowVisible, wideAside, children } = props
+  const { header, aside, stats, overflowVisible, wideAside, listWidth, children } = props
   return (
     <section
       className={cn(
@@ -44,9 +46,15 @@ export function Console(props: ConsoleProps) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
       <div className="flex flex-wrap">
         <div
+          style={listWidth ? ({ '--list-width': listWidth } as CSSProperties) : undefined}
           className={cn(
             'min-w-0',
-            wideAside ? 'flex-[1_1_360px] lg:max-w-105' : 'flex-[999_1_640px]',
+            !wideAside
+              ? 'flex-[999_1_640px]'
+              : listWidth
+                // As wide as its columns, up to half the row, so long names don't squeeze the inspector.
+                ? 'flex-[1_1_360px] lg:min-w-90 lg:flex-[1_1_var(--list-width)] lg:max-w-1/2'
+                : 'flex-[1_1_360px] lg:max-w-105',
           )}
         >
           {children}
