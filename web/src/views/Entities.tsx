@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   entityLabel,
   longestIdChars,
+  longestNameChars,
   type EntityId,
   listEntities,
   NAME_COMPONENT,
@@ -21,6 +22,7 @@ import { SpawnFromJson } from '@/components/SpawnFromJson'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { idColumnWidth, nameColumnWidth, totalWidth } from '@/lib/columnWidths'
 import { PAGE_SIZE, paginate } from '@/lib/paginate'
 import { despawnPrompt } from '@/lib/prompts'
 import { useRouteParam } from '@/lib/route'
@@ -39,6 +41,9 @@ const WATCHED_TYPES = [NAME_COMPONENT]
 
 /** Which entities the table shows: the app's own, or Bevy's resources, systems and observers. */
 type Owner = 'yours' | 'bevy'
+
+// The room an ENGINE_TAGS label and its margin take, in name characters.
+const TAG_CHARS = 10
 
 const ENGINE_TAGS = {
   resource: { label: 'RESOURCE', title: "Holds one of the app's resources. Change it on the Resources tab." },
@@ -85,6 +90,12 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const idChars = useMemo(
     () => longestIdChars((list ?? []).map(({ id }) => id)),
     [list],
+  )
+  // From every entity on the list, not just this page, for the same reason. Bevy's entities
+  // all carry a tag before the name, which needs about as much room as ten more characters.
+  const nameChars = useMemo(
+    () => longestNameChars(shown.map(({ name }) => name)) + (owner === 'bevy' ? TAG_CHARS : 0),
+    [shown, owner],
   )
   // Worked out before any early return, since the row keys feed a hook. Names are already
   // loaded for the table, so searching costs the app nothing.
@@ -213,6 +224,8 @@ export function Entities({ connection, active }: { connection: Connection; activ
     />
     <Console
       wideAside
+      // The Entity and Name columns, then the pin's.
+      listWidth={totalWidth(idColumnWidth(idChars), nameColumnWidth(nameChars), '3rem')}
       header={
         <>
           <span className="text-[15px] font-semibold">World</span>
@@ -299,6 +312,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
             <EntityIdHead chars={idChars} />
             <NameSortHead
               order={order}
+              chars={nameChars}
               onOrderChange={(next) => {
                 setOrder(next)
                 setPage(0)

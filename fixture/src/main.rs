@@ -20,6 +20,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 mod busy;
+mod awkward;
 
 const DEFAULT_ENTITY_COUNT: u32 = 100;
 const DUNGEON_DEPTH: u32 = 8;
@@ -320,6 +321,7 @@ fn main() {
         .init_resource::<Weather>()
         .init_resource::<LastAnnouncement>()
         .add_plugins(busy::plugin)
+        .add_plugins(awkward::plugin)
         .add_message::<Announcement>()
         // Units spawn first, so they get the lowest entity ids and fill the first pages.
         .add_systems(
@@ -527,7 +529,8 @@ fn spawn_scene(mut commands: Commands) {
                     ));
                 });
             base.spawn((
-                Name::new("Workshop"),
+                // Forty characters, the most a Name column makes room for, to check it fits.
+                Name::new("Workshop and Vehicle Maintenance Bay Two"),
                 Structure::Building { floors: 1 },
                 Transform::from_xyz(0.0, -100.0, 0.0),
             ));

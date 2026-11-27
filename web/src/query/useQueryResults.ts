@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrpClient } from '@/brp/client'
-import { longestIdChars, type QueryRow } from '@/brp/world'
+import { longestIdChars, longestNameChars, NAME_COMPONENT, type QueryRow } from '@/brp/world'
 import type { Query } from '@/query/model'
 import { byName, listMatches, loadRows, type MatchList, nextPollDelay } from '@/query/run'
 import { paginate } from '@/lib/paginate'
@@ -15,8 +15,15 @@ export type QueryResults = {
   durationMs: number
   /** The longest ID among every match, so the Entity column fits on every page. */
   idChars: number
+  /** The longest name among every match, within limits, so the Name column fits too. */
+  nameChars: number
   /** Time until the next live refresh, or undefined when live refresh is off. */
   pollDelayMs?: number
+}
+
+function nameOf(components: Record<string, unknown>) {
+  const name = components[NAME_COMPONENT]
+  return typeof name === 'string' ? name : undefined
 }
 
 type State = { results?: QueryResults; error?: string; loading: boolean }
@@ -90,6 +97,7 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
             pageCount: paged.pageCount,
             durationMs: list.durationMs,
             idChars: longestIdChars(list.rows.map(({ entity }) => entity)),
+            nameChars: longestNameChars(list.rows.map(({ components }) => nameOf(components))),
             pollDelayMs,
           },
         })
