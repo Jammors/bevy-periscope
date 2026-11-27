@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { blocks } from './Markdown'
+import type { ReactElement } from 'react'
+import { blocks, inline } from './Markdown'
 
 describe('blocks', () => {
   test('splits paragraphs, lists and code, joining wrapped lines', () => {
@@ -10,5 +11,16 @@ describe('blocks', () => {
       { kind: 'code', lines: ['x = 1'] },
       { kind: 'paragraph', lines: ['Done.'] },
     ])
+  })
+})
+
+describe('inline', () => {
+  const linked = (text: string, known: string[]) =>
+    inline(text, () => {}, new Set(known))
+      .filter((part): part is ReactElement<{ label: string }> => typeof part === 'object' && part !== null)
+      .map((part) => part.props.label)
+
+  test('links entities seen in the conversation, not prose that looks like one', () => {
+    expect(linked('Join a 2v2 match, then check 37v0', ['37v0'])).toEqual(['37v0'])
   })
 })

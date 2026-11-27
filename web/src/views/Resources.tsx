@@ -36,6 +36,7 @@ import {
   type CrateGroup,
   groupByCrate,
   matchesName,
+  resolveAmong,
   shortName,
 } from '@/schema/registry'
 
@@ -388,9 +389,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
                 typePath,
                 shortPath: shortName(registry, typePath),
               }))}
-              resolve={(text) =>
-                absent.find((path) => path === text || shortName(registry, path) === text)
-              }
+              resolve={(text) => resolveAmong(registry, absent, text)}
               template={(typePath) => defaultValue(registry, typePath)}
               onAdd={async (typePath, value) => {
                 await insertResource(client, typePath, value)

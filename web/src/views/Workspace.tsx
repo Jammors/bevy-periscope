@@ -98,142 +98,140 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
   )
 
   return (
-    <>
-    {/* The Watch sidebar on the left, then the page, which narrows when the sidebar opens. */}
+    // The Watch sidebar on the left, then the page, which narrows when the sidebar opens.
     <div className="flex min-h-svh">
-    <WatchPanel connection={connection} active={!lost} />
-    <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
-      <header className="border-b">
-        <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
-          <h1 className="text-lg font-semibold tracking-tight">
-            {/* A real link, so it can open in a new tab, but handled here to keep every tab's place. */}
-            <a
-              href="#/home"
-              title="Home (0)"
-              className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
-              onClick={(event) => {
-                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
-                  event.preventDefault()
-                  go('home')
-                }
-              }}
-            >
-              <img src="/logo.png" alt="" className="size-7" />
-              Bevy Periscope
-            </a>
-          </h1>
-          <TabsList
-            variant="line"
-            className="order-last h-auto! w-full justify-start gap-1 p-0 md:order-none md:w-auto md:flex-1 md:justify-center"
-          >
-            {VIEWS.map(({ value, label }) => (
-              <TabsTrigger
-                key={value}
-                value={value}
-                className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:bg-surface-hover hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
+      <WatchPanel connection={connection} active={!lost} />
+      <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
+        <header className="border-b">
+          <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
+            <h1 className="text-lg font-semibold tracking-tight">
+              {/* A real link, so it can open in a new tab, but handled here to keep every tab's place. */}
+              <a
+                href="#/home"
+                title="Home (0)"
+                className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
+                onClick={(event) => {
+                  if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+                    event.preventDefault()
+                    go('home')
+                  }
+                }}
               >
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <div className="ml-auto flex items-center gap-3 md:ml-0">
-            {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
-            <Button
-              variant="outline"
-              size="lg"
-              aria-label="Search and commands"
-              title={`Search and commands (${PALETTE_KEY})`}
-              className="gap-2 px-2.5 text-text-secondary lg:pr-1.5"
-              onClick={() => setShowPalette(true)}
+                <img src="/logo.png" alt="" className="size-7" />
+                Bevy Periscope
+              </a>
+            </h1>
+            <TabsList
+              variant="line"
+              className="order-last h-auto! w-full justify-start gap-1 p-0 md:order-none md:w-auto md:flex-1 md:justify-center"
             >
-              <Search />
-              <span className="hidden lg:inline">Search…</span>
-              <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
-                {PALETTE_KEY}
-              </kbd>
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              aria-label="Ask about your game"
-              aria-pressed={showAsk}
-              title="Ask about your game (a)"
-              className="gap-2 px-2.5 text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
-              onClick={() => setShowAsk(!showAsk)}
-            >
-              <Sparkles />
-              <span className="hidden lg:inline">Ask</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-lg"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-              onClick={() => setShowShortcuts(true)}
-            >
-              <Keyboard />
-            </Button>
-            <ThemeToggle />
-            <Button variant="outline" onClick={onDisconnect}>
-              Disconnect
-            </Button>
+              {VIEWS.map(({ value, label }) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:bg-surface-hover hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
+                >
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <div className="ml-auto flex items-center gap-3 md:ml-0">
+              {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
+              <Button
+                variant="outline"
+                size="lg"
+                aria-label="Search and commands"
+                title={`Search and commands (${PALETTE_KEY})`}
+                className="gap-2 px-2.5 text-text-secondary lg:pr-1.5"
+                onClick={() => setShowPalette(true)}
+              >
+                <Search />
+                <span className="hidden lg:inline">Search…</span>
+                <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
+                  {PALETTE_KEY}
+                </kbd>
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                aria-label="Ask about your game"
+                aria-pressed={showAsk}
+                title="Ask about your game (a)"
+                className="gap-2 px-2.5 text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
+                onClick={() => setShowAsk(!showAsk)}
+              >
+                <Sparkles />
+                <span className="hidden lg:inline">Ask</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="icon-lg"
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+                onClick={() => setShowShortcuts(true)}
+              >
+                <Keyboard />
+              </Button>
+              <ThemeToggle />
+              <Button variant="outline" onClick={onDisconnect}>
+                Disconnect
+              </Button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {lost && (
-        <p
-          role="status"
-          className="border-b bg-warning-subtle px-4 py-2 text-center text-sm text-warning md:px-8"
-        >
-          Lost contact with the app. This page shows its last known state, and will reload when
-          the app comes back.
-        </p>
-      )}
+        {lost && (
+          <p
+            role="status"
+            className="border-b bg-warning-subtle px-4 py-2 text-center text-sm text-warning md:px-8"
+          >
+            Lost contact with the app. This page shows its last known state, and will reload when
+            the app comes back.
+          </p>
+        )}
 
-      <main className={`min-w-0 flex-1 px-4 py-8 md:px-8 ${PAGE_WIDTH}`}>
-        <div className="mb-6 flex flex-col gap-3">
-          <Eyebrow>{connection.url.replace(/^https?:\/\//, '')}</Eyebrow>
-          <h2 className="text-[32px]/[1.08] font-semibold tracking-[-0.03em] md:text-[44px]/[1.08]">
-            {view?.title}
-          </h2>
-        </div>
-        {/* Not kept mounted, unlike the others: it reads the world afresh on each visit anyway,
-            and reads nothing while hidden. */}
-        <TabsContent value="home">
-          <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
-        </TabsContent>
-        <TabsContent value="entities" keepMounted>
-          <Entities connection={connection} active={isActive('entities')} />
-        </TabsContent>
-        <TabsContent value="resources" keepMounted>
-          <Resources connection={connection} active={isActive('resources')} />
-        </TabsContent>
-        <TabsContent value="systems" keepMounted>
-          <SystemsView connection={connection} active={isActive('systems')} />
-        </TabsContent>
-        <TabsContent value="query" keepMounted>
-          <QueryView connection={connection} active={isActive('query')} />
-        </TabsContent>
-        <TabsContent value="visualize" keepMounted>
-          <VisualizeView connection={connection} active={isActive('visualize')} />
-        </TabsContent>
-        <TabsContent value="events" keepMounted>
-          <EventsView connection={connection} active={isActive('events')} />
-        </TabsContent>
-      </main>
-      <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
-      <CommandPalette
-        connection={connection}
-        open={showPalette}
-        onOpenChange={setShowPalette}
-        onShowShortcuts={() => setShowShortcuts(true)}
-        onAsk={() => setShowAsk(true)}
-        onDisconnect={onDisconnect}
-      />
-    </Tabs>
-    <AskPanel key={connection.connectedAt} connection={connection} open={showAsk} onClose={() => setShowAsk(false)} />
+        <main className={`min-w-0 flex-1 px-4 py-8 md:px-8 ${PAGE_WIDTH}`}>
+          <div className="mb-6 flex flex-col gap-3">
+            <Eyebrow>{connection.url.replace(/^https?:\/\//, '')}</Eyebrow>
+            <h2 className="text-[32px]/[1.08] font-semibold tracking-[-0.03em] md:text-[44px]/[1.08]">
+              {view?.title}
+            </h2>
+          </div>
+          {/* Not kept mounted, unlike the others: it reads the world afresh on each visit anyway,
+              and reads nothing while hidden. */}
+          <TabsContent value="home">
+            <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
+          </TabsContent>
+          <TabsContent value="entities" keepMounted>
+            <Entities connection={connection} active={isActive('entities')} />
+          </TabsContent>
+          <TabsContent value="resources" keepMounted>
+            <Resources connection={connection} active={isActive('resources')} />
+          </TabsContent>
+          <TabsContent value="systems" keepMounted>
+            <SystemsView connection={connection} active={isActive('systems')} />
+          </TabsContent>
+          <TabsContent value="query" keepMounted>
+            <QueryView connection={connection} active={isActive('query')} />
+          </TabsContent>
+          <TabsContent value="visualize" keepMounted>
+            <VisualizeView connection={connection} active={isActive('visualize')} />
+          </TabsContent>
+          <TabsContent value="events" keepMounted>
+            <EventsView connection={connection} active={isActive('events')} />
+          </TabsContent>
+        </main>
+        <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
+        <CommandPalette
+          connection={connection}
+          open={showPalette}
+          onOpenChange={setShowPalette}
+          onShowShortcuts={() => setShowShortcuts(true)}
+          onAsk={() => setShowAsk(true)}
+          onDisconnect={onDisconnect}
+        />
+      </Tabs>
+      <AskPanel key={connection.connectedAt} connection={connection} open={showAsk} onClose={() => setShowAsk(false)} />
     </div>
-    </>
   )
 }

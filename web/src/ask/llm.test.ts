@@ -1,5 +1,10 @@
-import { describe, expect, test } from 'bun:test'
-import { applyDelta, type Reply, splitEvents, splitThinking } from './llm'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { applyDelta, chat, contextSize, DEFAULT_SETTINGS, type Reply, splitEvents, splitThinking } from './llm'
+
+const realFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = realFetch
+})
 
 describe('splitEvents', () => {
   test('takes data lines, and keeps a partial last line for later', () => {
@@ -53,5 +58,37 @@ describe('splitThinking', () => {
 
   test('leaves an answer without thinking alone', () => {
     expect(splitThinking('Health.')).toEqual({ reasoning: '', text: 'Health.', thinking: false })
+  })
+})
+
+describe('contextSize', () => {
+  test('is unknown when the lookup fails, rather than kept from before', async () => {
+    globalThis.fetch = (async () => new Response('down', { status: 503 })) as unknown as typeof fetch
+    expect(await contextSize(DEFAULT_SETTINGS)).toBeUndefined()
+  })
+})
+
+describe('chat', () => {
+  test('names the new model after the server switches, without a reload', async () => {
+    let serving = 'model-a'
+    const named: string[] = []
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      if (!init?.body) {
+        return new Response(JSON.stringify({ data: [{ id: serving }] }))
+      }
+      const { model } = JSON.parse(String(init.body))
+      named.push(model)
+      if (model !== serving) {
+        return new Response(JSON.stringify({ error: { message: `The model \`${model}\` does not exist.` } }), { status: 404 })
+      }
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Hi.' } }] })}\n\ndata: [DONE]\n\n`)
+    }) as unknown as typeof fetch
+    const settings = { ...DEFAULT_SETTINGS, baseUrl: 'http://localhost:8000/v1' }
+
+    await chat(settings, [], [], () => {})
+    serving = 'model-b'
+    const reply = await chat(settings, [], [], () => {})
+    expect(reply.content).toBe('Hi.')
+    expect(named.at(-1)).toBe('model-b')
   })
 })

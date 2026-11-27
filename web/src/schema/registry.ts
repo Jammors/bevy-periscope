@@ -211,3 +211,9 @@ export function resolveComponent(registry: Registry, name: string) {
   )
   return matches.length === 1 ? matches[0].typePath : undefined
 }
+
+/** Finds one of `typePaths` by its full path, or by a short name that only one of them uses. */
+export function resolveAmong(registry: Registry, typePaths: string[], text: string) {
+  const matches = typePaths.filter((path) => path === text || shortName(registry, path) === text)
+  return matches.length === 1 ? matches[0] : undefined
+}

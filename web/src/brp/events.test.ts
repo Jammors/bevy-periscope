@@ -4,9 +4,11 @@ import {
   describeSendError,
   eventTypes,
   formatWatched,
+  MAX_WATCHED,
   messageCandidates,
   parseWatched,
   resolveType,
+  safeToWatch,
 } from './events'
 
 const ref = (typePath: string) => ({ type: { $ref: `#/$defs/${typePath}` } })
@@ -84,4 +86,16 @@ test('the watch param round-trips type paths, commas and all', () => {
   expect(parseWatched(formatWatched(types))).toEqual(types)
   expect(formatWatched([])).toBeUndefined()
   expect(parseWatched(undefined)).toEqual([])
+})
+
+test('safeToWatch drops types Bevy would panic on, and caps the rest', () => {
+  const types = eventTypes(registry)
+  expect(safeToWatch(types, ['game::Signal', 'game::Gone', 'game::Heartbeat'])).toEqual(['game::Heartbeat'])
+  const many = Array.from({ length: MAX_WATCHED + 2 }, (_, i) => `game::Tick${i}`)
+  const ticks = eventTypes(
+    Object.fromEntries(
+      many.map((typePath) => [typePath, { typePath, shortPath: typePath, kind: 'Struct', reflectTypes: ['Event'] }]),
+    ),
+  )
+  expect(safeToWatch(ticks, many)).toEqual(many.slice(0, MAX_WATCHED))
 })

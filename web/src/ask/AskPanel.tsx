@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
   Check,
@@ -10,14 +10,15 @@ import {
   Settings2,
   ShieldQuestion,
   Sparkles,
+  Square,
   SquarePen,
   X,
 } from 'lucide-react'
 import { stringifyJson } from '@/brp/json'
 import type { Connection } from '@/brp/world'
-import { ask, type Step, systemPrompt, type Tool, type ToolStep } from '@/ask/agent'
-import { type ChatMessage, describeModels, type LlmSettings, listModels, type Usage } from '@/ask/llm'
-import { Markdown } from '@/ask/Markdown'
+import { afterStop, ask, type Step, systemPrompt, type Tool, type ToolStep } from '@/ask/agent'
+import { type ChatMessage, contextSize, type LlmSettings, listModels, type Usage } from '@/ask/llm'
+import { entitiesIn, Markdown } from '@/ask/Markdown'
 import { hasSettings, loadSettings, saveSettings } from '@/ask/settings'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -44,6 +45,10 @@ function resultLine(step: ToolStep) {
   if (step.status === 'declined') {
     return 'You declined'
   }
+  if (step.status === 'stopped') {
+    // A change stopped while it ran may have been made, and the user should know to check.
+    return step.change && step.stoppedWhile === 'running' ? 'Stopped, may have run' : 'Stopped'
+  }
   return step.status === 'done' ? 'Done' : undefined
 }
 
@@ -53,6 +58,7 @@ const STATUS_ICONS = {
   done: <Check className="size-3.5 text-success" />,
   failed: <CircleAlert className="size-3.5 text-destructive" />,
   declined: <Ban className="size-3.5 text-text-tertiary" />,
+  stopped: <Square className="size-3.5 text-text-tertiary" />,
 }
 
 type ToolRowProps = {
@@ -140,13 +146,14 @@ function ThinkingFor({ since }: { since: number }) {
 
 type AnswerProps = {
   step: Extract<Step, { kind: 'answer' }>
+  known: ReadonlySet<string>
   onEntity: (label: string) => void
   onCopy?: () => void
   onRetry?: () => void
 }
 
 /** An answer, with its thinking folded away above it, and Copy and Retry once it's done. */
-function Answer({ step, onEntity, onCopy, onRetry }: AnswerProps) {
+function Answer({ step, known, onEntity, onCopy, onRetry }: AnswerProps) {
   const thinking = step.streaming && step.reasoning !== '' && step.text === ''
   return (
     <div className="group flex flex-col gap-1.5">
@@ -164,7 +171,7 @@ function Answer({ step, onEntity, onCopy, onRetry }: AnswerProps) {
         </details>
       )}
       {step.text ? (
-        <Markdown text={step.text} onEntity={onEntity} />
+        <Markdown text={step.text} known={known} onEntity={onEntity} />
       ) : (
         step.streaming &&
         !thinking && (
@@ -307,6 +314,16 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
   // Settings show first, until saved once, since the server's address is a guess.
   const [configuring, setConfiguring] = useState(() => !hasSettings())
   const [steps, setSteps] = useState<Step[]>([])
+  // The entities the user and tools have named, which are the ones an answer can link.
+  const known = useMemo(
+    () =>
+      entitiesIn(
+        steps.flatMap((step) =>
+          step.kind === 'question' ? [step.text] : step.kind === 'tool' ? [stringifyJson(step.args), stringifyJson(step.result ?? null)] : [],
+        ),
+      ),
+    [steps],
+  )
   const messages = useRef<ChatMessage[]>([])
   const [question, setQuestion] = useState('')
   const [error, setError] = useState<string>()
@@ -335,10 +352,7 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
   // The context size, which only the server knows.
   useEffect(() => {
     let cancelled = false
-    describeModels(settings).then(
-      ({ contextTokens: size }) => !cancelled && setContextTokens(size),
-      () => {},
-    )
+    void contextSize(settings).then((size) => !cancelled && setContextTokens(size))
     return () => {
       cancelled = true
     }
@@ -361,6 +375,8 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
     setBusy(true)
     following.current = true
     const controller = new AbortController()
+    // The steps as last published, which say what a stop interrupted.
+    let published = base
     running.current = controller
     if (messages.current.length === 0) {
       messages.current = [{ role: 'system', content: systemPrompt(connection, TOOLS.length > 0) }]
@@ -375,6 +391,7 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
         signal: controller.signal,
         onChange: (state) => {
           messages.current = state.messages
+          published = state.steps
           setSteps(state.steps)
           if (state.usage) {
             setUsage(state.usage)
@@ -387,8 +404,12 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
       if (!controller.signal.aborted) {
         setError(caught instanceof Error ? caught.message : String(caught))
       }
-      // Whatever was streaming stops where it is.
-      setSteps((current) => current.map((step) => (step.kind === 'answer' && step.streaming ? { ...step, streaming: false } : step)))
+      // Whatever was streaming stops where it is, and tools left waiting or running are marked
+      // stopped. After New chat, both are already empty, so this leaves them so.
+      messages.current = afterStop(messages.current, published).messages
+      setSteps((current) =>
+        afterStop([], current).steps.map((step) => (step.kind === 'answer' && step.streaming ? { ...step, streaming: false } : step)),
+      )
     } finally {
       answer.current = undefined
       running.current = undefined
@@ -538,6 +559,7 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
                   <Answer
                     key={i}
                     step={step}
+                    known={known}
                     onEntity={openEntity}
                     onCopy={() => void copyAnswer(step.text)}
                     onRetry={last && !busy ? retry : undefined}

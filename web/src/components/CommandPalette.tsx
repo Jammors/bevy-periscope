@@ -208,7 +208,7 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
       })
     }
     TAB_ITEMS.forEach(({ tab, label, icon }, i) => {
-      // Home is 0, then the rest 1 to 5 in order, like the keys.
+      // Home is 0, then the rest 1 to 6 in order, like the keys.
       list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(i), run: () => go(tab) })
     })
     for (const { id, label } of MODES) {
@@ -228,9 +228,13 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
         label: 'Spawn entity',
         icon: Plus,
         run: async () => {
-          const entity = await spawnEntity(client, 'New entity')
-          notifyChange(ANY_TYPE)
-          go('entities', { entity: entityLabel(entity) })
+          try {
+            const entity = await spawnEntity(client, 'New entity')
+            notifyChange(ANY_TYPE)
+            go('entities', { entity: entityLabel(entity) })
+          } catch (error) {
+            toast(`Couldn't spawn: ${error instanceof Error ? error.message : String(error)}`, { error: true })
+          }
         },
       })
       list.push({

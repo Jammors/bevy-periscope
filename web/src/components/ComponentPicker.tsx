@@ -23,6 +23,14 @@ type ComponentPickerProps = {
   focusRequest?: number
 }
 
+/** The option highlighted after moving `step` from `active`, wrapping round. -1 is none. */
+export function stepHighlight(active: number, step: number, count: number) {
+  if (active === -1) {
+    return step > 0 ? 0 : count - 1
+  }
+  return (active + step + count) % Math.max(count, 1)
+}
+
 /** Finds a component by name, listing the app's own crates before Bevy's. */
 export function ComponentPicker(props: ComponentPickerProps) {
   const { id, label, registry, value, placeholder, invalid, className } = props
@@ -60,7 +68,7 @@ export function ComponentPicker(props: ComponentPickerProps) {
       event.preventDefault()
       setOpen(true)
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((active + step + options.length) % Math.max(options.length, 1))
+      setActive(stepHighlight(active, step, options.length))
     } else if (event.key === 'Escape') {
       close()
     } else if (event.key === 'Enter') {

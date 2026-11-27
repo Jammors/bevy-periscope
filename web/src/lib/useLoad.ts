@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-type Settled<T> = { load: () => Promise<T>; attempt: number } & (
+export type Settled<T> = { load: () => Promise<T>; attempt: number } & (
   | { data: T; error?: undefined }
   | { data?: undefined; error: string }
 )
@@ -9,6 +9,22 @@ type LoadState<T> =
   | { status: 'loading'; data?: T; error?: undefined }
   | { status: 'ready'; data: T; error?: undefined }
   | { status: 'failed'; data?: undefined; error: string }
+
+/** A request that ran past its time limit, which means the app was busy, not gone. */
+export function isTimeout(error: unknown) {
+  return error instanceof DOMException && error.name === 'TimeoutError'
+}
+
+/**
+ * What a failed load leaves: the error, unless a reload timed out. Then the last data stays,
+ * so the view stays ready and live refresh tries again, instead of stopping for good.
+ */
+export function settleFailure<T>(current: Settled<T> | undefined, load: () => Promise<T>, attempt: number, error: unknown): Settled<T> {
+  if (isTimeout(error) && current?.load === load && current.error === undefined) {
+    return { load, attempt, data: current.data }
+  }
+  return { load, attempt, error: String(error) }
+}
 
 /**
  * Runs `load` on mount and whenever it changes, so callers should memoize it.
@@ -25,7 +41,7 @@ export function useLoad<T>(load: () => Promise<T>) {
         if (!stale) setSettled({ load, attempt, data })
       },
       (error: unknown) => {
-        if (!stale) setSettled({ load, attempt, error: String(error) })
+        if (!stale) setSettled((current) => settleFailure<T>(current, load, attempt, error))
       },
     )
     return () => {

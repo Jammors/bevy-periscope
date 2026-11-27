@@ -33,6 +33,15 @@ const STEPS: Record<string, 1 | -1> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }
 const GG_MS = 500
 
 /**
+ * The row a pending focus is waiting for, and whether it should stop waiting. A row the
+ * list doesn't have isn't coming, and focusing it when it next shows up would be a surprise.
+ */
+export function pendingTarget(pending: 'first' | 'last' | string, keys: string[]) {
+  const key = pending === 'first' ? keys[0] : pending === 'last' ? keys.at(-1) : pending
+  return { key, expired: pending !== 'first' && pending !== 'last' && !keys.includes(pending) }
+}
+
+/**
  * Arrow keys, and Vim's j, k, gg, G, h and l, for moving through a table's rows, or any
  * list of rows inside `body`. Only one row is in the tab order at a time, so Tab enters
  * and leaves the list in one step.
@@ -60,7 +69,11 @@ export function useRowNavigation<Body extends HTMLElement = HTMLTableSectionElem
     if (pending.current === undefined) {
       return
     }
-    const key = pending.current === 'first' ? keys[0] : pending.current === 'last' ? keys.at(-1) : pending.current
+    const { key, expired } = pendingTarget(pending.current, keys)
+    if (expired) {
+      pending.current = undefined
+      return
+    }
     const row = key === undefined ? undefined : element(key)
     if (row) {
       pending.current = undefined

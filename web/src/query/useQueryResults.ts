@@ -4,6 +4,7 @@ import { longestIdChars, type QueryRow } from '@/brp/world'
 import type { Query } from '@/query/model'
 import { byName, listMatches, loadRows, type MatchList, nextPollDelay } from '@/query/run'
 import { paginate } from '@/lib/paginate'
+import { isTimeout } from '@/lib/useLoad'
 import type { NameOrder } from '@/lib/sortByName'
 
 export type QueryResults = {
@@ -19,6 +20,26 @@ export type QueryResults = {
 }
 
 type State = { results?: QueryResults; error?: string; loading: boolean }
+
+/**
+ * How long until a failed live query runs again, if it should. A timeout only means the app
+ * was busy, so live refresh carries on once it answers again.
+ */
+export function retryDelay(error: unknown, intervalMs: number): number | undefined {
+  return isTimeout(error) && intervalMs > 0 ? intervalMs : undefined
+}
+
+/**
+ * What a failed run shows: the error, or, when a live refresh of the same results timed out,
+ * those results. `refreshing` is false for a new query, page or run, since the results still
+ * showing then belong to the one before.
+ */
+export function failedState(current: State, error: unknown, refreshing: boolean): State {
+  if (isTimeout(error) && refreshing && current.results) {
+    return { loading: false, results: current.results }
+  }
+  return { loading: false, error: String(error) }
+}
 
 type Options = {
   client: BrpClient
@@ -44,6 +65,8 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
     }
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    // Whether this query, page and run have shown results yet, so a later failure is a refresh's.
+    let shown = false
 
     async function refresh(reuse?: MatchList) {
       setState((current) => ({ ...current, loading: true }))
@@ -70,12 +93,17 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
             pollDelayMs,
           },
         })
+        shown = true
         if (pollDelayMs !== undefined) {
           timer = setTimeout(refresh, pollDelayMs)
         }
       } catch (error) {
         if (!cancelled) {
-          setState({ loading: false, error: String(error) })
+          setState((current) => failedState(current, error, shown))
+          const delay = retryDelay(error, intervalMs)
+          if (delay !== undefined) {
+            timer = setTimeout(refresh, delay)
+          }
         }
       }
     }

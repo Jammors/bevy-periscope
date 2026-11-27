@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { AUTO_TYPE_LIMIT, listEntityTypes, type TypeMap } from '@/map/spatial'
 
@@ -11,15 +11,22 @@ export function useEntityTypes(
   count: number,
 ) {
   const [loaded, setLoaded] = useState<Loaded>()
+  // Only the latest load is kept, so a slow one for a component no longer chosen can't win.
+  const latest = useRef(0)
 
   const load = useCallback(async () => {
     if (component === undefined) {
       return
     }
+    const request = ++latest.current
+    let next: Loaded
     try {
-      setLoaded({ component, types: await listEntityTypes(client, registry, component) })
+      next = { component, types: await listEntityTypes(client, registry, component) }
     } catch (caught) {
-      setLoaded({ component, error: caught instanceof Error ? caught.message : String(caught) })
+      next = { component, error: caught instanceof Error ? caught.message : String(caught) }
+    }
+    if (request === latest.current) {
+      setLoaded(next)
     }
   }, [client, component, registry])
 

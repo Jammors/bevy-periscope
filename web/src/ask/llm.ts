@@ -120,29 +120,40 @@ export async function chat(
   onUpdate: (reply: Reply) => void,
   signal?: AbortSignal,
 ): Promise<Reply> {
-  const model = settings.model || (await defaultModel(settings))
-  let response: Response
-  try {
-    response = await fetch(url(settings, '/chat/completions'), {
-      method: 'POST',
-      headers: headers(settings),
-      signal,
-      body: JSON.stringify({
-        ...(model && { model }),
-        messages,
-        // Left out when there are none, since some servers refuse an empty list.
-        ...(tools.length > 0 && { tools }),
-        stream: true,
-        // Asks for token counts in the last chunk, so the panel can show how full the context is.
-        stream_options: { include_usage: true },
-        ...(!settings.thinking && { chat_template_kwargs: { enable_thinking: false } }),
-      }),
-    })
-  } catch (error) {
-    if (signal?.aborted) {
-      throw error
+  async function send(model: string | undefined) {
+    try {
+      return await fetch(url(settings, '/chat/completions'), {
+        method: 'POST',
+        headers: headers(settings),
+        signal,
+        body: JSON.stringify({
+          ...(model && { model }),
+          messages,
+          // Left out when there are none, since some servers refuse an empty list.
+          ...(tools.length > 0 && { tools }),
+          stream: true,
+          // Asks for token counts in the last chunk, so the panel can show how full the context is.
+          stream_options: { include_usage: true },
+          ...(!settings.thinking && { chat_template_kwargs: { enable_thinking: false } }),
+        }),
+      })
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error
+      }
+      throw unreachable(settings)
     }
-    throw unreachable(settings)
+  }
+
+  const model = settings.model || (await defaultModel(settings))
+  let response = await send(model)
+  if (!response.ok && !settings.model && model !== undefined) {
+    // The server may have been restarted with another model since this one was looked up.
+    defaults.delete(settings.baseUrl)
+    const current = await defaultModel(settings)
+    if (current !== model) {
+      response = await send(current)
+    }
   }
   if (!response.ok || !response.body) {
     throw await failure(response)
@@ -181,11 +192,16 @@ const defaults = new Map<string, string | undefined>()
 
 /**
  * The first model the server lists, for settings that name none. vLLM refuses a request
- * without one. A server that can't list them gets none, and may still answer.
+ * without one. A server that can't list them gets none, and may still answer. A failed
+ * lookup isn't kept, since the server may only have been starting up.
  */
 async function defaultModel(settings: LlmSettings) {
   if (!defaults.has(settings.baseUrl)) {
-    defaults.set(settings.baseUrl, await listModels(settings).then((models) => models[0], () => undefined))
+    try {
+      defaults.set(settings.baseUrl, (await listModels(settings))[0])
+    } catch {
+      return undefined
+    }
   }
   return defaults.get(settings.baseUrl)
 }
@@ -231,6 +247,15 @@ export async function describeModels(settings: LlmSettings): Promise<{ models: s
   return {
     models: (data ?? []).map(({ id }) => id),
     contextTokens: first?.max_model_len ?? first?.meta?.n_ctx ?? first?.meta?.n_ctx_train,
+  }
+}
+
+/** The context size the server reports, for the context meter. Unknown if the lookup fails. */
+export async function contextSize(settings: LlmSettings): Promise<number | undefined> {
+  try {
+    return (await describeModels(settings)).contextTokens
+  } catch {
+    return undefined
   }
 }
 

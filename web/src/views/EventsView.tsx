@@ -10,6 +10,7 @@ import {
   OBSERVE_EVENTS,
   parseWatched,
   resolveType,
+  safeToWatch,
   TRIGGER_EVENT,
   triggerEvent,
   WRITE_MESSAGE,
@@ -55,12 +56,12 @@ export function EventsView({ connection, active }: EventsViewProps) {
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<Set<number>>(new Set())
   const canObserve = methods.has(OBSERVE_EVENTS)
-  // Only types Bevy can serialize, since it panics on one it can't, even from an old link.
-  const safe = watched.filter((typePath) => types.some((type) => type.typePath === typePath && type.observable))
+  const safe = safeToWatch(types, watched)
   const log = useEventLog({ client, types: canObserve ? safe : [], active, paused })
 
+  // Built from what's actually watched, so a link's leftovers drop out on the first change.
   function setWatched(typePath: string, on: boolean) {
-    const next = on ? [...watched, typePath] : watched.filter((other) => other !== typePath)
+    const next = on ? [...safe, typePath] : safe.filter((other) => other !== typePath)
     setParam(formatWatched(next), { replace: true })
   }
 
@@ -107,7 +108,7 @@ export function EventsView({ connection, active }: EventsViewProps) {
           <WatchList
             registry={registry}
             types={types}
-            watched={watched}
+            watched={safe}
             errors={log.errors}
             available={canObserve}
             onChange={setWatched}

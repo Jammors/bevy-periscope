@@ -1,7 +1,6 @@
 import type { BrpClient } from '@/brp/client'
+import { IS_RESOURCE } from '@/brp/world'
 import { isEngineCrate } from '@/schema/registry'
-
-const RESOURCE_MARKER = 'bevy_ecs::resource::IsResource'
 
 type RawAccess = {
   reads: number[]
@@ -36,7 +35,7 @@ export type Flow = { systems: FlowSystem[]; types: FlowType[]; conflicts: number
 
 /** Turns BRP's index-based graph into named reads and writes. */
 export function buildFlow({ components, systems, conflicts }: RawGraph): Flow {
-  const marker = components.findIndex(({ name }) => name === RESOURCE_MARKER)
+  const marker = components.findIndex(({ name }) => name === IS_RESOURCE)
   const types = new Map<string, FlowType>()
 
   function typeFor(index: number) {
@@ -53,7 +52,13 @@ export function buildFlow({ components, systems, conflicts }: RawGraph): Flow {
     return type
   }
 
-  const flowSystems = systems.map(({ name, exclusive, filtered_accesses }) => {
+  // A function added twice, such as `(tick, tick.run_if(c))`, has one name for both, so
+  // later ones are numbered to keep them apart.
+  const seen = new Map<string, number>()
+  const flowSystems = systems.map(({ name: path, exclusive, filtered_accesses }) => {
+    const count = (seen.get(path) ?? 0) + 1
+    seen.set(path, count)
+    const name = count === 1 ? path : `${path} (${count})`
     const writes = new Set<string>()
     const reads = new Set<string>()
     let broad = exclusive

@@ -9,6 +9,7 @@ import {
   duplicateEntity,
   entityLabel,
   findResources,
+  insertComponent,
   inspectEntity,
   removeComponent,
   listEntities,
@@ -225,6 +226,13 @@ describe('resource entities', () => {
     const client = fakeClient({})
 
     await expect(removeComponent(client, 4, 'bevy_ecs::resource::IsResource')).rejects.toThrow('holds one of the app')
+    expect(client.params).toEqual([])
+  })
+
+  test("won't add IsResource, which would make the entity hold a resource", async () => {
+    const client = fakeClient({})
+
+    await expect(insertComponent(client, 4, 'bevy_ecs::resource::IsResource', 7)).rejects.toThrow("doesn't add it")
     expect(client.params).toEqual([])
   })
 })
@@ -480,6 +488,28 @@ describe('spawnComponents', () => {
     })
 
     expect(client.params).toEqual([{ components: { 'game::Health': { current: 1 } } }])
+  })
+
+  test('adds components one at a time when the app refuses one', async () => {
+    const params: unknown[] = []
+    const client = fakeClient({})
+    client.call = (async (method: string, methodParams?: { components?: object }) => {
+      params.push(method)
+      if (method === 'world.spawn_entity' && Object.keys(methodParams?.components ?? {}).length > 0) {
+        throw new BrpError(-23402, 'Unknown component type')
+      }
+      return { entity: 9 }
+    }) as BrpClient['call']
+
+    expect(await spawnComponents(client, { 'game::Health': { current: 1 } })).toEqual({ entity: 9, skipped: [] })
+    expect(params).toEqual(['world.spawn_entity', 'world.spawn_entity', 'world.insert_components'])
+  })
+
+  test("doesn't spawn again after a timeout, as the app may still carry out the first", async () => {
+    const client = fakeClient({ call: { 'world.spawn_entity': new DOMException('The operation timed out.', 'TimeoutError') } })
+
+    await expect(spawnComponents(client, { 'game::Health': { current: 1 } })).rejects.toThrow('timed out')
+    expect(client.params).toHaveLength(1)
   })
 })
 

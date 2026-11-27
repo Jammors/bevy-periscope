@@ -101,9 +101,18 @@ export function readField(row: QueryRow, { component, path }: Field) {
     return value
   }
   return path.split('.').reduce<unknown>((current, key) => {
-    return typeof current === 'object' && current !== null
-      ? (current as Record<string, unknown>)[key]
-      : undefined
+    if (typeof current !== 'object' || current === null) {
+      return undefined
+    }
+    const fields = current as Record<string, unknown>
+    if (key in fields) {
+      return fields[key]
+    }
+    // The builder suggests Rust's field names, but values use serde's, which may have
+    // changed their case, like primary_weapon to primaryWeapon.
+    const loose = key.replaceAll('_', '').toLowerCase()
+    const match = Object.keys(fields).find((name) => name.replaceAll('_', '').toLowerCase() === loose)
+    return match === undefined ? undefined : fields[match]
   }, value)
 }
 
@@ -121,8 +130,20 @@ function toText(value: unknown) {
   return typeof value === 'string' ? value : stringifyJson(value)
 }
 
+/** An integer as a bigint, so `u64` values above 2^53 compare exactly. */
+function toBigInt(value: unknown) {
+  if (typeof value === 'bigint') return value
+  if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value)
+  if (typeof value === 'string' && /^\s*-?\d+\s*$/.test(value)) return BigInt(value.trim())
+  return undefined
+}
+
 /** Orders numerically when both sides are numbers, and as text otherwise. */
 function compare(a: unknown, b: unknown) {
+  const [bigA, bigB] = [toBigInt(a), toBigInt(b)]
+  if (bigA !== undefined && bigB !== undefined) {
+    return bigA < bigB ? -1 : Number(bigA > bigB)
+  }
   const [numberA, numberB] = [toNumber(a), toNumber(b)]
   if (numberA !== undefined && numberB !== undefined) {
     return numberA - numberB

@@ -25,6 +25,7 @@ import { PAGE_SIZE, paginate } from '@/lib/paginate'
 import { despawnPrompt } from '@/lib/prompts'
 import { useRouteParam } from '@/lib/route'
 import { useShortcuts } from '@/lib/shortcuts'
+import { useToast } from '@/lib/toast'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useCopy } from '@/lib/useCopy'
@@ -102,6 +103,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
   const { rows, page, pageCount } = paginate(matches, requestedPage)
   const { toggle } = useWatchList()
   const copy = useCopy()
+  const toast = useToast()
   function showOwner(next: Owner) {
     setBevy(next === 'bevy' ? '1' : undefined, { replace: true })
     setPage(0)
@@ -180,8 +182,12 @@ export function Entities({ connection, active }: { connection: Connection; activ
   }
 
   async function spawn() {
-    open(await spawnEntity(client, 'New entity'))
-    notifyChange(ANY_TYPE)
+    try {
+      open(await spawnEntity(client, 'New entity'))
+      notifyChange(ANY_TYPE)
+    } catch (error) {
+      toast(`Couldn't spawn: ${error instanceof Error ? error.message : String(error)}`, { error: true })
+    }
   }
 
   const all = list ?? []

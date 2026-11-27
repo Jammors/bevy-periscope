@@ -100,14 +100,15 @@ export function useWatchedValues(client: BrpClient, items: WatchItem[], active: 
       const started = performance.now()
       try {
         const readings = await readAll(client, latest.current)
-        const durationMs = performance.now() - started
-        if (stopped) {
-          return
+        if (!stopped) {
+          setWatched({ client, readings, durationMs: performance.now() - started })
         }
-        setWatched({ client, readings, durationMs })
-        timer = setTimeout(() => void poll(), nextPollDelay(LIVE_MS, durationMs))
       } catch {
-        // The app has gone. Reconnecting gives a new client, which starts again.
+        // A busy app times out without the heartbeat counting it as gone, so this tries
+        // again. One that has gone fails at once, until reconnecting brings a new client.
+      }
+      if (!stopped) {
+        timer = setTimeout(() => void poll(), nextPollDelay(LIVE_MS, performance.now() - started))
       }
     }
 
