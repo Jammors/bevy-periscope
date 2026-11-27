@@ -20,7 +20,7 @@ import type { Connection } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Pill, Tag } from '@/components/Console'
 import { SearchBar } from '@/components/SearchBar'
-import { ValueView } from '@/components/ValueView'
+import { ValueTree } from '@/components/ValueTree'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -196,7 +196,7 @@ function EventRow({ registry, event, open, onToggle }: EventRowProps) {
       {open && (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={3} className="px-5 pb-4 whitespace-normal">
-            <ValueView value={event.value} />
+            <ValueTree registry={registry} typePath={event.typePath} value={event.value} readOnly />
           </TableCell>
         </TableRow>
       )}

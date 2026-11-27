@@ -90,7 +90,12 @@ Build a query one component at a time, with `with`, `without` and value filters.
 
 ### Editing
 
-- Change fields, lists, maps and enums in place.
+- Every value you can change sits in a box. Click it, or anywhere on its row, to change it where it stands. Enter or clicking away saves it, and Escape puts it back. Each value saves on its own.
+- ↑ and ↓ move between values, and Enter edits the one you're on.
+- The pencil, or `e`, adds controls to add, remove and rename items in lists, sets and maps.
+- Enums change from a dropdown, and their data is edited like any other value. Entities read and can be typed as Bevy prints them, such as `37v0`.
+- Values with no type information to go by, such as a type that only has serde support, are edited as JSON.
+- Long lists and maps start folded, and show 100 items at a time.
 - Add and remove components and resources.
 - Spawn, duplicate and despawn entities.
 - Copy a component, resource or whole entity as JSON, and spawn a new entity from that JSON, in the same run of your app or a later one.
@@ -156,7 +161,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | `j` `k` or `↓` `↑` | Next or previous row or component |
 | `gg` `G` | First or last row |
 | `l` `h` or `→` `←` | Open or close a row or component |
-| `e` | Edit |
+| `e` | Turn on edit mode |
 | `p` | Pin or unpin |
 | `y` | Copy as JSON |
 | `d` | Delete, after you confirm with `y` |
@@ -193,6 +198,7 @@ Some models, such as Qwen3, think before they answer. Periscope folds the thinki
 
 - **Shortening lists:** BRP can't shorten a list in place, so removing a list item replaces the whole component or resource. If that would reset fields that serde skips, Periscope asks first.
 - **Immutable components:** these are replaced instead of edited in place, so their hooks run.
+- **Maps and sets:** BRP paths can't reach inside a map or set, so changing anything in one writes the whole map or set.
 - **Duplicating and pasting:** a copy leaves out `Children`, so no other entity loses its children. Other references to entities, such as `ChildOf`, are kept as they are. If you paste JSON from an earlier run of your app, those references point at whichever entity has that ID now. If your app rejects a component, Periscope adds the rest and tells you which ones it skipped.
 - **Removals across tabs:** Bevy delivers each component removal to only one watcher. If Periscope is open in more than one tab on the same app, a tab can miss a removal made by your app until you click **Refresh**.
 - **Watching events:** each watched type holds a connection open, and browsers allow about six per server, so Periscope watches up to three types at once. Periscope won't watch an event type that might not serialize, because Bevy stops the app when it observes one it can't serialize.

@@ -11,7 +11,8 @@ export type SchemaType = {
   prefixItems?: TypeRef[]
   /** The element type of a list. */
   items?: TypeRef
-  /** The value type of a map. */
+  /** The key and value types of a map. */
+  keyType?: TypeRef
   valueType?: TypeRef
   oneOf?: VariantSchema[]
   componentInfo?: { mutable?: boolean }
