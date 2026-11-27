@@ -44,7 +44,7 @@ test('filters on component presence', async ({ page }) => {
   await run(page)
 
   await expect(page.getByText(/^2 matches/)).toBeVisible()
-  await expect(page.getByRole('cell', { name: '"current":51' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /^current 51 · max / })).toBeVisible()
 })
 
 test('excludes components and reports optional ones', async ({ page }) => {
@@ -79,7 +79,7 @@ test('sorts on a value', async ({ page }) => {
   await page.getByRole('button', { name: 'Sort by this' }).click()
   await run(page)
 
-  await expect(page.getByRole('row').nth(1)).toContainText('"current":100')
+  await expect(page.getByRole('row').nth(1)).toContainText('current 100')
 })
 
 test('pages through results and inspects a row', async ({ page }) => {
@@ -102,7 +102,7 @@ test('live refresh updates values and pauses on other tabs', async ({ page }) =>
   await page.getByRole('button', { name: 'Live' }).click()
   await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
 
-  const cell = page.getByRole('cell', { name: /\[/ }).first()
+  const cell = page.getByRole('cell', { name: /^x -?[\d.]+ · y / }).first()
   await expect(cell).toBeVisible()
   const first = await cell.textContent()
   await expect.poll(() => cell.textContent(), { timeout: 5000 }).not.toBe(first)

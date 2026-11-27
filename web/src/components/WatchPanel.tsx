@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { ChevronRight, ChevronsLeft, Pin, X } from 'lucide-react'
 import { type Connection, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue, EditButton } from '@/components/EditableValue'
-import { ChangingText } from '@/components/ValueView'
+import { PreviewLine } from '@/components/ValuePreview'
 import { Button } from '@/components/ui/button'
-import { valuePreview } from '@/lib/preview'
 import { useShortcuts } from '@/lib/shortcuts'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { cn } from '@/lib/utils'
 import { useWatchList, type WatchItem, watchKey } from '@/lib/watchList'
 import { useNotifyWorldChange } from '@/lib/worldChanges'
+import { entityTree, previewParts } from '@/schema/preview'
 import { type Registry, shortName } from '@/schema/registry'
+import { buildTree } from '@/schema/tree'
 
 type WatchPanelProps = {
   connection: Connection
@@ -129,13 +130,18 @@ function WatchEditor({ connection, item, value, editing }: WatchEditorProps) {
 /** A one-line summary. A whole entity lists its components by short name. */
 function preview(registry: Registry, item: WatchItem, value: unknown) {
   if (item.kind !== 'entity') {
-    return valuePreview(value)
+    const typePath = item.kind === 'component' ? item.component : item.resource
+    return previewParts(buildTree(registry, typePath, value))
   }
   const components = Object.entries(value as Record<string, unknown>)
     .filter(([component]) => component !== NAME_COMPONENT)
-    .map(([component, componentValue]): [string, unknown] => [shortName(registry, component), componentValue])
-    .toSorted(([a], [b]) => a.localeCompare(b))
-  return valuePreview(Object.fromEntries(components))
+    .map(([typePath, componentValue]) => ({
+      typePath,
+      name: shortName(registry, typePath),
+      value: componentValue,
+    }))
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+  return previewParts(entityTree(registry, components))
 }
 
 /**
@@ -275,7 +281,7 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                               {reading === undefined
                                 ? 'Reading…'
                                 : (reading.error ?? (
-                                    <ChangingText text={preview(connection.registry, item, reading.value)} />
+                                    <PreviewLine parts={preview(connection.registry, item, reading.value)} />
                                   ))}
                             </span>
                           )}
