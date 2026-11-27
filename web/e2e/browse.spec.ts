@@ -116,7 +116,7 @@ test('keeps field names and values on the same line', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
   await page.getByRole('row', { name: /^GameClock/ }).click()
   const key = await page.getByText('tick', { exact: true }).boundingBox()
-  const value = await page.getByText('tick', { exact: true }).locator('+ dd > span').boundingBox()
+  const value = await page.getByText('tick', { exact: true }).locator('+ dd [data-value-field]').boundingBox()
 
   expect(value?.y).toBe(key?.y)
   expect(value?.height).toBe(key?.height)
