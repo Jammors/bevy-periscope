@@ -2,7 +2,6 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   CHILD_OF_COMPONENT,
-  entityLabel,
   listHierarchy,
   NAME_COMPONENT,
   parseEntityLabel,
@@ -13,10 +12,11 @@ import { Console } from '@/components/Console'
 import { Button } from '@/components/ui/button'
 import {
   buildForest,
+  displayName,
   type Edge,
   layoutTree,
+  metaText,
   NODE_HEIGHT,
-  NODE_WIDTH,
   autoExpanded,
   PAGE_SIZE,
   pathTo,
@@ -34,17 +34,17 @@ type MapViewProps = { connection: Connection; switcher: ReactNode; active: boole
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT]
 
 function edgePath({ from, to }: Edge) {
-  const startX = from.x + NODE_WIDTH
   const startY = from.y + NODE_HEIGHT / 2
   const endY = to.y + NODE_HEIGHT / 2
-  const middle = (startX + to.x) / 2
-  return `M${startX} ${startY}C${middle} ${startY} ${middle} ${endY} ${to.x} ${endY}`
+  const middle = (from.x + to.x) / 2
+  return `M${from.x} ${startY}C${middle} ${startY} ${middle} ${endY} ${to.x} ${endY}`
 }
 
 type NodeCardProps = {
   node: TreeNode
   x: number
   y: number
+  width: number
   selected: boolean
   onPath: boolean
   open: boolean
@@ -52,39 +52,65 @@ type NodeCardProps = {
   onToggle: () => void
 }
 
-function NodeCard({ node, x, y, selected, onPath, open, onSelect, onToggle }: NodeCardProps) {
-  const label = node.name ?? 'Unnamed'
+function NodeCard({ node, x, y, width, selected, onPath, open, onSelect, onToggle }: NodeCardProps) {
+  const full = node.name ?? 'Unnamed'
+  const label = displayName(node)
+  const border = selected ? 'border-primary' : onPath ? 'border-input' : 'border-border'
   return (
     <div
-      style={{ left: x, top: y, width: NODE_WIDTH, height: NODE_HEIGHT }}
-      className={cn(
-        'absolute flex items-stretch overflow-hidden rounded-md border bg-card text-[13px]',
-        selected ? 'border-primary' : onPath ? 'border-input' : 'border-border',
-      )}
+      style={{ left: x, top: y, width, height: NODE_HEIGHT }}
+      // Raised while hovered or focused, so the full name drawn over it sits above the neighbours.
+      className="group absolute hover:z-10 focus-within:z-10"
     >
-      <button
-        type="button"
-        aria-pressed={selected}
-        title={`Show ${label}'s details`}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left hover:bg-surface-hover"
-        onClick={onSelect}
+      <div
+        className={cn(
+          'flex size-full items-stretch overflow-hidden rounded-md border bg-card text-[13px]',
+          border,
+        )}
       >
-        <span className={cn('truncate', !node.name && 'text-text-tertiary')}>{label}</span>
-        <span className="ml-auto shrink-0 font-mono text-[11px] text-text-tertiary">
-          {entityLabel(node.id)}
-        </span>
-      </button>
-      {node.children.length > 0 && (
         <button
           type="button"
-          aria-expanded={open}
-          aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}
-          className="flex shrink-0 items-center gap-0.5 border-l px-1.5 font-mono text-[11px] text-text-secondary hover:bg-surface-hover"
-          onClick={onToggle}
+          aria-pressed={selected}
+          aria-label={full}
+          title={`Show ${full}'s details`}
+          className={cn(
+            'flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2 text-left',
+            'hover:bg-surface-hover',
+          )}
+          onClick={onSelect}
         >
-          {node.children.length}
-          <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
+          <span className={cn('truncate', !node.name && 'text-text-tertiary')}>{label}</span>
+          <span className="truncate font-mono text-[11px] text-text-tertiary">{metaText(node)}</span>
         </button>
+        {node.children.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${open ? 'Collapse' : 'Expand'} ${full}`}
+            className={cn(
+              'flex w-7 shrink-0 items-center justify-center border-l text-text-secondary',
+              'hover:bg-surface-hover',
+            )}
+            onClick={onToggle}
+          >
+            <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+          </button>
+        )}
+      </div>
+      {label !== full && (
+        // The whole name, shown over the node and past its edge while it's hovered or focused.
+        <div
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute top-0 left-0 hidden min-w-full rounded-md border bg-card',
+            'px-2 py-1 shadow-md',
+            'group-focus-within:block group-hover:block',
+            border,
+          )}
+        >
+          <p className="text-[13px] whitespace-nowrap">{full}</p>
+          <p className="font-mono text-[11px] text-text-tertiary">{metaText(node)}</p>
+        </div>
       )}
     </div>
   )
@@ -190,12 +216,13 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
                 )
               })}
             </svg>
-            {layout.nodes.map(({ node, x, y }) => (
+            {layout.nodes.map(({ node, x, y, width }) => (
               <NodeCard
                 key={node.key}
                 node={node}
                 x={x}
                 y={y}
+                width={width}
                 selected={node.key === selectedKey}
                 onPath={path.has(node.key)}
                 open={expanded.has(node.key)}
@@ -203,12 +230,12 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
                 onToggle={() => toggle(node.key)}
               />
             ))}
-            {layout.more.map(({ parentKey, hidden, x, y }) => (
+            {layout.more.map(({ parentKey, hidden, x, y, width }) => (
               <Button
                 key={parentKey}
                 variant="outline"
                 className="absolute"
-                style={{ left: x, top: y, width: NODE_WIDTH, height: NODE_HEIGHT }}
+                style={{ left: x, top: y, width, height: NODE_HEIGHT }}
                 onClick={() => showMore(parentKey)}
               >
                 Show more ({hidden} hidden)

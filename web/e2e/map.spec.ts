@@ -147,6 +147,34 @@ test('shows Bevy systems from other schedules on request', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'propagate_parent_transforms' })).toBeVisible()
 })
 
+test('fits names in the hierarchy, cutting long ones in the middle', async ({ page, request }) => {
+  const brp = async (method: string, params: object) => {
+    const response = await request.post('http://127.0.0.1:15702', {
+      data: { jsonrpc: '2.0', id: 1, method, params },
+    })
+    return (await response.json()).result
+  }
+  const long = 'Armory, Ordnance Store and Quartermaster Office East Wing'
+  const named = await brp('world.query', { data: { components: ['bevy_ecs::name::Name'] }, filter: {} })
+  type Row = { entity: number; components: Record<string, unknown> }
+  const { entity } = named.find((row: Row) => row.components['bevy_ecs::name::Name'] === 'Armory')
+  await brp('world.insert_components', { entity, components: { 'bevy_ecs::name::Name': long } })
+  try {
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    const armory = page.getByRole('button', { name: long, exact: true })
+
+    // Over 40 characters, so cut in the middle, keeping both ends.
+    await expect(armory).toContainText('Armory, Ordnance Store…Office East Wing')
+    await expect(page.getByText(long, { exact: true })).toBeHidden()
+
+    // Hovering shows the whole name over the node.
+    await armory.hover()
+    await expect(page.getByText(long, { exact: true })).toBeVisible()
+  } finally {
+    await brp('world.insert_components', { entity, components: { 'bevy_ecs::name::Name': 'Armory' } })
+  }
+})
+
 test('the hierarchy finds the fixture world', async ({ page }) => {
   await expect(page.getByText(/^[1-9]\d* entities in [1-9]\d* trees?$/)).toBeVisible()
   await expect(page.getByText('No parent and child entities yet')).toHaveCount(0)
