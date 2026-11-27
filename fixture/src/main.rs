@@ -19,6 +19,8 @@ use bevy::{
 };
 use serde::{Deserialize, Serialize};
 
+mod awkward;
+
 const DEFAULT_ENTITY_COUNT: u32 = 100;
 const DUNGEON_DEPTH: u32 = 8;
 const SWARM_SIZE: u32 = 120;
@@ -317,6 +319,7 @@ fn main() {
         .init_resource::<NativeContext>()
         .init_resource::<Weather>()
         .init_resource::<LastAnnouncement>()
+        .add_plugins(awkward::plugin)
         .add_message::<Announcement>()
         // Units spawn first, so they get the lowest entity ids and fill the first pages.
         .add_systems(
