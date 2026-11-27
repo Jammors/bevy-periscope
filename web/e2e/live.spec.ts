@@ -123,7 +123,8 @@ test('hides what the app does not offer', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Spawn entity' })).toBeHidden()
 })
 
-test('shows components added and removed outside Periscope', async ({ page, request }) => {
+// Alone, since another page watching the fixture could be handed the removal instead.
+test('shows components added and removed outside Periscope', { tag: '@alone' }, async ({ page, request }) => {
   const brp = async (method: string, params: object) => {
     const response = await request.post(BRP_URL, { data: { jsonrpc: '2.0', id: 1, method, params } })
     return (await response.json()).result
