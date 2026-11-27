@@ -19,6 +19,7 @@ use bevy::{
 };
 use serde::{Deserialize, Serialize};
 
+mod busy;
 mod awkward;
 
 const DEFAULT_ENTITY_COUNT: u32 = 100;
@@ -319,6 +320,7 @@ fn main() {
         .init_resource::<NativeContext>()
         .init_resource::<Weather>()
         .init_resource::<LastAnnouncement>()
+        .add_plugins(busy::plugin)
         .add_plugins(awkward::plugin)
         .add_message::<Announcement>()
         // Units spawn first, so they get the lowest entity ids and fill the first pages.
