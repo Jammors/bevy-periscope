@@ -303,19 +303,6 @@ export function removeResource(client: BrpClient, resource: string) {
   return client.call('world.remove_resources', { resource })
 }
 
-/** Shows entity references the way Bevy prints them, in place of raw 64-bit IDs. */
-export function displayValue(typePath: string, value: unknown) {
-  const isEntity = (item: unknown): item is EntityId =>
-    typeof item === 'number' || typeof item === 'bigint'
-  if (typePath === CHILD_OF_COMPONENT && isEntity(value)) {
-    return entityLabel(value)
-  }
-  if (typePath === CHILDREN_COMPONENT && Array.isArray(value)) {
-    return value.map((item) => (isEntity(item) ? entityLabel(item) : item))
-  }
-  return value
-}
-
 /**
  * Writes a value at a reflection path, using Rust field names. An empty path
  * replaces the whole value, which uses serde names and resets serde-skipped fields.

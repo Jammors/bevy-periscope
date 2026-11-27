@@ -7,7 +7,6 @@ export type EnumVariant = { name: string; template?: unknown }
 export type ValueKey = string | number
 
 const NUMBER_TYPES = ['float', 'int', 'uint']
-const VECTOR_AXES = ['x', 'y', 'z', 'w']
 const MAX_LABEL_DEPTH = 6
 
 export function refName(ref: TypeRef | undefined) {
@@ -101,45 +100,6 @@ export function expectedVariants(message: string) {
 export function renameVariants(variants: EnumVariant[], names: string[]): EnumVariant[] {
   const schemaVariants = variants.slice(variants.length - names.length)
   return names.map((name, i) => ({ name, template: schemaVariants[i]?.template }))
-}
-
-/**
- * Math types serialize as arrays even though the schema names their fields, so
- * this restores names like x, y and z for display. Names come from this fixed
- * order, because the schema lists them alphabetically, which is wrong for a Quat.
- */
-export function labelVectors(
-  registry: Registry,
-  typePath: string | undefined,
-  value: unknown,
-  depth = 0,
-): unknown {
-  const type = typePath === undefined ? undefined : registry[typePath]
-  if (!type || depth >= MAX_LABEL_DEPTH) {
-    return value
-  }
-  if (type.kind === 'TupleStruct' && type.prefixItems?.length === 1) {
-    return labelVectors(registry, refName(type.prefixItems[0]), value, depth + 1)
-  }
-  if (type.kind !== 'Struct' || !type.properties) {
-    return value
-  }
-  const { properties } = type
-  const fields = Object.keys(properties)
-  if (Array.isArray(value)) {
-    const isVector =
-      fields.length === value.length && fields.every((field) => VECTOR_AXES.includes(field))
-    return isVector ? Object.fromEntries(value.map((item, i) => [VECTOR_AXES[i], item])) : value
-  }
-  if (!isObject(value)) {
-    return value
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      labelVectors(registry, refName(properties[key]), item, depth + 1),
-    ]),
-  )
 }
 
 /** BRP merges a written list into the old one, so it can grow it but never shorten it. */

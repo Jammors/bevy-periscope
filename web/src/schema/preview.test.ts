@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { entityTree, previewParts, previewText } from './preview'
+import { entityTree, previewLines, previewParts, previewText, roundTree } from './preview'
 import type { Registry } from './registry'
 import { ref, registry as base, struct } from './testSchema'
 import { buildTree } from './tree'
@@ -88,5 +88,31 @@ describe('previewParts', () => {
   test('shows empty collections', () => {
     expect(preview('Strings', [])).toBe('[]')
     expect(preview('Stats', {})).toBe('{}')
+  })
+})
+
+describe('previewLines', () => {
+  const lines = (typePath: string, value: unknown) =>
+    previewLines(roundTree(buildTree(registry, typePath, value), 3)).map(previewText)
+
+  test('puts each field on a line, with small nested values in place and decimals rounded', () => {
+    const transform = { health: { current: 12.500000953674316, max: 100 }, active: true }
+    expect(lines('Nested', transform)).toEqual(['health {current 12.5, max 100}', 'active true'])
+    expect(lines('Position', [40, 6.123456, 0])).toEqual(['x 40', 'y 6.123', 'z 0'])
+  })
+
+  test('keeps a value without named fields to one line', () => {
+    expect(lines('Strings', ['a', 'b'])).toEqual(['["a", "b"]'])
+    expect(lines('Faction', { Player: { team: 2 } })).toEqual(['Player team 2'])
+    expect(lines('Name', 'Mess Hall')).toEqual(['"Mess Hall"'])
+  })
+
+  test('shows a few fields, and says how many more', () => {
+    const wide = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, i]))
+    expect(lines('Wide', wide)).toEqual(['f0 0', 'f1 1', 'f2 2', 'f3 3', 'f4 4', '+5 more'])
+  })
+
+  test('rounds numbers inside JSON too', () => {
+    expect(lines('Unknown', { a: 0.123456 })).toEqual(['{"a":0.123}'])
   })
 })

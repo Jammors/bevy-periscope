@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   type Connection,
-  displayValue,
   type EntityId,
   entityLabel,
   inspectEntity,
@@ -9,7 +8,7 @@ import {
 } from '@/brp/world'
 import { Pill, Tag } from '@/components/Console'
 import { DetailsSidebar } from '@/components/DetailsSidebar'
-import { ChangingText } from '@/components/ValueView'
+import { PreviewLines } from '@/components/ValuePreview'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { isOwnType } from '@/lib/overview'
@@ -17,22 +16,25 @@ import { useRoute } from '@/lib/route'
 import { useEntityWatch } from '@/lib/useEntityWatch'
 import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { labelVectors } from '@/schema/edit'
+import { previewLines, roundTree } from '@/schema/preview'
 import { type Registry, shortName } from '@/schema/registry'
-import { detailLines } from '@/views/map/details'
+import { buildTree } from '@/schema/tree'
 
 type Row = { typePath: string; value: unknown }
 
-/** A component's name, with its value under it, wrapping rather than cut off. */
+// Enough to see a value move, without the float noise that makes positions too long to read.
+const DECIMALS = 3
+
+/** A component's name, with its value under it a field to a line, wrapping rather than cut off. */
 function ComponentLine({ registry, typePath, value }: Row & { registry: Registry }) {
-  const lines = detailLines(labelVectors(registry, typePath, displayValue(typePath, value)))
+  const lines = useMemo(
+    () => previewLines(roundTree(buildTree(registry, typePath, value), DECIMALS)),
+    [registry, typePath, value],
+  )
   return (
     <li className="flex flex-col gap-0.5 px-4 py-1.5" title={typePath}>
       <span className="text-[13px]">{shortName(registry, typePath)}</span>
-      <ChangingText
-        text={lines.join('\n')}
-        className="font-mono text-[11px]/4 break-words whitespace-pre-line text-text-tertiary"
-      />
+      <PreviewLines lines={lines} />
     </li>
   )
 }

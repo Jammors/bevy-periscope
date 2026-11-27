@@ -5,7 +5,6 @@ import {
   despawnEntity,
   describeAddError,
   readFailure,
-  displayValue,
   duplicateEntity,
   entityLabel,
   findResources,
@@ -296,20 +295,6 @@ describe('describeAddError', () => {
 
   test('leaves other messages alone', () => {
     expect(describeAddError('invalid type')).toBe('invalid type')
-  })
-})
-
-describe('displayValue', () => {
-  test('shows entity references as Bevy prints them', () => {
-    expect(displayValue('bevy_ecs::hierarchy::ChildOf', 4294967258)).toBe('37v0')
-    expect(displayValue('bevy_ecs::hierarchy::Children', [4294967258, 4294967295])).toEqual([
-      '37v0',
-      '0v0',
-    ])
-  })
-
-  test('leaves other values alone', () => {
-    expect(displayValue('game::Health', 5)).toBe(5)
   })
 })
 

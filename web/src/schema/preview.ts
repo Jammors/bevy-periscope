@@ -130,6 +130,54 @@ export function previewParts(node: TreeNode): PreviewPart[] {
   }
 }
 
+// Lines in the details sidebar, which is narrow: a few fields, one to a line.
+const MAX_LINES = 5
+
+/**
+ * A value as a few short lines, for a narrow sidebar: each field on its own line, with what
+ * it holds kept short as in `previewParts`. A value without named fields is one line.
+ */
+export function previewLines(node: TreeNode): PreviewPart[][] {
+  const named =
+    (node.kind === 'map' && node.children.length > 0) ||
+    (node.kind === 'fields' && node.children.length > 0 && !positional(node.children))
+  if (!named) {
+    return [previewParts(node)]
+  }
+  const lines = node.children
+    .slice(0, MAX_LINES)
+    .map((child) => [part(`${child.key} `, 'key'), ...nested(child)])
+  const hidden = node.children.length - MAX_LINES
+  return hidden > 0 ? [...lines, [part(`+${hidden} more`, 'muted')]] : lines
+}
+
+function roundJson(value: unknown, decimals: number): unknown {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? value : Number(value.toFixed(decimals))
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => roundJson(item, decimals))
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, roundJson(item, decimals)]))
+  }
+  return value
+}
+
+/**
+ * A copy of a tree with long decimals rounded, for a preview of values that move, where float
+ * noise like `12.500000953674316` only gets in the way. Whole numbers stay as they are.
+ */
+export function roundTree(node: TreeNode, decimals: number): TreeNode {
+  if ('children' in node) {
+    return { ...node, children: node.children.map((child) => roundTree(child, decimals)) } as TreeNode
+  }
+  if (node.kind === 'number' || node.kind === 'json') {
+    return { ...node, value: roundJson(node.value, decimals) }
+  }
+  return node
+}
+
 /** The preview as plain text, for searching and titles. */
 export function previewText(parts: PreviewPart[]) {
   return parts.map(({ text }) => text).join('')

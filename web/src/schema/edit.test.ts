@@ -5,7 +5,6 @@ import {
   expectedVariants,
   getAt,
   hidesFields,
-  labelVectors,
   readVariant,
   renameVariants,
   setAt,
@@ -30,40 +29,6 @@ describe('defaultValue', () => {
 
   test('is null for an unknown type', () => {
     expect(defaultValue(registry, 'Unknown')).toBeNull()
-  })
-})
-
-describe('labelVectors', () => {
-  const vectors: Registry = {
-    ...registry,
-    Quat: struct('Quat', { w: ref('f32'), x: ref('f32'), y: ref('f32'), z: ref('f32') }),
-    Transform: struct('Transform', { rotation: ref('Quat'), translation: ref('Vec3') }),
-  }
-
-  test('names a vector inside a wrapper', () => {
-    expect(labelVectors(vectors, 'Position', [1, 2, 3])).toEqual({ x: 1, y: 2, z: 3 })
-  })
-
-  test('keeps a quaternion in array order, not schema order', () => {
-    expect(labelVectors(vectors, 'Quat', [1, 2, 3, 4])).toEqual({ x: 1, y: 2, z: 3, w: 4 })
-  })
-
-  test('names vectors nested inside a struct', () => {
-    const value = { rotation: [0, 0, 0, 1], translation: [1, 2, 3] }
-
-    expect(labelVectors(vectors, 'Transform', value)).toEqual({
-      rotation: { x: 0, y: 0, z: 0, w: 1 },
-      translation: { x: 1, y: 2, z: 3 },
-    })
-  })
-
-  test('leaves an array alone when its length does not match', () => {
-    expect(labelVectors(vectors, 'Vec3', [1, 2])).toEqual([1, 2])
-  })
-
-  test('leaves other values and unknown types alone', () => {
-    expect(labelVectors(vectors, 'Health', { current: 1, max: 2 })).toEqual({ current: 1, max: 2 })
-    expect(labelVectors(vectors, 'Unknown', [1, 2, 3])).toEqual([1, 2, 3])
   })
 })
 
