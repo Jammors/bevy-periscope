@@ -17,7 +17,7 @@ const raw: RawGraph = {
     { name: 'bevy_time::update', exclusive: false, filtered_accesses: [access([2], [])] },
     { name: 'game::everything', exclusive: true, filtered_accesses: [] },
   ],
-  conflicts: [{}],
+  conflicts: [{ system_1: 0, system_2: 1, conflicting_access: { Components: [1] } }],
 }
 
 describe('buildFlow', () => {
@@ -63,8 +63,14 @@ describe('buildFlow', () => {
     expect(clock.writers[0]).not.toBe(clock.readers[0])
   })
 
-  test('counts conflicts', () => {
-    expect(flow.conflicts).toBe(1)
+  test('names the systems and types in each conflict', () => {
+    expect(flow.conflicts).toEqual([{ systems: ['game::tick', 'game::heal'], types: ['game::Clock'] }])
+  })
+
+  test('keeps a conflict over the whole world, without types', () => {
+    const conflicts = [{ system_1: 0, system_2: 3, conflicting_access: 'World' }]
+    const world = buildFlow({ ...raw, conflicts })
+    expect(world.conflicts).toEqual([{ systems: ['game::tick', 'game::everything'], types: [] }])
   })
 })
 

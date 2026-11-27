@@ -103,7 +103,12 @@ Pin entities, components and resources to a sidebar that stays visible on every 
 
 ### Systems
 
-See which systems read and write each component and resource, grouped by schedule.
+See which systems read and write each component and resource, one schedule at a time. There are two views:
+
+- **Flow:** the systems that write each type on the left, the type in the middle, and the systems that read it on the right, so data flows left to right. A system that does both shows on both sides. Rows are ordered so the lines cross as little as possible. Systems are grouped by module, and with more than 20 systems the groups start folded, with one line per type labelled with how many of the group's systems touch it.
+- **Matrix:** systems as rows and types as columns, with W or R where one touches the other. It has no lines, so it stays readable for big schedules.
+
+Hover a system or type to see what connects to it, and click to keep it selected. Each node counts what it writes and reads, and types that systems contend for, so they can't run in parallel, are marked. You can search, show only reads or writes, show only conflicts, or show only the selection and its neighbours. The URL keeps the schedule, view and selection.
 
 ### Visualize
 

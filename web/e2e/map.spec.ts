@@ -127,7 +127,7 @@ test('plots entities by position', async ({ page }) => {
 
 test('shows which systems read and write a resource', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await expect(page.getByRole('button', { name: 'advance_clock' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
 
   await page.getByRole('button', { name: /GameClock/ }).click()
 
@@ -144,7 +144,58 @@ test('shows Bevy systems from other schedules on request', async ({ page }) => {
 
   await page.getByRole('checkbox', { name: 'Hide Bevy systems' }).click()
 
-  await expect(page.getByRole('button', { name: 'propagate_parent_transforms' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'propagate_parent_transforms' }).first()).toBeVisible()
+})
+
+test('folds a busy schedule into modules, and opens one', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await page.getByLabel('Schedule').selectOption('Simulation')
+  await expect(page.getByRole('button', { name: 'Unfold combat writers' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'fire', exact: true })).toHaveCount(0)
+
+  // Opening a module opens it on both sides, and fire both writes and reads.
+  await page.getByRole('button', { name: 'Unfold combat writers' }).click()
+
+  await expect(page.getByRole('button', { name: 'Fold combat readers' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'fire', exact: true })).toHaveCount(2)
+  await page.getByRole('button', { name: 'fire', exact: true }).first().click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.getByText("Can't run in parallel with")).toBeVisible()
+})
+
+test('narrows the systems to a search, conflicts or a selection', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await page.getByLabel('Schedule').selectOption('Simulation')
+  const search = page.getByRole('searchbox', { name: 'Search systems and types' })
+
+  await search.fill('ammo')
+  await expect(page.getByText(/^3 of 30 systems, 1 of \d+ types$/)).toBeVisible()
+  await search.fill('')
+
+  await page.getByRole('checkbox', { name: 'Conflicts only' }).click()
+  await expect(page.getByText(/ of 30 systems, \d+ of \d+ types$/)).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Conflicts only' }).click()
+
+  await page.getByRole('button', { name: 'Treasury', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Only the selection and its neighbours' }).click()
+  await expect(page.getByText(/^7 of 30 systems, 1 of \d+ types$/)).toBeVisible()
+})
+
+test('switches between the flow and matrix views, keeping the view in the URL', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await page.getByLabel('Schedule').selectOption('Simulation')
+
+  await page.getByRole('button', { name: 'Matrix' }).click()
+  await expect(page.getByTitle('fire writes Ammo')).toBeVisible()
+  await expect(page).toHaveURL(/view=matrix/)
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Matrix' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Schedule')).toHaveValue('Simulation')
+
+  await page.getByRole('button', { name: 'Flow' }).click()
+  await expect(page.getByText('Read by', { exact: true })).toBeVisible()
+  await expect(page).not.toHaveURL(/view=/)
 })
 
 test('the hierarchy finds the fixture world', async ({ page }) => {

@@ -15,10 +15,18 @@ type RawSystem = {
   filtered_accesses: { access: RawAccess }[]
 }
 
+/** Two systems that may run at the same time and touch the same data, so Bevy can't run them in parallel. */
+type RawConflict = {
+  system_1: number
+  system_2: number
+  /** The components both touch, or `"World"` when one of them can touch anything. */
+  conflicting_access: { Components?: number[] } | string
+}
+
 export type RawGraph = {
   components: { name: string; required: number[] }[]
   systems: RawSystem[]
-  conflicts: unknown[]
+  conflicts: RawConflict[]
 }
 
 export type FlowSystem = {
@@ -31,7 +39,10 @@ export type FlowSystem = {
 
 export type FlowType = { name: string; resource: boolean; readers: string[]; writers: string[] }
 
-export type Flow = { systems: FlowSystem[]; types: FlowType[]; conflicts: number }
+/** Two systems Bevy can't run in parallel, and the types they both touch, which may be none it can name. */
+export type FlowConflict = { systems: [string, string]; types: string[] }
+
+export type Flow = { systems: FlowSystem[]; types: FlowType[]; conflicts: FlowConflict[] }
 
 /** Turns BRP's index-based graph into named reads and writes. */
 export function buildFlow({ components, systems, conflicts }: RawGraph): Flow {
@@ -83,18 +94,34 @@ export function buildFlow({ components, systems, conflicts }: RawGraph): Flow {
     return { name, reads: [...reads].sort(), writes: [...writes].sort(), broad }
   })
 
+  const flowConflicts = conflicts.flatMap(({ system_1, system_2, conflicting_access }): FlowConflict[] => {
+    const a = flowSystems[system_1]
+    const b = flowSystems[system_2]
+    if (!a || !b) {
+      return []
+    }
+    const indices = typeof conflicting_access === 'object' ? (conflicting_access.Components ?? []) : []
+    const names = indices.flatMap((index) => typeFor(index)?.name ?? [])
+    return [{ systems: [a.name, b.name], types: names }]
+  })
+
   return {
     systems: flowSystems.toSorted((a, b) => a.name.localeCompare(b.name)),
     types: [...types.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    conflicts: conflicts.length,
+    conflicts: flowConflicts,
   }
 }
 
 /** Keeps systems outside Bevy's own crates, and the types they touch. */
 export function withoutEngine({ systems, types, conflicts }: Flow): Flow {
   const kept = systems.filter(({ name }) => !isEngineCrate(name.split('::')[0]))
+  const keptNames = new Set(kept.map(({ name }) => name))
   const names = new Set(kept.flatMap(({ reads, writes }) => [...reads, ...writes]))
-  return { systems: kept, types: types.filter(({ name }) => names.has(name)), conflicts }
+  return {
+    systems: kept,
+    types: types.filter(({ name }) => names.has(name)),
+    conflicts: conflicts.filter(({ systems: [a, b] }) => keptNames.has(a) && keptNames.has(b)),
+  }
 }
 
 /** The part of a system's path a person recognises, such as `advance_clock`. */
