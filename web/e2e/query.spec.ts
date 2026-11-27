@@ -79,7 +79,7 @@ test('sorts on a value', async ({ page }) => {
   await page.getByRole('button', { name: 'Sort by this' }).click()
   await run(page)
 
-  await expect(page.getByRole('row').nth(1)).toContainText('"current":100')
+  await expect(page.getByRole('row').nth(1)).toContainText('current 100')
 })
 
 test('pages through results and inspects a row', async ({ page }) => {

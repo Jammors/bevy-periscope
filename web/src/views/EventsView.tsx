@@ -20,12 +20,14 @@ import type { Connection } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Pill, Tag } from '@/components/Console'
 import { SearchBar } from '@/components/SearchBar'
+import { ValuePreview } from '@/components/ValuePreview'
 import { ValueTree } from '@/components/ValueTree'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { valuePreview } from '@/lib/preview'
+import { previewParts, previewText } from '@/schema/preview'
+import { buildTree } from '@/schema/tree'
 import { useRouteParam } from '@/lib/route'
 import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
 import { useToast } from '@/lib/toast'
@@ -69,7 +71,10 @@ export function EventsView({ connection, active }: EventsViewProps) {
     (event) =>
       !search ||
       matchesName(registry, event.typePath, search) ||
-      valuePreview(event.value).toLowerCase().includes(search.trim().toLowerCase()),
+      // Matches the preview as shown, so a search finds what the table says.
+      previewText(previewParts(buildTree(registry, event.typePath, event.value)))
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   )
 
   return (
@@ -191,7 +196,9 @@ function EventRow({ registry, event, open, onToggle }: EventRowProps) {
             )}
           </span>
         </TableCell>
-        <TableCell className="truncate font-mono text-xs text-text-secondary">{valuePreview(event.value)}</TableCell>
+        <TableCell>
+          <ValuePreview registry={registry} typePath={event.typePath} value={event.value} />
+        </TableCell>
       </TableRow>
       {open && (
         <TableRow className="hover:bg-transparent">

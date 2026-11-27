@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { ChevronRight, CopyPlus } from 'lucide-react'
 import {
   despawnEntity,
-  displayValue,
   duplicateEntity,
   entityLabel,
   insertComponent,
@@ -19,13 +18,12 @@ import { Pill, Tag } from '@/components/Console'
 import { CopyButton } from '@/components/CopyButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { UnreadableValue } from '@/components/UnreadableValue'
-import { ChangingText } from '@/components/ValueView'
+import { ValuePreview } from '@/components/ValuePreview'
 import { WatchButton } from '@/components/WatchPanel'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { valuePreview } from '@/lib/preview'
 import { useEntityWatch } from '@/lib/useEntityWatch'
 import { despawnPrompt } from '@/lib/prompts'
 import { useLoad } from '@/lib/useLoad'
@@ -35,7 +33,7 @@ import { useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { cn } from '@/lib/utils'
-import { defaultValue, labelVectors } from '@/schema/edit'
+import { defaultValue } from '@/schema/edit'
 import {
   componentTypes,
   isEngineCrate,
@@ -101,7 +99,6 @@ function ComponentRow(props: ComponentRowProps) {
   const { connection, entity, entityName, typePath, value, open, onOpenChange, onChanged } = props
   const { client, registry, methods } = connection
   const name = shortName(registry, typePath)
-  const display = labelVectors(registry, typePath, displayValue(typePath, value))
 
   return (
     <Card size="sm" className={ROW_CLASS}>
@@ -122,9 +119,9 @@ function ComponentRow(props: ComponentRowProps) {
             </CardTitle>
             {!open && (
               // The row places the value on the right, so the highlight covers only the value.
-              <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-text-tertiary">
+              <span className="min-w-0 flex-1 text-right">
                 {/* Keyed by entity, so moving to another entity isn't taken for a change. */}
-                <ChangingText key={String(entity)} text={valuePreview(display)} />
+                <ValuePreview key={String(entity)} registry={registry} typePath={typePath} value={value} />
               </span>
             )}
           </CollapsibleTrigger>

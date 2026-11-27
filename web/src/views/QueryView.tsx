@@ -1,6 +1,5 @@
 import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
 import { Bookmark, Download, X } from 'lucide-react'
-import { stringifyJson } from '@/brp/json'
 import {
   despawnEntity,
   entityLabel,
@@ -16,7 +15,7 @@ import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/Entity
 import { LiveToggle } from '@/components/LiveToggle'
 import { Pager } from '@/components/Pager'
 import { QueryChips } from '@/components/QueryChips'
-import { ChangingText } from '@/components/ValueView'
+import { ValuePreview } from '@/components/ValuePreview'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -36,27 +35,17 @@ import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldC
 import { useQueryResults } from '@/query/useQueryResults'
 import { cn } from '@/lib/utils'
 import { canSerialize, shortName } from '@/schema/registry'
+import { formatJson } from '@/schema/tree'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
 
-const MAX_CELL_LENGTH = 60
-
-
-function fullText(value: unknown) {
-  if (value === undefined) {
-    return ''
-  }
-  return typeof value === 'string' ? value : stringifyJson(value)
+function hoverText(value: unknown) {
+  return value === undefined ? '' : formatJson(value)
 }
 
 function name(row: { components: Record<string, unknown> }) {
   const value = row.components[NAME_COMPONENT]
   return typeof value === 'string' ? value : undefined
-}
-
-function cellText(value: unknown) {
-  const text = fullText(value)
-  return text.length > MAX_CELL_LENGTH ? `${text.slice(0, MAX_CELL_LENGTH)}…` : text
 }
 
 type QueryViewProps = {
@@ -446,14 +435,18 @@ export function QueryView({ connection, active }: QueryViewProps) {
                     {columns.map((typePath) => (
                       <TableCell
                         key={typePath}
-                        className="truncate font-mono text-xs"
-                        title={fullText(row.components[typePath])}
+                        // The whole value, laid out, for a cell too narrow to show it.
+                        title={hoverText(row.components[typePath])}
                       >
                         {row.components[typePath] === undefined &&
                         !canSerialize(registry, typePath) ? (
-                          <span className="font-sans text-muted-foreground">Can't be read</span>
-                        ) : (
-                          <ChangingText text={cellText(row.components[typePath])} />
+                          <span className="text-muted-foreground">Can't be read</span>
+                        ) : row.components[typePath] === undefined ? null : (
+                          <ValuePreview
+                            registry={registry}
+                            typePath={typePath}
+                            value={row.components[typePath]}
+                          />
                         )}
                       </TableCell>
                     ))}
