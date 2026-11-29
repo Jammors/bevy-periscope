@@ -17,6 +17,7 @@ import {
   LogOut,
   type LucideIcon,
   Map as MapIcon,
+  Mail,
   Moon,
   Plus,
   Puzzle,
@@ -130,6 +131,7 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
   { tab: 'query', label: 'Query', icon: ListFilter },
   { tab: 'visualize', label: 'Visualize', icon: MapIcon },
   { tab: 'events', label: 'Events', icon: Radio },
+  { tab: 'messages', label: 'Messages', icon: Mail },
 ]
 
 const MODE_ICONS: Record<string, LucideIcon> = {

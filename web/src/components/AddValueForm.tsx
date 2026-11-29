@@ -32,6 +32,8 @@ type AddValueFormProps = {
   /** The chosen type's fields that hold an entity, each offered by name from `entities`. */
   entityFields?: (typePath: string) => EntityFieldAt[]
   entities?: EntitySummary[]
+  /** A type to start with chosen, its value filled in from the template. Change `key` to choose another. */
+  initial?: string
 }
 
 const OTHER = '\u0000other'
@@ -42,8 +44,11 @@ export function AddValueForm(props: AddValueFormProps) {
     props
   const { entityFields, entities = [] } = props
   const id = useId()
-  const [text, setText] = useState('')
-  const [json, setJson] = useState('')
+  const [text, setText] = useState(props.initial ?? '')
+  const [json, setJson] = useState(() => {
+    const chosen = props.initial === undefined ? undefined : resolve(props.initial)
+    return chosen ? stringifyJson(template(chosen), 2) : ''
+  })
   const [error, setError] = useState<string>()
   // Typing a type that isn't listed, after picking "other" from the dropdown.
   const [typing, setTyping] = useState(false)

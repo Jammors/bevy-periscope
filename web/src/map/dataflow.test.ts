@@ -143,6 +143,16 @@ describe('messages', () => {
     ])
   })
 
+  test('says which schedules use a message, and its queue’s name there', () => {
+    const update = buildFlow(graph([{ name: 'game::send', exclusive: false, filtered_accesses: [access([], [1])] }]))
+    const fixed = buildFlow(graph([{ name: 'game::fill', exclusive: false, filtered_accesses: [access([1], [])] }]))
+    const other = buildFlow(graph([]))
+
+    expect(usedMessages([update, other, fixed], ['Update', 'Startup', 'FixedUpdate'])).toMatchObject([
+      { typePath: 'game::Order', queue: queue('game::Order'), schedules: ['FixedUpdate', 'Update'] },
+    ])
+  })
+
   test('lists the resources a message’s readers write, which may change when it is read', () => {
     const flow = buildFlow(
       graph([
@@ -151,7 +161,7 @@ describe('messages', () => {
       ]),
     )
 
-    expect(usedMessages([flow])).toEqual([
+    expect(usedMessages([flow])).toMatchObject([
       { typePath: 'game::Order', writers: ['send'], readers: ['fill'], effects: ['game::Clock'] },
     ])
   })

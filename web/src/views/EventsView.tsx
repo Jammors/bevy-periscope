@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import { Pause, Play, Trash2 } from 'lucide-react'
 import {
   describeSendError,
@@ -6,15 +6,12 @@ import {
   eventTypes,
   formatWatched,
   MAX_WATCHED,
-  messageCandidates,
   OBSERVE_EVENTS,
   parseWatched,
   resolveType,
   safeToWatch,
   TRIGGER_EVENT,
   triggerEvent,
-  WRITE_MESSAGE,
-  writeMessage,
 } from '@/brp/events'
 import { type Connection, listEntities } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
@@ -30,13 +27,11 @@ import { previewParts, previewText } from '@/schema/preview'
 import { buildTree } from '@/schema/tree'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
-import { changedResources, EFFECT_DELAY_MS, type ResourceChange, snapshot } from '@/lib/messageEffects'
 import { useLoad } from '@/lib/useLoad'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { loadUsedMessages, messageLabel, SCHEDULE_GRAPH, type UsedMessage } from '@/map/dataflow'
 import { defaultValue, entityFields } from '@/schema/edit'
-import { isEngineCrate, matchesName, type Registry, shortName } from '@/schema/registry'
+import { matchesName, type Registry, shortName } from '@/schema/registry'
 
 /** Past this many event types, the list gets a search of its own. */
 const SEARCH_TYPES_FROM = 8
@@ -51,7 +46,7 @@ function formatTime(ms: number) {
 
 type EventsViewProps = { connection: Connection; active: boolean }
 
-/** A live log of the event types you choose to watch, and forms to send events and messages. */
+/** A live log of the event types you choose to watch, and a form to trigger events. */
 export function EventsView({ connection, active }: EventsViewProps) {
   const { client, registry, methods } = connection
   const types = useMemo(() => eventTypes(registry), [registry])
@@ -237,8 +232,7 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
   if (types.length === 0) {
     return (
       <p className="p-5 text-sm text-text-secondary">
-        This app has no event types registered with <code className="font-mono">#[reflect(Event)]</code>. Messages,
-        read with <code className="font-mono">MessageReader</code>, can still be written below.
+        This app has no event types registered with <code className="font-mono">#[reflect(Event)]</code>.
       </p>
     )
   }
@@ -256,7 +250,7 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
         <p className="text-sm font-semibold">Watch</p>
         <p className="text-xs text-text-secondary">
           Events your observers see, up to {MAX_WATCHED} at once, since each one holds a connection to the app
-          open. Messages can't be watched: BRP can only stream observer events.
+          open.
         </p>
       </div>
       {types.length > SEARCH_TYPES_FROM && (
@@ -304,102 +298,10 @@ function WatchList({ registry, types, watched, errors, available, onChange }: Wa
   )
 }
 
-/** "Written by a, b · read by c", or what's missing. */
-function usedBy({ writers, readers }: UsedMessage) {
-  const written = writers.length > 0 ? `written by ${writers.join(', ')}` : 'no system writes it'
-  const read = readers.length > 0 ? `read by ${readers.join(', ')}` : 'no system reads it'
-  return `${written} · ${read}`
-}
-
-type EffectReportProps = { registry: Registry; message: UsedMessage; changed: ResourceChange[] }
-
-/**
- * What changed after a message was written, among the resources its readers write. BRP can't
- * see a reader take a message, so this is the closest sign that one did.
- */
-function EffectReport({ registry, message, changed }: EffectReportProps) {
-  const { go } = useRoute()
-  const name = messageLabel(registry, message.typePath)
-  const readers = message.readers.join(', ')
-  const link = (resource: string) => (
-    <button
-      key={resource}
-      type="button"
-      className="font-mono text-foreground underline underline-offset-2 hover:text-primary"
-      onClick={() => go('resources', { resource })}
-    >
-      {shortName(registry, resource)}
-    </button>
-  )
-  let text: ReactNode
-  if (message.readers.length === 0) {
-    text = <>No system reads {name}, so nothing will take it.</>
-  } else if (message.effects.length === 0) {
-    text = (
-      <>
-        {readers} {message.readers.length === 1 ? 'writes' : 'write'} no resources, so Periscope can't see
-        whether {name} was read.
-      </>
-    )
-  } else if (changed.length > 0) {
-    return (
-      <div role="status" className="flex flex-col gap-1.5 text-xs text-text-secondary">
-        <p>
-          After your {name}, {readers} {message.readers.length === 1 ? 'writes' : 'write'}{' '}
-          {changed.length === 1 ? 'this, which changed' : 'these, which changed'}:
-        </p>
-        {changed.map(({ resource, lines, more }) => (
-          <div key={resource} className="flex flex-col gap-0.5">
-            {link(resource)}
-            <ul className="flex flex-col font-mono text-[11px] wrap-anywhere text-foreground">
-              {lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-              {more > 0 && <li className="text-text-tertiary">+{more} more changes</li>}
-            </ul>
-          </div>
-        ))}
-      </div>
-    )
-  } else {
-    text = (
-      <>
-        Nothing {readers} {message.readers.length === 1 ? 'writes' : 'write'} changed after your {name}:{' '}
-        {message.effects.map((resource, i) => [i > 0 && ', ', link(resource)])}.
-      </>
-    )
-  }
-  return (
-    <p role="status" className="text-xs text-text-secondary">
-      {text}
-    </p>
-  )
-}
-
 function SendForms({ connection, types }: { connection: Connection; types: EventType[] }) {
   const { client, registry, methods } = connection
   const toast = useToast()
-  const candidates = useMemo(() => messageCandidates(registry), [registry])
-  // The schedules say which types are messages, since the registry doesn't.
-  const canFind = methods.has(SCHEDULE_GRAPH)
-  const loadMessages = useCallback(
-    () => (canFind ? loadUsedMessages(client) : Promise.resolve([])),
-    [client, canFind],
-  )
-  const used = useLoad(loadMessages)
-  const found = useMemo(
-    () =>
-      (used.data ?? [])
-        .map((message) => ({
-          typePath: message.typePath,
-          shortPath: messageLabel(registry, message.typePath),
-          detail: usedBy(message),
-          group: isEngineCrate(message.typePath.split('::')[0]) ? "Bevy's" : 'Yours',
-        }))
-        // The app's own first, then Bevy's.
-        .toSorted((a, b) => b.group.localeCompare(a.group) || a.shortPath.localeCompare(b.shortPath)),
-    [used.data, registry],
-  )
+  const { go } = useRoute()
   const eventOptions = useMemo(
     () => types.map((type) => ({ ...type, group: type.engine ? "Bevy's" : 'Yours' })),
     [types],
@@ -413,8 +315,6 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
     [entityList.data],
   )
   const fields = (typePath: string) => entityFields(registry, typePath)
-  // What the last message written seemed to do, from the resources its readers write.
-  const [effect, setEffect] = useState<{ message: UsedMessage; changed: ResourceChange[] }>()
 
   return (
     <>
@@ -442,58 +342,20 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
           </p>
         </div>
       )}
-      {methods.has(WRITE_MESSAGE) && (
-        <div className="flex flex-col gap-1.5 p-5">
-          <AddValueForm
-            label="Write message"
-            // Without the schedules, every type that might be a message, typed as before.
-            options={canFind ? found : candidates}
-            dropdown={canFind ? { placeholder: 'Choose a message', other: 'Another type…' } : undefined}
-            entityFields={fields}
-            entities={entities}
-            // A message no system uses isn't listed, but can still be typed.
-            resolve={(text) => resolveType(found, text) ?? resolveType(candidates, text)}
-            template={template}
-            keepValue
-            describe={(typePath) => {
-              const message = used.data?.find((item) => item.typePath === typePath)
-              return (
-                message && (
-                  <p className="text-xs text-text-secondary">
-                    {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
-                  </p>
-                )
-              )
-            }}
-            onAdd={async (typePath, value) => {
-              const message = used.data?.find((item) => item.typePath === typePath)
-              const before = await snapshot(client, message?.effects ?? [])
-              await writeMessage(client, typePath, value)
-              toast(`Wrote ${shortName(registry, typePath)}`)
-              setEffect(undefined)
-              if (!message) return
-              // BRP can't see a reader take a message, so this looks for what its readers write.
-              await new Promise((resolve) => setTimeout(resolve, EFFECT_DELAY_MS))
-              const after = await snapshot(client, message.effects)
-              setEffect({ message, changed: changedResources(before, after) })
-            }}
-            onAdded={() => {}}
-            describeError={describeSendError}
-          />
-          {effect && <EffectReport registry={registry} {...effect} />}
-          <p className="text-xs text-text-secondary">
-            {canFind ? (
-              <>
-                For messages your systems read with <code className="font-mono">MessageReader</code>. The ones your
-                systems read or write are listed, and one no system uses can still be typed. Systems read a message
-                on their next run, and BRP can't watch messages live.
-              </>
-            ) : (
-              "BRP can't list which types are messages, so every other type is offered. Systems read a message on their next run."
-            )}
-          </p>
-        </div>
-      )}
+      <MessagesNote onOpen={() => go('messages')} />
     </>
+  )
+}
+
+/** Points to the Messages tab, since messages that `MessageReader` reads aren't events. */
+function MessagesNote({ onOpen }: { onOpen: () => void }) {
+  return (
+    <p className="p-5 text-xs text-text-secondary">
+      Messages, which systems send with <code className="font-mono">MessageWriter</code>, aren't events, and have{' '}
+      <button type="button" className="text-foreground underline underline-offset-2 hover:text-primary" onClick={onOpen}>
+        their own tab
+      </button>
+      .
+    </p>
   )
 }

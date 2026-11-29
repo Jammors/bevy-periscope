@@ -152,14 +152,17 @@ By default the Globe draws country outlines that ship with Periscope, so it work
 
 ### Events
 
-The Events tab handles both ways Bevy passes data between systems:
+The Events tab shows events (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link. You can also trigger any event type, starting from a value Periscope fills in from the type's schema. The form stays filled in so you can trigger it again.
 
-- **Events** (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link. You can also trigger any event type.
-- **Messages** (`derive(Message)`), which systems read with `MessageReader` and send with `MessageWriter`. You can write a message for your systems to read on their next run.
+Periscope can only see event types registered with `#[reflect(Event)]`. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
 
-For both, Periscope fills in a starting value from the type's schema, and keeps the form filled in so you can send it again.
+### Messages
 
-Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: any type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. A message no system uses isn't listed, but you can type its name. BRP can't stream messages, so they can't be watched like events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
+The Messages tab shows messages (`derive(Message)`), which systems send with `MessageWriter` and read with `MessageReader`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: every type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. **Systems** on a row shows that message on the Systems tab.
+
+Click a message to write one for your systems to read on their next run. Periscope fills in a starting value from its schema, and keeps the form filled in so you can send it again. A message no system uses isn't listed, but you can type its name. The chosen message is kept in the link.
+
+BRP can't stream messages, so there's no live log as there is for events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. It shows each of those resources' value below, and clicking a resource's name opens it on the Resources tab to edit.
 
 ### Search and links
 
@@ -175,7 +178,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | --- | --- |
 | `Ctrl K` / `⌘K` | Search everything and run commands |
 | `0` | Home |
-| `1` – `6` | Entities, Resources, Systems, Query, Visualize, Events |
+| `1` – `7` | Entities, Resources, Systems, Query, Visualize, Events, Messages |
 | `/` | Search the current page |
 | `r` | Refresh Home, Entities or Resources |
 | `w` | Show or hide the Watch sidebar |

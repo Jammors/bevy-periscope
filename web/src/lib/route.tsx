@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-export const TABS = ['home', 'entities', 'resources', 'systems', 'query', 'visualize', 'events'] as const
+export const TABS = ['home', 'entities', 'resources', 'systems', 'query', 'visualize', 'events', 'messages'] as const
 
 export type Tab = (typeof TABS)[number]
 
