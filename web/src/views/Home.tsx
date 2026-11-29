@@ -3,7 +3,7 @@ import { Bookmark, ChevronRight, Database, Search } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
 import { Button } from '@/components/ui/button'
-import { FEATURE_METHODS, loadOverview } from '@/lib/overview'
+import { FEATURE_METHODS, loadOverview, type Overview } from '@/lib/overview'
 import { useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
 import { PALETTE_KEY, useShortcuts } from '@/lib/shortcuts'
@@ -11,7 +11,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, shortName } from '@/schema/registry'
-import { LoadingPanel } from '@/components/Loading'
+import { LoadingPanel, LoadingText, Spinner } from '@/components/Loading'
 
 /** A section of the page: a heading with a count, then its list. */
 function Panel({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
@@ -42,13 +42,16 @@ export function Home({ connection, active, onSearch }: HomeProps) {
   const { client, registry, methods, url } = connection
   const { go } = useRoute()
   const saved = useSavedQueries()
-  const load = useCallback(() => loadOverview(client, registry, saved.items), [client, registry, saved.items])
+  const load = useCallback(
+    (report: (partial: Overview) => void) => loadOverview(client, registry, saved.items, report),
+    [client, registry, saved.items],
+  )
   const overview = useLoad(load)
   useRefreshOnChange(overview.reload, active)
   useShortcuts({ r: overview.reload }, active)
 
   const data = overview.data
-  const most = Math.max(1, ...(data?.components.map(({ count }) => count) ?? []))
+  const most = Math.max(1, ...(data?.components.map(({ count }) => count ?? 0) ?? []))
   const missing = FEATURE_METHODS.filter(({ method }) => !methods.has(method))
   const openQuery = (q: string) => go('query', { q })
 
@@ -77,7 +80,12 @@ export function Home({ connection, active, onSearch }: HomeProps) {
             <span className="font-mono text-[15px] font-semibold">{url.replace(/^https?:\/\//, '')}</span>
             <p className="flex-1 text-[13px] text-text-secondary">
               Since {new Date(connection.connectedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-              {data && ` · read in ${Math.round(data.durationMs)}ms`}
+              {data?.complete ? ` · read in ${Math.round(data.durationMs)}ms` : (
+                <>
+                  {' · '}
+                  <LoadingText>Reading…</LoadingText>
+                </>
+              )}
             </p>
             <Button variant="outline" size="sm" onClick={overview.reload}>
               Refresh
@@ -87,7 +95,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
         stats={[
           { label: 'Your entities', value: data?.yours ?? '…' },
           { label: "Bevy's entities", value: data?.bevys ?? '…', note: 'resources, systems, observers' },
-          { label: 'Resources', value: data?.resourceCount ?? '…', note: data && `${data.resources.length} yours` },
+          { label: 'Resources', value: data?.resourceCount ?? '…', note: data?.resources && `${data.resources.length} yours` },
           { label: 'Registered types', value: Object.keys(registry).length },
         ]}
       >
@@ -116,14 +124,14 @@ export function Home({ connection, active, onSearch }: HomeProps) {
                     <span
                       aria-hidden
                       className="absolute inset-y-1 left-0 rounded-r-md bg-primary/10 transition-[width] duration-500"
-                      style={{ width: `${(count / most) * 100}%` }}
+                      style={{ width: `${((count ?? 0) / most) * 100}%` }}
                     />
                     <span className="relative min-w-0 truncate text-sm font-medium">{name}</span>
                     <span className="relative hidden truncate font-mono text-xs text-text-tertiary sm:inline">{crate}</span>
                     <span
                       className={`relative ml-auto font-mono text-sm tabular-nums ${count === 0 ? 'text-text-tertiary' : ''}`}
                     >
-                      {count.toLocaleString()}
+                      {count === undefined ? <Spinner className="inline" /> : count.toLocaleString()}
                     </span>
                     <ChevronRight aria-hidden className="relative size-4 shrink-0 text-text-tertiary opacity-0 group-hover:opacity-100" />
                   </button>
@@ -142,7 +150,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
             ) : (
               <ul className="flex flex-col p-2">
                 {saved.items.map(({ name, query }) => {
-                  const count = data?.savedCounts[name]
+                  const count = data?.savedCounts?.[name]
                   return (
                     <li key={name}>
                       <button
@@ -153,7 +161,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
                         <Bookmark aria-hidden className="size-4 shrink-0 text-primary" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
                         <span className="font-mono text-xs text-text-tertiary tabular-nums">
-                          {data === undefined
+                          {data?.savedCounts === undefined
                             ? '…'
                             : count === undefined
                               ? 'run to count'
@@ -167,8 +175,8 @@ export function Home({ connection, active, onSearch }: HomeProps) {
             )}
           </Panel>
 
-          <Panel title="Your resources" count={data?.resources.length}>
-            {data === undefined ? (
+          <Panel title="Your resources" count={data?.resources?.length}>
+            {data?.resources === undefined ? (
               <p className="p-5 text-sm text-text-secondary">Reading…</p>
             ) : data.resources.length === 0 ? (
               <p className="p-5 text-sm text-text-secondary">None of your own resources are in the world.</p>

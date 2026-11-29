@@ -8,15 +8,30 @@
 //
 // From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json]
 
-import { chromium, type Page } from '@playwright/test'
+import { chromium, type Locator, type Page } from '@playwright/test'
 import { longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
 
 const BASE = 'http://localhost:5173'
 /** A view that takes longer than this is reported as timed out. */
 const TIMEOUT_MS = 60_000
 
-/** Each view's link, and text that only shows once its data has loaded. */
-const VIEWS: { name: string; hash: string; ready: RegExp; testId?: string }[] = [
+/**
+ * Each view's link, and text that only shows once its data has loaded, or a `locate` for
+ * something that text can't pick out.
+ */
+const VIEWS: {
+  name: string
+  hash: string
+  ready?: RegExp
+  testId?: string
+  locate?: (page: Page) => Locator
+}[] = [
+  // The first numbers, then everything read.
+  {
+    name: 'Home first',
+    hash: '#/home',
+    locate: (page) => page.getByText('Your entities', { exact: true }).locator('..').getByText(/^\d+$/),
+  },
   { name: 'Home', hash: '#/home', ready: /read in \d+ms/ },
   { name: 'Entities', hash: '#/entities', ready: /^\d+ entities in \d+ms$/ },
   { name: 'Resources', hash: '#/resources', ready: /^\d+ of \d+ in \d+ms$/ },
@@ -74,9 +89,11 @@ async function measure(page: Page, url: string, view: (typeof VIEWS)[number]) {
   await page.goto(`${BASE}/?app=${url}${view.hash}`)
   await page.getByRole('button', { name: 'Disconnect' }).waitFor({ timeout: 60_000 })
   const connectMs = performance.now() - started
-  const ready = view.testId
-    ? page.getByTestId(view.testId).first()
-    : page.getByText(view.ready).filter({ visible: true }).first()
+  const ready = view.locate
+    ? view.locate(page).first()
+    : view.testId
+      ? page.getByTestId(view.testId).first()
+      : page.getByText(view.ready!).filter({ visible: true }).first()
   // A large world waits to be asked before reading every entity's types, so ask, as a user would.
   const ask = page.getByRole('button', { name: 'Colour by type' })
   await ready.or(ask).first().waitFor({ timeout: TIMEOUT_MS })
