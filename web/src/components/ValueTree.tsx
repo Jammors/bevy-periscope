@@ -5,8 +5,10 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type SyntheticEvent,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -274,6 +276,16 @@ function Leaf({ node }: { node: TreeNode }) {
   const text = draft ?? live
   const active = !readOnly && (open || draft !== undefined || write.pending !== undefined)
   const [fieldRef, returnFocus] = useReturnFocus(active)
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  // A live update replaces the value under the caret, which drops the selection. With the
+  // whole value selected, typing would then add to the new value instead of replacing it.
+  const wholeSelected = useRef(false)
+  useLayoutEffect(() => {
+    const element = input.current
+    if (draft === undefined && wholeSelected.current && element && document.activeElement === element) {
+      element.select()
+    }
+  }, [live, draft])
 
   if (readOnly) {
     return <Shown node={node} text={readText(node)} />
@@ -337,6 +349,11 @@ function Leaf({ node }: { node: TreeNode }) {
     autoFocus: true,
     disabled: write.saving,
     value: text,
+    ref: input,
+    onSelect: (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const { selectionStart, selectionEnd, value } = event.currentTarget
+      wholeSelected.current = value !== '' && selectionStart === 0 && selectionEnd === value.length
+    },
     onKeyDown: handleKeyDown,
     onBlur: () => void commit(),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {

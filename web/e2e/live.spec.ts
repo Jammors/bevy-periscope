@@ -59,6 +59,20 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
   await expect(draft).toHaveValue('1.5')
 })
 
+test('typing over a selected value replaces it, even after a live update', async ({ page }) => {
+  await inspect(page, 'Position')
+  await page.getByRole('button', { name: 'Position details', exact: true }).click()
+  await page.getByRole('button', { name: 'y', exact: true }).filter({ visible: true }).click()
+  const draft = page.getByRole('textbox', { name: 'y', exact: true }).filter({ visible: true })
+
+  await page.keyboard.press('ControlOrMeta+A')
+  const before = await draft.inputValue()
+  await expect(draft).not.toHaveValue(before)
+  await page.keyboard.type('1.5')
+
+  await expect(draft).toHaveValue('1.5')
+})
+
 test('reconnects by itself when the app comes back', async ({ page }) => {
   await inspect(page, 'Position')
   await page.route(`${BRP_URL}/**`, (route) => route.abort())
