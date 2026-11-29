@@ -38,6 +38,7 @@ Pure logic lives in `.ts` files with a `.test.ts` beside them. Hooks and compone
 The dev server's port is fixed (`strictPort`), because Bevy apps allow that exact origin in their CORS headers.
 
 ## Fixture and e2e
+- The fixture is one example app with a spread of use cases, not the app Periscope is built for. Periscope has to work with any Bevy app, so the code in `web/src` must not depend on the fixture's types, names, components or resources. Find things from the registry and BRP instead. Only tests and dev tools (`web/e2e`, `web/bench`) may rely on the fixture.
 - The e2e tests depend on the fixture's names and ordering. For example, resources sort A to Z with `Difficulty` first. `awkward.rs` (hard-to-show values), `busy.rs` (a 30-system `Simulation` schedule) and `signals.rs` (messages and observers, logged to `SignalLog`) keep their resource names sorting after it. Change the fixture and the specs together.
 - Playwright projects: `app`, then `alone` (tests tagged `@alone`, one worker, because Bevy hands each component removal to only one watcher), then `globe`.
 
