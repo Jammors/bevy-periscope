@@ -2,14 +2,22 @@ import { type FormEvent, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
 import { Highlight } from '@/components/Highlight'
+import { QueryChips } from '@/components/QueryChips'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { categoryColor } from '@/map/drawSpatial'
 import { type PositionSource, sourceKey, sourceLabel } from '@/map/positionSource'
-import { AUTO_TYPE_LIMIT, searchEntities, type SpatialEntity, type TypeMap } from '@/map/spatial'
-import { resolveComponent } from '@/schema/registry'
+import {
+  AUTO_TYPE_LIMIT,
+  type EntityFilter,
+  searchEntities,
+  type SpatialEntity,
+  type TypeMap,
+} from '@/map/spatial'
+import { EMPTY_QUERY } from '@/query/model'
+import { type Registry, resolveComponent } from '@/schema/registry'
 
 const CUSTOM_SOURCE = 'custom'
 const TOOLTIP_OFFSET = { x: 12, y: -30 }
@@ -102,6 +110,81 @@ export function CustomSourceForm({ connection: { registry }, onUse }: CustomSour
   )
 }
 
+type EntityFilterBarProps = {
+  registry: Registry
+  filter: EntityFilter
+  onChange: (filter: EntityFilter) => void
+}
+
+/** Narrows a map to entities with or without chosen components. BRP does the filtering. */
+export function EntityFilterBar({ registry, filter, onChange }: EntityFilterBarProps) {
+  const [list, setList] = useState<keyof EntityFilter>('with')
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string>()
+
+  function add(typePath: string) {
+    // A component can't be both required and excluded, so the latest choice wins.
+    const other = list === 'with' ? 'without' : 'with'
+    onChange({
+      [list]: filter[list].includes(typePath) ? filter[list] : [...filter[list], typePath],
+      [other]: filter[other].filter((path) => path !== typePath),
+    } as EntityFilter)
+    setText('')
+    setError(undefined)
+  }
+
+  function commit() {
+    if (text.trim() === '') {
+      return
+    }
+    const resolved = resolveComponent(registry, text.trim())
+    if (resolved) {
+      add(resolved)
+    } else {
+      setError(`Unknown component: ${text.trim()}`)
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+      <span className="text-[13px] text-text-secondary">Show</span>
+      <QueryChips
+        registry={registry}
+        query={{ ...EMPTY_QUERY, with: filter.with, without: filter.without }}
+        onChange={(query) => onChange({ with: query.with, without: query.without })}
+      />
+      <NativeSelect
+        aria-label="Filter by"
+        size="sm"
+        value={list}
+        onChange={(event) => setList(event.target.value as keyof EntityFilter)}
+      >
+        <NativeSelectOption value="with">With</NativeSelectOption>
+        <NativeSelectOption value="without">Without</NativeSelectOption>
+      </NativeSelect>
+      <ComponentPicker
+        label="Filter component"
+        className="max-w-72 min-w-48 flex-1"
+        registry={registry}
+        placeholder="Component"
+        value={text}
+        invalid={error !== undefined}
+        onChange={(next) => {
+          setText(next)
+          setError(undefined)
+        }}
+        onPick={(type) => add(type.typePath)}
+        onCommit={commit}
+      />
+      {error && (
+        <p role="alert" className="w-full text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 type EntitySearchProps = {
   entities: SpatialEntity[]
   onPick: (entity: SpatialEntity) => void
@@ -163,14 +246,24 @@ type TypeLegendProps = {
   error: string | undefined
   count: number
   onLoad: () => void
+  /** Labels whose points are hidden. */
+  hidden: string[]
+  onToggle: (label: string) => void
 }
 
-export function TypeLegend({ types, error, count, onLoad }: TypeLegendProps) {
+export function TypeLegend({ types, error, count, onLoad, hidden, onToggle }: TypeLegendProps) {
   return (
-    <div className="absolute top-3 right-3 flex max-w-56 flex-col gap-1 rounded-md bg-card/90 p-2">
+    <div className="absolute top-3 right-3 flex max-w-56 flex-col gap-0.5 rounded-md bg-card/90 p-1.5">
       {types ? (
         types.legend.map(({ label, count: total }) => (
-          <p key={label} className="flex items-center gap-2 text-xs">
+          <button
+            key={label}
+            type="button"
+            aria-pressed={!hidden.includes(label)}
+            title={hidden.includes(label) ? `Show ${label}` : `Hide ${label}`}
+            className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-left text-xs hover:bg-accent aria-[pressed=false]:opacity-45"
+            onClick={() => onToggle(label)}
+          >
             <span
               aria-hidden
               data-testid="legend-swatch"
@@ -179,7 +272,7 @@ export function TypeLegend({ types, error, count, onLoad }: TypeLegendProps) {
             />
             <span className="truncate">{label}</span>
             <span className="ml-auto font-mono text-[11px] text-text-tertiary">{total}</span>
-          </p>
+          </button>
         ))
       ) : count > AUTO_TYPE_LIMIT ? (
         <>

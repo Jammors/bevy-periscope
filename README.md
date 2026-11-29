@@ -132,6 +132,12 @@ Spatial and Globe can read positions from any component, not only `Transform`. P
 
 The Globe reads fields named `lat` and `lng`. It also treats `x` as longitude and `y` as latitude, the way `geo_types::Point` stores them. If your data has them the other way round, use **Swap lat and lng**. Any value that can't be a coordinate is counted under **Not plotted** instead of being drawn in the wrong place.
 
+#### Choosing what to plot
+
+Use **Show** above Spatial and Globe to plot only entities with a component, or without one. Bevy applies the filter, so entities left out aren't sent at all. Spatial and Globe share the filter, and the URL keeps it. Click a type in the legend to hide or show its points. That only hides them in the browser, so the legend still counts them.
+
+#### Globe
+
 The Globe can show each entity as its own point, group nearby entities with a count, or draw a heat map. **Follow** keeps the selected entity in view as it moves, and **Measure** gives the distance between two points along the Earth's surface.
 
 By default the Globe draws country outlines that ship with Periscope, so it works offline and contacts no map service. Set **Map** to **Detailed** for roads and place names from [OpenFreeMap](https://openfreemap.org). That needs internet access, and it requests map tiles for the area you're viewing. None of your app's data is sent.

@@ -19,13 +19,38 @@ export type SpatialEntity = {
 
 export type Spatial = { entities: SpatialEntity[]; durationMs: number }
 
+/** Which entities a map shows, by components they must have and must not have. */
+export type EntityFilter = { with: string[]; without: string[] }
+
+export const NO_FILTER: EntityFilter = { with: [], without: [] }
+
+/** The URL keeps full type paths, which never contain a `|`. */
+export function parseTypeList(param: string | undefined) {
+  return param ? param.split('|').filter(Boolean) : []
+}
+
+export function formatTypeList(types: string[]) {
+  return types.length > 0 ? types.join('|') : undefined
+}
+
+/** BRP's query filter, left out when empty so a plain map sends the query it always did. */
+function queryFilter(filter: EntityFilter, required: string[] = []) {
+  const all = { with: [...required, ...filter.with], without: filter.without }
+  return all.with.length + all.without.length > 0 ? { filter: all } : {}
+}
+
 export type Point = { x: number; y: number }
 export type View = { scale: number; offsetX: number; offsetY: number }
 
-export async function listSpatial(client: BrpClient, source: PositionSource): Promise<Spatial> {
+export async function listSpatial(
+  client: BrpClient,
+  source: PositionSource,
+  filter = NO_FILTER,
+): Promise<Spatial> {
   const started = performance.now()
   const rows = await client.call<QueryRow[]>('world.query', {
     data: { components: [source.component], option: [NAME_COMPONENT, CHILD_OF] },
+    ...queryFilter(filter),
   })
   const durationMs = performance.now() - started
 
@@ -201,6 +226,46 @@ export function placeLabels(
   return placed
 }
 
+/** The entities left once the legend's hidden types are taken out. */
+export function withoutHidden(entities: SpatialEntity[], types: TypeMap | undefined, hidden: string[]) {
+  if (!types || hidden.length === 0) {
+    return entities
+  }
+  return entities.filter(({ key }) => !hidden.includes(types.labels.get(key) ?? OTHER_CATEGORY))
+}
+
+/** Adds a label to a list, or takes it out if it's there. */
+export function toggled(labels: string[], label: string) {
+  return labels.includes(label) ? labels.filter((item) => item !== label) : [...labels, label]
+}
+
+export type EmptyReason = 'filtered' | 'hidden' | 'none'
+
+/**
+ * Why a map with nothing on it is empty: the filter, the legend, or nothing to plot.
+ * `loaded` counts the entities the query returned and `shown` those the legend left.
+ */
+export function emptyReason(loaded: number, shown: number, filter: EntityFilter): EmptyReason {
+  if (loaded > 0) {
+    return shown === 0 ? 'hidden' : 'none'
+  }
+  return filter.with.length + filter.without.length > 0 ? 'filtered' : 'none'
+}
+
+/** What to say when the filter or the legend has hidden everything, if that's why a map is empty. */
+export function hiddenMessage(reason: EmptyReason) {
+  if (reason === 'filtered') {
+    return {
+      title: 'No entities match',
+      body: 'Nothing with a position has the components chosen under Show. Remove one to see more.',
+    }
+  }
+  if (reason === 'hidden') {
+    return { title: 'Every type is hidden', body: 'Click a type in the legend to show it again.' }
+  }
+  return undefined
+}
+
 /** Finds entities by name or printed ID, with exact names first. */
 export function searchEntities(entities: SpatialEntity[], search: string, limit = 8) {
   const text = search.trim().toLowerCase()
@@ -232,13 +297,18 @@ export const OTHER_CATEGORY = 'Other'
 export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
 
 /** Reads which of the app's own components each entity has. */
-export async function listEntityTypes(client: BrpClient, registry: Registry, component: string) {
+export async function listEntityTypes(
+  client: BrpClient,
+  registry: Registry,
+  component: string,
+  filter = NO_FILTER,
+) {
   const own = componentTypes(registry)
     .map(({ typePath }) => typePath)
     .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
   const rows = await client.call<QueryRow[]>('world.query', {
     data: { has: own },
-    filter: { with: [component] },
+    ...queryFilter(filter, [component]),
   })
   return categorize(rows, registry)
 }

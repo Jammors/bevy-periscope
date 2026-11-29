@@ -49,14 +49,20 @@ import {
   type SpatialEntity,
   toScreen,
   toWorld,
+  emptyReason,
+  hiddenMessage,
+  toggled,
   type View,
+  withoutHidden,
   worldCoordinates,
   zoomAt,
 } from '@/map/spatial'
+import { useEntityFilter } from '@/map/useEntityFilter'
 import { useEntityTypes } from '@/map/useEntityTypes'
 import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
   CustomSourceForm,
+  EntityFilterBar,
   EntitySearch,
   MapTooltip,
   SourceSelect,
@@ -73,9 +79,10 @@ const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
 export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const [source, setSource] = useState(() => loadSource(connection.url))
-  const load = useCallback(() => listSpatial(client, source), [client, source])
+  const [filter, setFilter] = useEntityFilter(registry)
+  const load = useCallback(() => listSpatial(client, source, filter), [client, source, filter])
   const spatial = useLoad(load)
-  useRefreshOnChange(spatial.reload, active, [...WATCHED_TYPES, source.component])
+  useRefreshOnChange(spatial.reload, active, [...WATCHED_TYPES, source.component, ...filter.with, ...filter.without])
   const detect = useCallback(() => detectSources(client), [client])
   const detected = useLoad(detect)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -90,8 +97,17 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const [cursor, setCursor] = useState<Point>()
   const [customOpen, setCustomOpen] = useState(false)
   const [selected, setSelected] = useState<EntityId>()
+  const [hidden, setHidden] = useState<string[]>([])
 
-  const entities = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
+  const loaded = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
+  const entityCount = loaded.length
+  const { types, error: typesError, load: loadTypes } = useEntityTypes(
+    connection,
+    source.component,
+    entityCount,
+    filter,
+  )
+  const entities = useMemo(() => withoutHidden(loaded, types, hidden), [loaded, types, hidden])
   const plane = chosenPlane ?? bestPlane(entities)
   const points = useMemo(() => entities.map((entity) => project(entity, plane)), [entities, plane])
   const fitted = useMemo(() => {
@@ -101,12 +117,6 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const view = viewOverride ?? fitted
   const selectedKey = selected === undefined ? undefined : String(selected)
   const parents = useMemo(() => parentIndexes(entities), [entities])
-  const entityCount = entities.length
-  const { types, error: typesError, load: loadTypes } = useEntityTypes(
-    connection,
-    source.component,
-    entityCount,
-  )
   const live = useLive({
     count: entityCount,
     loadMs: spatial.data?.durationMs,
@@ -250,6 +260,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const hovered = hover === undefined ? undefined : entities[hover]
   const step = gridStep(view.scale)
   const coordinates = cursor && worldCoordinates(cursor, plane)
+  const empty = hiddenMessage(emptyReason(loaded.length, entities.length, filter))
   const linked = entities.filter(({ parentKey }) => parentKey !== undefined).length
   return (
     <Console
@@ -312,6 +323,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       ]}
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
+      <EntityFilterBar registry={registry} filter={filter} onChange={setFilter} />
       <div className="flex" style={{ height: CANVAS_HEIGHT }}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <canvas
@@ -334,10 +346,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         />
         {spatial.data && entities.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
-            <p className="font-semibold">No positions found</p>
+            <p className="font-semibold">{empty?.title ?? 'No positions found'}</p>
             <p className="max-w-md text-sm text-text-secondary">
-              Nothing readable as a position in {sourceLabel(registry, source)}. Pick another source
-              above, or restart the app if you added positions recently.
+              {empty?.body ??
+                `Nothing readable as a position in ${sourceLabel(registry, source)}. Pick another source above, or restart the app if you added positions recently.`}
             </p>
           </div>
         )}
@@ -360,7 +372,14 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           </div>
         </div>
         <EntitySearch entities={entities} onPick={focusOn} active={active} />
-        <TypeLegend types={types} error={typesError} count={entityCount} onLoad={loadTypes} />
+        <TypeLegend
+          types={types}
+          error={typesError}
+          count={entityCount}
+          onLoad={loadTypes}
+          hidden={hidden}
+          onToggle={(label) => setHidden(toggled(hidden, label))}
+        />
         {hover !== undefined && hovered && (
           <MapTooltip
             at={toScreen(points[hover], view)}

@@ -49,12 +49,14 @@ import {
   sourceKey,
   sourceLabel,
 } from '@/map/positionSource'
-import { listSpatial, type SpatialEntity } from '@/map/spatial'
+import { emptyReason, hiddenMessage, listSpatial, type SpatialEntity, toggled, withoutHidden } from '@/map/spatial'
+import { useEntityFilter } from '@/map/useEntityFilter'
 import { useEntityTypes } from '@/map/useEntityTypes'
 import { cn } from '@/lib/utils'
 import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
   CustomSourceForm,
+  EntityFilterBar,
   EntitySearch,
   MapTooltip,
   SourceSelect,
@@ -145,14 +147,20 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const [chosen, setChosen] = useState(() => loadGlobeSource(connection.url))
   const detecting = detected.status === 'loading' && !detected.data
   const source = chosen ?? (detecting ? undefined : pickGeoSource(detected.data ?? []))
+  const [filter, setFilter] = useEntityFilter(registry)
   const load = useCallback(
-    () => (source ? listSpatial(client, source) : Promise.resolve(undefined)),
-    [client, source],
+    () => (source ? listSpatial(client, source, filter) : Promise.resolve(undefined)),
+    [client, source, filter],
   )
   const spatial = useLoad(load)
-  useRefreshOnChange(spatial.reload, active, source && [source.component])
+  useRefreshOnChange(
+    spatial.reload,
+    active,
+    source && [source.component, ...filter.with, ...filter.without],
+  )
   const [swapped, setSwapped] = useState(false)
   const [selected, setSelected] = useState<EntityId>()
+  const [hidden, setHidden] = useState<string[]>([])
   const [hover, setHover] = useState<string>()
   const [showLinks, setShowLinks] = useState(true)
   const [customOpen, setCustomOpen] = useState(false)
@@ -185,6 +193,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     connection,
     source?.component,
     total,
+    filter,
   )
   const plot = useMemo(() => {
     const colors = RESOLVED[theme]
@@ -195,13 +204,17 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       }
       return colors.get(name) ?? ''
     }
-    return plotEntities(spatial.data?.entities ?? [], swapped, (key) =>
-      resolve(nodeColor(types, key)),
-    )
-  }, [spatial.data, swapped, types, theme])
+    const shown = withoutHidden(spatial.data?.entities ?? [], types, hidden)
+    return {
+      ...plotEntities(shown, swapped, (key) => resolve(nodeColor(types, key))),
+      shown: shown.length,
+    }
+  }, [spatial.data, swapped, types, hidden, theme])
   const plotted = useRef(plot)
   const framed = useRef<string>(undefined)
-  const framing = source && `${sourceKey(source)}|${swapped}`
+  // A new filter frames the points it leaves, as a new source does.
+  const framing =
+    source && `${sourceKey(source)}|${swapped}|${filter.with.join()}|${filter.without.join()}`
 
   const live = useLive({
     count: total,
@@ -516,6 +529,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   }
 
   const count = plot.entities.length
+  const empty = hiddenMessage(emptyReason(total, plot.shown, filter))
   const hovered = hover === undefined ? undefined : plot.entities.find(({ key }) => key === hover)
 
   return (
@@ -584,6 +598,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       ]}
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
+      <EntityFilterBar registry={registry} filter={filter} onChange={setFilter} />
       <div className="flex" style={{ height: MAP_HEIGHT }}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <div
@@ -603,10 +618,10 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
         {spatial.data && source && count === 0 && !mapError && (
           <div className="pointer-events-none absolute inset-x-0 top-18 flex justify-center px-6">
             <div className="rounded-md bg-card/90 p-3 text-center">
-              <p className="font-semibold">No coordinates found</p>
+              <p className="font-semibold">{empty?.title ?? 'No coordinates found'}</p>
               <p className="max-w-md text-sm text-text-secondary">
-                Nothing in {sourceLabel(registry, source)} is a valid longitude and latitude. Pick
-                another source above, or swap lat and lng.
+                {empty?.body ??
+                  `Nothing in ${sourceLabel(registry, source)} is a valid longitude and latitude. Pick another source above, or swap lat and lng.`}
               </p>
             </div>
           </div>
@@ -695,7 +710,14 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           </div>
         )}
         <EntitySearch entities={plot.entities} onPick={focusOn} active={active} />
-        <TypeLegend types={types} error={typesError} count={total} onLoad={loadTypes} />
+        <TypeLegend
+          types={types}
+          error={typesError}
+          count={total}
+          onLoad={loadTypes}
+          hidden={hidden}
+          onToggle={(label) => setHidden(toggled(hidden, label))}
+        />
         {hovered && map && (
           <MapTooltip
             at={map.project(hovered.lngLat)}
