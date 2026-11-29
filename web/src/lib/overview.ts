@@ -5,19 +5,25 @@ import { needsAllValues } from '@/query/model'
 import { listMatches } from '@/query/run'
 import { componentTypes, isEngineCrate, type Registry } from '@/schema/registry'
 
-export type ComponentCount = { typePath: string; name: string; crate: string; count: number }
+/** `count` is undefined until that component's query has answered. */
+export type ComponentCount = { typePath: string; name: string; crate: string; count?: number }
 
+/**
+ * What Home shows. Each part arrives on its own, so a part that hasn't yet is undefined
+ * until `complete`.
+ */
 export type Overview = {
-  yours: number
-  bevys: number
-  /** Your components, the most used first. */
+  yours?: number
+  bevys?: number
+  /** Your components, by name while they're counted, then the most used first. */
   components: ComponentCount[]
   /** Resources from your own crates that are in the world. */
-  resources: string[]
+  resources?: string[]
   /** Every resource in the world, Bevy's too. */
-  resourceCount: number
+  resourceCount?: number
   /** Matches for each saved query, or undefined for one that filters or sorts on values. */
-  savedCounts: Record<string, number | undefined>
+  savedCounts?: Record<string, number | undefined>
+  complete: boolean
   durationMs: number
 }
 
@@ -39,41 +45,62 @@ export async function loadOverview(
   client: BrpClient,
   registry: Registry,
   saved: SavedQuery[],
+  onProgress?: (partial: Overview) => void,
 ): Promise<Overview> {
   const started = performance.now()
   const own = componentTypes(registry).filter(({ typePath }) => isOwnType(registry, typePath))
   const countable = saved.filter(({ query }) => !needsAllValues(query))
+  const overview: Overview = {
+    components: own.map(({ typePath, shortPath }) => ({
+      typePath,
+      name: shortPath,
+      crate: crateOf(registry, typePath),
+    })),
+    complete: false,
+    durationMs: 0,
+  }
+  // Each part is shown as it arrives, rather than when the slowest has.
+  const report = () => onProgress?.({ ...overview, durationMs: performance.now() - started })
 
-  const [entities, resources, counted, savedLists] = await Promise.all([
-    listEntities(client, registry),
-    findResources(client),
+  // The counts wait for the totals. BRP answers every request waiting in a frame within that
+  // frame, so sent together, the totals came back no sooner than the last count.
+  await Promise.all([
+    listEntities(client, registry).then((entities) => {
+      overview.yours = entities.filter(({ engine }) => engine === undefined).length
+      overview.bevys = entities.length - overview.yours
+      report()
+    }),
+    findResources(client).then(({ present }) => {
+      overview.resources = present.filter((typePath) => isOwnType(registry, typePath))
+      overview.resourceCount = present.length
+      report()
+    }),
+  ])
+  await Promise.all([
     client.callAll<QueryRow[]>(
       'world.query',
       own.map(({ typePath }) => ({ data: {}, filter: { with: [typePath] } })),
+      (result, i) => {
+        overview.components = overview.components.with(i, {
+          ...overview.components[i],
+          count: result.ok ? result.value.length : 0,
+        })
+        report()
+      },
     ),
-    Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))),
+    Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
+      (lists) => {
+        overview.savedCounts = Object.fromEntries(countable.map(({ name }, i) => [name, lists[i]?.rows.length]))
+      },
+    ),
   ])
 
-  const yours = entities.filter(({ engine }) => engine === undefined).length
-  const components = own
-    .map(({ typePath, shortPath }, i) => {
-      const result = counted[i]
-      return {
-        typePath,
-        name: shortPath,
-        crate: crateOf(registry, typePath),
-        count: result.ok ? result.value.length : 0,
-      }
-    })
-    .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-
   return {
-    yours,
-    bevys: entities.length - yours,
-    components,
-    resources: resources.present.filter((typePath) => isOwnType(registry, typePath)),
-    resourceCount: resources.present.length,
-    savedCounts: Object.fromEntries(countable.map(({ name }, i) => [name, savedLists[i]?.rows.length])),
+    ...overview,
+    components: overview.components.toSorted(
+      (a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name),
+    ),
+    complete: true,
     durationMs: performance.now() - started,
   }
 }

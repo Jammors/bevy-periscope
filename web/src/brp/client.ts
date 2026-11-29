@@ -27,8 +27,13 @@ export type BrpClient = {
   /**
    * Calls one method once per params value, with results in the same order.
    * These are separate requests because BRP runs a JSON-RPC batch one item per frame.
+   * `onResult` hears each one as it arrives, so a view can show results before the last.
    */
-  callAll<T>(method: string, paramsList: unknown[]): Promise<CallResult<T>[]>
+  callAll<T>(
+    method: string,
+    paramsList: unknown[],
+    onResult?: (result: CallResult<T>, index: number) => void,
+  ): Promise<CallResult<T>[]>
   /**
    * Calls a `+watch` method and reports each update until `signal` aborts or the
    * stream ends. This uses `fetch` because `EventSource` can't POST.
@@ -104,17 +109,24 @@ export function createBrpClient(url: string, fetchFn: typeof fetch = fetch): Brp
       }
     },
 
-    callAll<T>(method: string, paramsList: unknown[]) {
+    callAll<T>(
+      method: string,
+      paramsList: unknown[],
+      onResult?: (result: CallResult<T>, index: number) => void,
+    ) {
       return Promise.all(
-        paramsList.map(async (params): Promise<CallResult<T>> => {
+        paramsList.map(async (params, index): Promise<CallResult<T>> => {
+          let result: CallResult<T>
           try {
-            return { ok: true, value: await call<T>(method, params) }
+            result = { ok: true, value: await call<T>(method, params) }
           } catch (error) {
-            if (error instanceof BrpError) {
-              return { ok: false, error }
+            if (!(error instanceof BrpError)) {
+              throw error
             }
-            throw error
+            result = { ok: false, error }
           }
+          onResult?.(result, index)
+          return result
         }),
       )
     },

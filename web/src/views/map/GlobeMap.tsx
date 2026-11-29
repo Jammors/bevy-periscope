@@ -62,6 +62,7 @@ import {
   SourceSelect,
   TypeLegend,
 } from '@/views/map/mapControls'
+import { LoadingText } from '@/components/Loading'
 
 const MAP_HEIGHT = 720
 const FIT_PADDING = 48
@@ -538,7 +539,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
         <>
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
-            {spatial.data ? `${count} entities on the globe` : 'Loading…'}
+            {spatial.data ? `${count} entities on the globe` : <LoadingText />}
           </p>
           <div className="flex items-center gap-2">
             <Checkbox

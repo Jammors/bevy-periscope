@@ -19,6 +19,7 @@ import { useRefreshOnChange } from '@/lib/worldChanges'
 import { previewLines, roundTree } from '@/schema/preview'
 import { type Registry, shortName } from '@/schema/registry'
 import { buildTree } from '@/schema/tree'
+import { LoadingPanel } from '@/components/Loading'
 
 type Row = { typePath: string; value: unknown }
 
@@ -76,7 +77,7 @@ export function EntityDetails({ connection, entity, active, showBevy, onShowBevy
     return <p className="p-4 text-sm text-text-secondary">This entity is gone from the world.</p>
   }
   if (!details.data) {
-    return <p className="p-4 text-sm text-text-secondary">Loading…</p>
+    return <LoadingPanel label="Reading components…" className="h-40" />
   }
 
   // Live values, for components it still has.

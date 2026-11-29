@@ -18,6 +18,7 @@ import {
 } from '@/map/spatial'
 import { EMPTY_QUERY } from '@/query/model'
 import { type Registry, resolveComponent } from '@/schema/registry'
+import { LoadingText } from '@/components/Loading'
 
 const CUSTOM_SOURCE = 'custom'
 const TOOLTIP_OFFSET = { x: 12, y: -30 }
@@ -282,7 +283,7 @@ export function TypeLegend({ types, error, count, onLoad, hidden, onToggle }: Ty
           <p className="text-xs text-text-secondary">This can briefly pause a large app.</p>
         </>
       ) : (
-        count > 0 && <p className="text-xs text-text-secondary">Loading types…</p>
+        count > 0 && <p className="text-xs text-text-secondary"><LoadingText>Loading types…</LoadingText></p>
       )}
       {error && (
         <p role="alert" className="text-xs break-all text-destructive">

@@ -109,8 +109,10 @@ test('live refresh updates values and pauses on other tabs', async ({ page }) =>
 
   await page.getByRole('tab', { name: 'Resources' }).click()
   let requests = 0
+  // Only this query's requests, since Resources reads the world itself the first time it opens.
   page.on('request', (request) => {
-    if (request.postData()?.includes('world.query')) requests += 1
+    const body = request.postData() ?? ''
+    if (body.includes('world.query') && body.includes('::Boss')) requests += 1
   })
   await page.waitForTimeout(2500)
   expect(requests).toBe(0)

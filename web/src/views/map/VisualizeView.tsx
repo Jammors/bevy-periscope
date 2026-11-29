@@ -5,6 +5,7 @@ import { useRouteParam } from '@/lib/route'
 import { ArchetypeMapView } from '@/views/map/ArchetypeMapView'
 import { HierarchyMap } from '@/views/map/HierarchyMap'
 import { SpatialMap } from '@/views/map/SpatialMap'
+import { LoadingPanel } from '@/components/Loading'
 
 // MapLibre and its world outlines are large, so they only load if this mode is opened.
 const GlobeMap = lazy(() =>
@@ -53,7 +54,7 @@ export function VisualizeView({ connection, active }: VisualizeViewProps) {
 
   return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
-      <Suspense fallback={<p className="text-sm text-text-secondary">Loading…</p>}>
+      <Suspense fallback={<LoadingPanel className="h-180 rounded-2xl border bg-card" />}>
         <View connection={connection} switcher={switcher} active={active && id === mode} />
       </Suspense>
     </div>

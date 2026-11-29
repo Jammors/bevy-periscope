@@ -89,6 +89,17 @@ describe('callAll', () => {
     await expect(createBrpClient('http://brp', fetchFn).callAll('a', [1])).rejects.toThrow(TypeError)
   })
 
+  test('hears each result as it arrives', async () => {
+    const { fetchFn } = fakeFetch((request) => ({ result: request.params }))
+    const heard: [unknown, number][] = []
+
+    await createBrpClient('http://brp', fetchFn).callAll<number>('a', [5, 6], (result, index) =>
+      heard.push([result.ok && result.value, index]),
+    )
+
+    expect(heard.toSorted((a, b) => a[1] - b[1])).toEqual([[5, 0], [6, 1]])
+  })
+
   test('sends nothing for an empty list', async () => {
     const { fetchFn, requests } = fakeFetch(() => ({ result: null }))
 

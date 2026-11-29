@@ -227,6 +227,21 @@ Filtering on which components an entity has is cheap. Filtering or sorting on va
 
 Spatial and Globe read every position on each update, so they work the same way. Live updates start at once per second for up to 20,000 entities, and are off by default above that.
 
+Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count.
+
+These figures are from the fixture with 50,000 entities, in Chromium on a production build. "Longest frame" is the app's longest frame while the view loaded; an idle frame is about 16ms.
+
+| View | Shows its data after | Longest frame |
+| --- | --- | --- |
+| Entities | 460ms | 70ms |
+| Resources | 190ms | 20ms |
+| Hierarchy | 460ms | 80ms |
+| Archetypes | 370ms for the first blocks, 1.5s for the whole sample | 25ms |
+| Home | 540ms for the totals, 1s for every count | 200ms |
+| Spatial legend | 1.9s | 230ms |
+
+`web/bench/` has the scripts that measure these, described under [Development](#development).
+
 ## Security
 
 BRP has no authentication. Anything that can reach its port can read and change your running app.
@@ -259,6 +274,17 @@ bun run build
 ```
 
 Before the first browser test run, install Chromium with `bunx playwright install chromium`. The browser tests start their own fixture on port 15702, so stop any fixture you started yourself first. The Globe tests run last and on their own, because drawing WebGL without a GPU is CPU-heavy.
+
+### Benchmarks
+
+Two scripts in `web/bench/` measure how long views take to load and how long they pause the app. Each starts its own fixture on port 15710 at several world sizes, and reads the fixture's `FrameStats` resource for the app's longest frame. Build the fixture first with `cargo build` in `fixture/`.
+
+```sh
+bun bench/loaders.ts   # each view's requests, called from Bun
+bun bench/views.ts     # each view opened in Chromium, which needs Periscope on localhost:5173
+```
+
+Both take world sizes (`1000 10000 50000` by default), `--runs`, `--only` with view names separated by commas, and `--out` to save the results as JSON. `views.ts` is closer to what people see, because the browser sends only about six requests to one server at a time. Run it against `bun run preview` after a build rather than the dev server: in development React runs each load twice, which doubles the requests.
 
 ## License
 

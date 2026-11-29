@@ -41,6 +41,7 @@ import {
   resolveAmong,
   shortName,
 } from '@/schema/registry'
+import { LoadingText } from '@/components/Loading'
 
 type ResourceRow = { typePath: string; name: string; readable: boolean }
 
@@ -155,7 +156,7 @@ function ResourcePanel(props: ResourcePanelProps) {
           {!readable ? (
             <UnreadableValue registry={registry} typePath={resource.typePath} />
           ) : reading === undefined ? (
-            <p className="text-xs text-text-secondary">Loading…</p>
+            <p className="text-xs text-text-secondary"><LoadingText /></p>
           ) : reading.error !== undefined ? (
             <UnreadableValue registry={registry} typePath={resource.typePath} message={reading.error} />
           ) : (
@@ -363,7 +364,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
           <span className="text-[15px] font-semibold">Resources</span>
           <p className="shrink-0 text-[13px] text-text-secondary">
             {resources.data === undefined
-              ? 'Loading…'
+              ? <LoadingText />
               : `${visible.length} of ${sorted.length} in ${Math.round(resources.data.durationMs)}ms`}
           </p>
           <div className="ml-auto flex flex-wrap items-center gap-2">

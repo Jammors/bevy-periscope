@@ -7,9 +7,10 @@ import { useRoute } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { type Archetype, listArchetypes } from '@/map/archetypes'
+import { type Archetype, type ArchetypeMap, listArchetypes } from '@/map/archetypes'
 import { EMPTY_QUERY, encodeQuery } from '@/query/model'
 import { isEngineCrate, type Registry, shortName } from '@/schema/registry'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 const MAX_CHIPS = 6
 
@@ -79,7 +80,10 @@ function ArchetypeDetails({ archetype, exact, registry, onQuery }: ArchetypeDeta
 
 export function ArchetypeMapView({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
-  const load = useCallback(() => listArchetypes(client), [client])
+  const load = useCallback(
+    (report: (partial: ArchetypeMap) => void) => listArchetypes(client, report),
+    [client],
+  )
   const map = useLoad(load)
   useRefreshOnChange(map.reload, active, WATCHED_TYPES)
   const { go } = useRoute()
@@ -107,8 +111,10 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
             {!data
-              ? 'Loading…'
-              : `${data.archetypes.length} archetypes${data.exact ? '' : `, estimated from ${data.sampled} of ${data.total} entities`}`}
+              ? <LoadingText />
+              : !data.complete
+                ? <LoadingText>{`${data.archetypes.length} archetypes so far, sampled ${data.sampled} of ${data.planned} entities…`}</LoadingText>
+                : `${data.archetypes.length} archetypes${data.exact ? '' : `, estimated from ${data.sampled} of ${data.total} entities`}`}
           </p>
           <Button variant="outline" size="sm" onClick={map.reload}>
             Refresh
@@ -126,7 +132,8 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
       ]}
     >
       <div className="flex h-180">
-      <div className="flex min-w-0 flex-1 flex-wrap content-start gap-2 overflow-auto p-4">
+      {!data && <LoadingPanel label="Listing entities to sample…" className="min-w-0 flex-1" />}
+      <div hidden={!data} className="flex min-w-0 flex-1 flex-wrap content-start gap-2 overflow-auto p-4">
         {data?.archetypes.map((archetype) => {
           const list = chips(archetype)
           return (

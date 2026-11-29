@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Settled<T> = { load: () => Promise<T>; attempt: number } & (
+/** A load that can hand over partial data before it finishes, through `report`. */
+export type Load<T> = (report: (partial: T) => void) => Promise<T>
+
+export type Settled<T> = { load: Load<T>; attempt: number } & (
   | { data: T; error?: undefined }
   | { data?: undefined; error: string }
 )
@@ -19,24 +22,31 @@ export function isTimeout(error: unknown) {
  * What a failed load leaves: the error, unless a reload timed out. Then the last data stays,
  * so the view stays ready and live refresh tries again, instead of stopping for good.
  */
-export function settleFailure<T>(current: Settled<T> | undefined, load: () => Promise<T>, attempt: number, error: unknown): Settled<T> {
+export function settleFailure<T>(current: Settled<T> | undefined, load: Load<T>, attempt: number, error: unknown): Settled<T> {
   if (isTimeout(error) && current?.load === load && current.error === undefined) {
     return { load, attempt, data: current.data }
   }
   return { load, attempt, error: String(error) }
 }
 
+type Reported<T> = { load: Load<T>; attempt: number; data: T }
+
 /**
  * Runs `load` on mount and whenever it changes, so callers should memoize it.
- * While `reload` runs, the previous data stays available.
+ * While `reload` runs, the previous data stays available. Before the first load finishes,
+ * whatever it has reported so far is.
  */
-export function useLoad<T>(load: () => Promise<T>) {
+export function useLoad<T>(load: Load<T>) {
   const [settled, setSettled] = useState<Settled<T>>()
+  const [partial, setPartial] = useState<Reported<T>>()
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let stale = false
-    load().then(
+    const report = (data: T) => {
+      if (!stale) setPartial({ load, attempt, data })
+    }
+    load(report).then(
       (data) => {
         if (!stale) setSettled({ load, attempt, data })
       },
@@ -51,16 +61,18 @@ export function useLoad<T>(load: () => Promise<T>) {
 
   const reload = useCallback(() => setAttempt((count) => count + 1), [])
 
-  return { ...toState(settled, load, attempt), reload }
+  const current = partial?.load === load && partial.attempt === attempt ? partial.data : undefined
+  return { ...toState(settled, load, attempt, current), reload }
 }
 
-function toState<T>(
+export function toState<T>(
   settled: Settled<T> | undefined,
-  load: () => Promise<T>,
+  load: Load<T>,
   attempt: number,
+  partial?: T,
 ): LoadState<T> {
   if (settled?.load !== load) {
-    return { status: 'loading' }
+    return partial === undefined ? { status: 'loading' } : { status: 'loading', data: partial }
   }
   if (settled.attempt !== attempt) {
     return { status: 'loading', data: settled.data }

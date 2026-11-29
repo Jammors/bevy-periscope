@@ -127,8 +127,17 @@ export function useRowNavigation<Body extends HTMLElement = HTMLTableSectionElem
 
   return {
     body,
-    /** Moves focus to the first row, for leaving the search bar with ↓. */
-    focusFirst: () => focus(keys[0]),
+    /**
+     * Moves focus to the first row, for leaving the search bar with ↓. Before any rows have
+     * loaded, focus goes to the first one when it arrives, since a tab loads when it opens.
+     */
+    focusFirst: () => {
+      if (keys.length === 0) {
+        pending.current = 'first'
+      } else {
+        focus(keys[0])
+      }
+    },
     focusRow: focus,
     rowProps: (key: string) => ({
       'data-row-key': key,

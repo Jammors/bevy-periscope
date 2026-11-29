@@ -296,7 +296,11 @@ export const OTHER_CATEGORY = 'Other'
 
 export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
 
-/** Reads which of the app's own components each entity has. */
+/**
+ * Reads which of the app's own components each entity has. Each type gets its own query that
+ * returns only the entities with it. One query asking every entity about every type sent
+ * mostly `false`, and took three times as long, stalling the app as long, at 50,000 entities.
+ */
 export async function listEntityTypes(
   client: BrpClient,
   registry: Registry,
@@ -306,11 +310,23 @@ export async function listEntityTypes(
   const own = componentTypes(registry)
     .map(({ typePath }) => typePath)
     .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
-  const rows = await client.call<QueryRow[]>('world.query', {
-    data: { has: own },
-    ...queryFilter(filter, [component]),
+  const [plotted, ...matches] = await client.callAll<QueryRow[]>('world.query', [
+    { data: {}, ...queryFilter(filter, [component]) },
+    ...own.map((typePath) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })),
+  ])
+  if (!plotted.ok) {
+    throw plotted.error
+  }
+  const rows = new Map<string, QueryRow & { has: Record<string, boolean> }>(
+    plotted.value.map(({ entity }) => [String(entity), { entity, components: {}, has: {} }]),
+  )
+  matches.forEach((result, i) => {
+    for (const { entity } of result.ok ? result.value : []) {
+      const row = rows.get(String(entity))
+      if (row) row.has[own[i]] = true
+    }
   })
-  return categorize(rows, registry)
+  return categorize([...rows.values()], registry)
 }
 
 /** Labels each entity by its rarest component, so unusual entities stand out. */

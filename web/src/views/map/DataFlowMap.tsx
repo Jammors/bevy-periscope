@@ -20,6 +20,7 @@ import {
 } from '@/map/flowLayout'
 import { shortName } from '@/schema/registry'
 import { FlowView, MatrixView } from '@/views/map/flowViews'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 const DEFAULT_SCHEDULE = 'Update'
 
@@ -154,7 +155,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
             {!flow
-              ? 'Loading…'
+              ? <LoadingText />
               : filtered
                 ? `${systems.length} of ${whole?.systems.length} systems, ` +
                   `${types.length} of ${whole?.types.length} types`
@@ -288,7 +289,9 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </Label>
         </div>
       </div>
-      {flow && systems.length === 0 ? (
+      {!flow ? (
+        <LoadingPanel label="Reading the schedule…" className="h-180" />
+      ) : systems.length === 0 ? (
         <div className="flex h-96 flex-col items-center justify-center gap-1 p-6 text-center">
           {filtered ? (
             <>

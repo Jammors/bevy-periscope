@@ -36,6 +36,7 @@ import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { Inspector } from '@/views/Inspector'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 const WATCHED_TYPES = [NAME_COMPONENT]
 
@@ -249,7 +250,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
           </div>
           <p className="flex-1 text-[13px] text-text-secondary">
             {entities.data === undefined
-              ? 'Loading…'
+              ? <LoadingText />
               : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
@@ -324,6 +325,13 @@ export function Entities({ connection, active }: { connection: Connection; activ
           </TableRow>
         </TableHeader>
         <TableBody ref={tableBody}>
+          {list === undefined && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={3} className="p-0">
+                <LoadingPanel label="Listing entities…" className="h-80" />
+              </TableCell>
+            </TableRow>
+          )}
           {rows.map(({ id, name, engine }) => (
             <TableRow
               key={String(id)}

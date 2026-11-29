@@ -42,6 +42,7 @@ import {
   resolveComponent,
   shortName,
 } from '@/schema/registry'
+import { LoadingPanel } from '@/components/Loading'
 
 /** Above this many components, the inspector offers a filter. */
 const FILTER_THRESHOLD = 6
@@ -307,7 +308,7 @@ export function Inspector(props: InspectorProps) {
     )
   }
   if (!details.data) {
-    return <p className="p-5 text-sm text-text-secondary">Loading…</p>
+    return <LoadingPanel label="Reading components…" className="h-40" />
   }
 
   function toggleAll() {
