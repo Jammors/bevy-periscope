@@ -11,7 +11,7 @@ import { DEFAULT_SOURCE, detectSources, GLOBAL_TRANSFORM } from '@/map/positionS
 import { listEntityTypes, listSpatial } from '@/map/spatial'
 import { longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
 
-const LOADERS: { name: string; load: (connection: Connection) => Promise<unknown> }[] = [
+const LOADERS: { name: string; load: (connection: Connection, size: number) => Promise<unknown> }[] = [
   { name: 'Home', load: ({ client, registry }) => loadOverview(client, registry, []) },
   { name: 'Entities', load: ({ client, registry }) => listEntities(client, registry) },
   { name: 'Resources', load: ({ client }) => loadResources(client) },
@@ -20,7 +20,7 @@ const LOADERS: { name: string; load: (connection: Connection) => Promise<unknown
   { name: 'Spatial', load: ({ client }) => listSpatial(client, DEFAULT_SOURCE) },
   {
     name: 'Spatial types',
-    load: ({ client, registry }) => listEntityTypes(client, registry, GLOBAL_TRANSFORM),
+    load: ({ client, registry }, size) => listEntityTypes(client, registry, GLOBAL_TRANSFORM, undefined, size),
   },
   { name: 'Position sources', load: ({ client }) => detectSources(client) },
 ]
@@ -45,7 +45,7 @@ for (const size of sizes) {
       for (let run = 0; run <= runs; run++) {
         await resetLongestFrame(fixture.client)
         const started = performance.now()
-        await load(connection)
+        await load(connection, size)
         const elapsed = performance.now() - started
         // Two frames, so the frame that ran the last request has been recorded.
         await Bun.sleep(40)

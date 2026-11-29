@@ -1,6 +1,6 @@
 import type { BrpClient } from '@/brp/client'
 import type { EntityId, QueryRow } from '@/brp/world'
-import { NAME_COMPONENT } from '@/brp/world'
+import { NAME_COMPONENT, queriesInFlight } from '@/brp/world'
 import { type PositionSource, readPoint, type Vector3 } from '@/map/positionSource'
 import { readField } from '@/query/model'
 import { componentTypes, isEngineCrate, type Registry, shortName } from '@/schema/registry'
@@ -306,14 +306,21 @@ export async function listEntityTypes(
   registry: Registry,
   component: string,
   filter = NO_FILTER,
+  /** Roughly how many entities are plotted, to pace the queries so the app doesn't stall. */
+  entities = 0,
 ) {
   const own = componentTypes(registry)
     .map(({ typePath }) => typePath)
     .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
-  const [plotted, ...matches] = await client.callAll<QueryRow[]>('world.query', [
-    { data: {}, ...queryFilter(filter, [component]) },
-    ...own.map((typePath) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })),
-  ])
+  const [plotted, ...matches] = await client.callAll<QueryRow[]>(
+    'world.query',
+    [
+      { data: {}, ...queryFilter(filter, [component]) },
+      ...own.map((typePath) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })),
+    ],
+    undefined,
+    queriesInFlight(entities),
+  )
   if (!plotted.ok) {
     throw plotted.error
   }

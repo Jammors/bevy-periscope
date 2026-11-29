@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
 import type { QueryRow } from '@/brp/world'
-import { countsInFlight, loadOverview, type Overview } from './overview'
+import { loadOverview, type Overview } from './overview'
 
 const component = (typePath: string) => ({
   typePath,
@@ -55,14 +55,5 @@ describe('loadOverview', () => {
       ['Health', 3],
     ])
     expect(overview).toMatchObject({ yours: 4, resourceCount: 0, savedCounts: {} })
-  })
-})
-
-describe('countsInFlight', () => {
-  test('sends a small world all at once, and a large one a few at a time', () => {
-    expect(countsInFlight(1000)).toBe(150)
-    expect(countsInFlight(50_000)).toBe(3)
-    expect(countsInFlight(1_000_000)).toBe(3)
-    expect(countsInFlight(0)).toBeGreaterThan(3)
   })
 })

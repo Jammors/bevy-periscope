@@ -19,6 +19,7 @@ import {
   longestNameChars,
   parseEntityJson,
   parseEntityLabel,
+  queriesInFlight,
   spawnComponents,
   writeValue,
 } from './world'
@@ -117,6 +118,15 @@ describe('listEntities', () => {
 
     expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
     expect(calls).toBe(3)
+  })
+})
+
+describe('queriesInFlight', () => {
+  test('sends a small world all at once, and a large one a few at a time', () => {
+    expect(queriesInFlight(1000)).toBe(150)
+    expect(queriesInFlight(50_000)).toBe(3)
+    expect(queriesInFlight(1_000_000)).toBe(3)
+    expect(queriesInFlight(0)).toBeGreaterThan(3)
   })
 })
 

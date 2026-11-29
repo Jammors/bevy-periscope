@@ -1,5 +1,5 @@
 import type { BrpClient } from '@/brp/client'
-import { countEntities, findResources, type QueryRow } from '@/brp/world'
+import { countEntities, findResources, type QueryRow, queriesInFlight } from '@/brp/world'
 import type { SavedQuery } from '@/lib/savedQueries'
 import { needsAllValues } from '@/query/model'
 import { listMatches } from '@/query/run'
@@ -34,16 +34,6 @@ function crateOf(registry: Registry, typePath: string) {
 /** Whether a type comes from the app's own crates, rather than Bevy's. */
 export function isOwnType(registry: Registry, typePath: string) {
   return !isEngineCrate(crateOf(registry, typePath))
-}
-
-/**
- * How many component counts to send at once. BRP answers all the waiting ones in one frame,
- * and each costs about as much as the entities it returns. At 50,000 entities, all at once
- * paused the app for 240ms, and three at a time for 100ms, in the same time overall. A small
- * world sends them all at once, since waiting a frame for each few would only be slower.
- */
-export function countsInFlight(entities: number) {
-  return Math.max(3, Math.floor(150_000 / Math.max(entities, 1)))
 }
 
 /**
@@ -97,7 +87,7 @@ export async function loadOverview(
         })
         report()
       },
-      countsInFlight((overview.yours ?? 0) + (overview.bevys ?? 0)),
+      queriesInFlight((overview.yours ?? 0) + (overview.bevys ?? 0)),
     ),
     Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
       (lists) => {
