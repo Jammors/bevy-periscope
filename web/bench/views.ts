@@ -4,9 +4,7 @@
 // time, and rendering. It also counts the BRP requests sent before the view was ready.
 //
 // Needs Periscope served at http://localhost:5173 (`bun run dev`, or `bun run preview` after a
-// build for production timings), since the fixture only allows that origin. To compare builds
-// side by side, serve one elsewhere (`bunx vite preview --port 4173`) and pass
-// `--base http://localhost:4173 --no-cors`, which starts Chromium without CORS checks.
+// build for production timings), since the fixture only allows that origin.
 //
 // From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json]
 
@@ -57,12 +55,12 @@ type Result = {
   longestFrameMs: number
 }
 
-const { sizes, runs, out, only, base, noCors } = parseArgs(Bun.argv.slice(2), {
+const { sizes, runs, out, only } = parseArgs(Bun.argv.slice(2), {
   sizes: [1000, 10_000, 50_000],
   runs: 3,
 })
+const BASE = 'http://localhost:5173'
 const views = VIEWS.filter(({ name }) => !only || only.includes(name))
-const BASE = base ?? 'http://localhost:5173'
 
 try {
   await fetch(BASE)
@@ -71,7 +69,7 @@ try {
   process.exit(1)
 }
 
-const browser = await chromium.launch({ args: noCors ? ['--disable-web-security'] : [] })
+const browser = await chromium.launch()
 const results: Result[] = []
 
 /** Opens a view from a link and times it, from navigation to its content showing. */

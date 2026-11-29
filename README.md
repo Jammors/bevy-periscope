@@ -314,8 +314,6 @@ bun bench/trace.ts     # one view in Chromium: its requests over time and the br
 
 `trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open.
 
-To compare two builds, serve one on another port (`bunx vite preview --port 4173`) and pass `--base http://localhost:4173 --no-cors` to `views.ts` or `trace.ts`. The fixture only allows `localhost:5173`, so `--no-cors` starts Chromium without CORS checks.
-
 ## License
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
