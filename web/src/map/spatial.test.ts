@@ -1,21 +1,32 @@
 import { describe, expect, test } from 'bun:test'
+import type { BrpClient } from '@/brp/client'
 import {
   bestPlane,
   categorize,
+  emptyReason,
   fitView,
   focusView,
+  formatTypeList,
   formatUnits,
   gridLines,
   gridStep,
+  hiddenMessage,
+  listEntityTypes,
+  listSpatial,
   nearestPoint,
+  NO_FILTER,
   parentIndexes,
   OTHER_CATEGORY,
+  parseTypeList,
   placeLabels,
   project,
   searchEntities,
+  toggled,
   toScreen,
   toWorld,
   type SpatialEntity,
+  type TypeMap,
+  withoutHidden,
   worldCoordinates,
   zoomAt,
 } from './spatial'
@@ -249,5 +260,94 @@ describe('parentIndexes', () => {
       parentKey,
     })
     expect(parentIndexes([entity('a'), entity('b', 'a'), entity('c', 'gone')])).toEqual([-1, 0, -1])
+  })
+})
+
+/** Records the params of each call, and answers every query with no rows. */
+function recordingClient(): BrpClient & { params: unknown[] } {
+  const params: unknown[] = []
+  return {
+    params,
+    call: async <T,>(_method: string, methodParams?: unknown) => {
+      params.push(methodParams)
+      return [] as T
+    },
+    callAll: async () => [],
+    watch: async () => {},
+  }
+}
+
+describe('entity filters', () => {
+  const source = { component: 'g::Position', path: '' }
+  const filter = { with: ['g::Unit'], without: ['g::Dead'] }
+
+  test('leave the query alone when empty', async () => {
+    const client = recordingClient()
+    await listSpatial(client, source, NO_FILTER)
+    expect(client.params[0]).not.toHaveProperty('filter')
+  })
+
+  test('are sent with the query, for BRP to apply', async () => {
+    const client = recordingClient()
+    await listSpatial(client, source, filter)
+    expect(client.params[0]).toMatchObject({ filter })
+  })
+
+  test('narrow the types too, so the legend counts what is shown', async () => {
+    const client = recordingClient()
+    await listEntityTypes(client, {}, source.component, filter)
+    expect(client.params[0]).toMatchObject({
+      filter: { with: ['g::Position', 'g::Unit'], without: ['g::Dead'] },
+    })
+  })
+
+  test('round-trip through the URL', () => {
+    expect(parseTypeList(formatTypeList(['a::B', 'c::D<e::F>']))).toEqual(['a::B', 'c::D<e::F>'])
+    expect(formatTypeList([])).toBeUndefined()
+    expect(parseTypeList(undefined)).toEqual([])
+  })
+})
+
+describe('hiding types from the legend', () => {
+  const entities = [1, 2, 3].map((id): SpatialEntity => ({ key: String(id), id, position: [0, 0, 0] }))
+  const types: TypeMap = {
+    labels: new Map([
+      ['1', 'Boss'],
+      ['2', 'Drone'],
+      ['3', OTHER_CATEGORY],
+    ]),
+    legend: [],
+  }
+
+  test('takes out the hidden types', () => {
+    expect(withoutHidden(entities, types, ['Drone', OTHER_CATEGORY]).map(({ id }) => id)).toEqual([1])
+  })
+
+  test('keeps everything until the types have loaded', () => {
+    expect(withoutHidden(entities, undefined, ['Drone'])).toBe(entities)
+  })
+
+  test('toggles a type', () => {
+    expect(toggled(['Boss'], 'Drone')).toEqual(['Boss', 'Drone'])
+    expect(toggled(['Boss', 'Drone'], 'Boss')).toEqual(['Drone'])
+  })
+})
+
+describe('emptyReason', () => {
+  const filter = { with: ['g::Unit'], without: [] }
+
+  test('blames the filter when the query found nothing', () => {
+    expect(emptyReason(0, 0, filter)).toBe('filtered')
+    expect(hiddenMessage('filtered')?.title).toBe('No entities match')
+  })
+
+  test('blames the legend when it hid everything that loaded', () => {
+    expect(emptyReason(4, 0, NO_FILTER)).toBe('hidden')
+  })
+
+  test('leaves the view to explain a world with nothing to plot', () => {
+    expect(emptyReason(0, 0, NO_FILTER)).toBe('none')
+    expect(emptyReason(4, 2, NO_FILTER)).toBe('none')
+    expect(hiddenMessage('none')).toBeUndefined()
   })
 })

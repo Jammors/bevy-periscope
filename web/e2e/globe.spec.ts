@@ -94,6 +94,23 @@ test('colours the globe by type', async ({ page }) => {
   await expect(page.getByText('Axis', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
+test('filters the globe by component, and hides types from the legend', async ({ page }) => {
+  await openGlobe(page)
+  const legend = (label: string) =>
+    page.getByRole('button', { name: new RegExp(`^${label}\\s*\\d`) }).filter({ visible: true })
+  await expect(legend('Axis')).toBeVisible()
+
+  await page.getByLabel('Filter by').filter({ visible: true }).selectOption('without')
+  await page.getByRole('combobox', { name: 'Filter component' }).filter({ visible: true }).fill('Axis')
+  await page.getByRole('option', { name: 'Axis', exact: true }).click()
+
+  await expect(legend('Axis')).toHaveCount(0)
+  await expect(legend('Allies')).toBeVisible()
+
+  await legend('Allies').click()
+  await expect(legend('Allies')).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('names a point on the globe when hovering it', async ({ page }) => {
   await onePlaceOnly(page, [10, 20])
   await openGlobe(page)

@@ -371,6 +371,80 @@ test('uses a different colour for every type in the legend', async ({ page }) =>
   expect(new Set(colors).size).toBe(colors.length)
 })
 
+/** Adds a component to the map's With or Without filter. */
+async function filterBy(page: Page, list: 'with' | 'without', name: string) {
+  await page.getByLabel('Filter by').filter({ visible: true }).selectOption(list)
+  await page.getByRole('combobox', { name: 'Filter component' }).filter({ visible: true }).fill(name)
+  await page.getByRole('option', { name, exact: true }).click()
+}
+
+async function plottedCount(page: Page) {
+  return Number.parseInt(await page.getByText(/^\d+ entities plotted$/).innerText())
+}
+
+const legendEntry = (page: Page, label: string) =>
+  page.getByRole('button', { name: new RegExp(`^${label}\\s*\\d`) }).filter({ visible: true })
+
+test('shows only entities with a component, and keeps the filter in the URL', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  const all = await plottedCount(page)
+
+  await filterBy(page, 'with', 'Allies')
+
+  await expect(page.getByRole('button', { name: 'Remove Allies from With' })).toBeVisible()
+  await expect.poll(() => plottedCount(page)).toBeLessThan(all)
+  await expect(legendEntry(page, 'Axis')).toHaveCount(0)
+  expect(page.url()).toContain('with=')
+
+  await page.reload()
+  await page.getByRole('tab', { name: 'Visualize' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Allies from With' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Remove Allies from With' }).click()
+  await expect.poll(() => plottedCount(page)).toBe(all)
+})
+
+test('leaves out entities with a component', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(legendEntry(page, 'Allies')).toBeVisible()
+
+  await filterBy(page, 'without', 'Allies')
+
+  await expect(page.getByRole('button', { name: 'Remove Allies from Without' })).toBeVisible()
+  await expect(legendEntry(page, 'Allies')).toHaveCount(0)
+  await expect(legendEntry(page, 'Axis')).toBeVisible()
+})
+
+test('says when no entity matches the filter', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+
+  // No unit fights for both sides.
+  await filterBy(page, 'with', 'Allies')
+  await filterBy(page, 'with', 'Axis')
+
+  await expect(page.getByText('No entities match')).toBeVisible()
+  await expect(page.getByText('0 entities plotted')).toBeVisible()
+})
+
+test('hides a type by clicking it in the legend', async ({ page }) => {
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  const axis = legendEntry(page, 'Axis')
+  await expect(axis).toBeVisible()
+  const all = await plottedCount(page)
+  const axisCount = Number.parseInt((await axis.innerText()).replace(/\D/g, ''))
+
+  await axis.click()
+
+  await expect(axis).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(() => plottedCount(page)).toBe(all - axisCount)
+
+  await axis.click()
+  await expect(axis).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => plottedCount(page)).toBe(all)
+})
+
 test('updates the map as soon as an entity is renamed', async ({ page }) => {
   await openInEntities(page, /^Bunk Room\b/)
   await rename(page, 'Sleeping Quarters')
