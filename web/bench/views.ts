@@ -22,7 +22,13 @@ const VIEWS: { name: string; hash: string; ready: RegExp; testId?: string }[] = 
   { name: 'Resources', hash: '#/resources', ready: /^\d+ of \d+ in \d+ms$/ },
   { name: 'Systems', hash: '#/systems', ready: /\d+ systems, \d+ types/ },
   { name: 'Hierarchy', hash: '#/visualize?mode=hierarchy', ready: /entities in \d+ trees?$/ },
+  // The first blocks, which may still be sampling, then the finished map.
   { name: 'Archetypes', hash: '#/visualize?mode=archetypes', ready: /^\d+ archetypes/ },
+  {
+    name: 'Archetypes done',
+    hash: '#/visualize?mode=archetypes',
+    ready: /^\d+ archetypes(, estimated from \d+ of \d+ entities)?$/,
+  },
   { name: 'Spatial', hash: '#/visualize?mode=spatial', ready: /^\d+ entities plotted$/ },
   {
     name: 'Spatial legend',

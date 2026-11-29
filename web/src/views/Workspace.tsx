@@ -73,6 +73,13 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
   const view = VIEWS.find(({ value }) => value === tab)
   // Nothing should poll or watch an app that has gone.
   const isActive = (value: string) => tab === value && !lost
+  // Each tab loads the first time it's opened, then stays mounted to keep its place. Loading
+  // them all at connect made the open one wait behind the rest, and stalled big apps.
+  const [opened, setOpened] = useState<Tab[]>([tab])
+  if (!opened.includes(tab)) {
+    setOpened([...opened, tab])
+  }
+  const keep = (value: Tab) => opened.includes(value)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showAsk, setShowAsk] = useState(false)
   const [showPalette, setShowPalette] = useState(false)
@@ -197,27 +204,27 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
               {view?.title}
             </h2>
           </div>
-          {/* Not kept mounted, unlike the others: it reads the world afresh on each visit anyway,
+          {/* Never kept mounted, unlike the others: it reads the world afresh on each visit anyway,
               and reads nothing while hidden. */}
           <TabsContent value="home">
             <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
           </TabsContent>
-          <TabsContent value="entities" keepMounted>
+          <TabsContent value="entities" keepMounted={keep('entities')}>
             <Entities connection={connection} active={isActive('entities')} />
           </TabsContent>
-          <TabsContent value="resources" keepMounted>
+          <TabsContent value="resources" keepMounted={keep('resources')}>
             <Resources connection={connection} active={isActive('resources')} />
           </TabsContent>
-          <TabsContent value="systems" keepMounted>
+          <TabsContent value="systems" keepMounted={keep('systems')}>
             <SystemsView connection={connection} active={isActive('systems')} />
           </TabsContent>
-          <TabsContent value="query" keepMounted>
+          <TabsContent value="query" keepMounted={keep('query')}>
             <QueryView connection={connection} active={isActive('query')} />
           </TabsContent>
-          <TabsContent value="visualize" keepMounted>
+          <TabsContent value="visualize" keepMounted={keep('visualize')}>
             <VisualizeView connection={connection} active={isActive('visualize')} />
           </TabsContent>
-          <TabsContent value="events" keepMounted>
+          <TabsContent value="events" keepMounted={keep('events')}>
             <EventsView connection={connection} active={isActive('events')} />
           </TabsContent>
         </main>
