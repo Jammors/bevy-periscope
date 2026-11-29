@@ -62,14 +62,16 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
 test('reconnects by itself when the app comes back', async ({ page }) => {
   await inspect(page, 'Position')
   await page.route(`${BRP_URL}/**`, (route) => route.abort())
+  // Loading spinners are statuses too, so this picks out the banner.
+  const banner = page.getByRole('status').filter({ hasText: 'Lost contact' })
 
-  await expect(page.getByRole('status')).toContainText('Lost contact')
+  await expect(banner).toBeVisible()
   await expect(page.getByText('RECONNECTING')).toBeVisible()
   await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeHidden()
 
   await page.unroute(`${BRP_URL}/**`)
 
-  await expect(page.getByRole('status')).toBeHidden()
+  await expect(banner).toBeHidden()
   await expect(page.getByText('CONNECTED')).toBeVisible()
   await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Position details', exact: true })).toBeVisible()
