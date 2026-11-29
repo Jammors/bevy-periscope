@@ -3,7 +3,12 @@ import countries from '@/assets/world/countries-50m.json'
 import { features, sharedBorders, type TopoCollection, type Topology } from '@/map/topojson'
 
 export const ENTITY_SOURCE = 'entities'
-export const ENTITY_LAYER = 'entities'
+/** The same points again, with those that would overlap on screen merged, for Points. */
+export const MERGE_SOURCE = 'merged'
+/** One marker for several points that would cover each other. */
+export const MERGED_LAYER = 'merged'
+/** The points Points draws alone, because none overlap them. */
+export const MERGED_POINT_LAYER = 'merged-points'
 export const SELECTED_LAYER = 'selected'
 export const LINK_SOURCE = 'links'
 export const LINK_LAYER = 'links'
@@ -23,14 +28,14 @@ export type GlobeDisplay = 'points' | 'groups' | 'heat'
 
 /** Which layers each display shows. The selected point and links are handled apart. */
 export const DISPLAY_LAYERS: Record<GlobeDisplay, string[]> = {
-  points: [ENTITY_LAYER, PULSE_LAYER],
+  points: [MERGED_POINT_LAYER, MERGED_LAYER, PULSE_LAYER],
   groups: [GROUPED_POINT_LAYER, CLUSTER_LAYER],
   heat: [HEAT_LAYER],
 }
 
 /** The layers that can be clicked or hovered for an entity, in each display. */
 export const HIT_LAYERS: Record<GlobeDisplay, string[]> = {
-  points: [ENTITY_LAYER],
+  points: [MERGED_POINT_LAYER, MERGED_LAYER],
   groups: [GROUPED_POINT_LAYER, CLUSTER_LAYER],
   heat: [],
 }
@@ -93,9 +98,49 @@ export function applyTheme(map: MapLibre) {
   map.setPaintProperty(SELECTED_LAYER, 'circle-stroke-color', colors.selectedStroke)
   map.setPaintProperty(CLUSTER_LAYER, 'circle-color', colors.group)
   map.setPaintProperty(CLUSTER_LAYER, 'circle-stroke-color', colors.selectedFill)
+  map.setPaintProperty(MERGED_LAYER, 'circle-stroke-color', colors.selectedFill)
   map.setPaintProperty(HEAT_LAYER, 'heatmap-color', heatColor(colors))
   map.setPaintProperty(MEASURE_LINE_LAYER, 'line-color', colors.hot)
   map.setPaintProperty(MEASURE_POINT_LAYER, 'circle-color', colors.hot)
+}
+
+/**
+ * A point's radius in pixels, the same at every zoom. Shrinking points as the globe zoomed
+ * out made a tight group of them, seen whole, too small to find.
+ */
+const POINT_RADIUS = 7
+/** A merged marker is a little larger than a point, so it reads as more than one. */
+const MERGED_RADIUS = 9
+/**
+ * Points closer than this, in pixels, are merged in Points. About a point's width, so only
+ * points that would cover each other merge, and those apart are drawn as before. Zoomed out
+ * on 250,000 points, this draws a few thousand markers instead, which keeps moving smooth.
+ */
+const MERGE_RADIUS = 12
+/** Past this zoom nothing merges, so every point shows on its own, even ones close together. */
+const MERGE_MAX_ZOOM = 16
+
+/**
+ * How many colour slots a point can be in: the legend's colours, then Other. Each point carries
+ * its slot, and a merged marker counts its points in each, to take its most common colour.
+ */
+export const COLOR_SLOTS = 8
+const slotKey = (slot: number) => `slot${slot}`
+const SLOT_COUNTS = Object.fromEntries(
+  Array.from({ length: COLOR_SLOTS }, (_, slot) => [
+    slotKey(slot),
+    ['+', ['case', ['==', ['get', 'slot'], slot], 1, 0]] as ExpressionSpecification,
+  ]),
+)
+
+/** The colour of the slot most of a merged marker's points are in, from each slot's colour. */
+export function mergedColor(colors: string[]): ExpressionSpecification {
+  const count = (slot: number): ExpressionSpecification => ['get', slotKey(slot)]
+  const cases = colors.slice(0, -1).flatMap((color, slot) => {
+    const others = colors.map((_, other) => other).filter((other) => other !== slot)
+    return [['all', ...others.map((other) => ['>=', count(slot), count(other)])], color]
+  })
+  return ['case', ...cases, colors.at(-1) ?? '#888'] as ExpressionSpecification
 }
 
 /** The globe's look. Outlines are bundled, so Periscope never needs a map service. */
@@ -110,6 +155,14 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
       [ENTITY_SOURCE]: { type: 'geojson', data: EMPTY },
       // Grouped within 40 pixels, until zoomed in far enough that every point shows alone.
       [CLUSTER_SOURCE]: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 40, clusterMaxZoom: 14 },
+      [MERGE_SOURCE]: {
+        type: 'geojson',
+        data: EMPTY,
+        cluster: true,
+        clusterRadius: MERGE_RADIUS,
+        clusterMaxZoom: MERGE_MAX_ZOOM,
+        clusterProperties: SLOT_COUNTS,
+      },
       [LINK_SOURCE]: { type: 'geojson', data: EMPTY },
       [MEASURE_SOURCE]: { type: 'geojson', data: EMPTY },
     },
@@ -125,9 +178,13 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
       {
         id: HEAT_LAYER,
         type: 'heatmap',
-        source: ENTITY_SOURCE,
+        // The merged points, each weighed by how many it holds, give the same heat for far
+        // less work. From every point, a 250,000-point heat map took over a second a frame
+        // to move.
+        source: MERGE_SOURCE,
         layout: { visibility: 'none' },
         paint: {
+          'heatmap-weight': ['coalesce', ['get', 'point_count'], 1],
           'heatmap-color': heatColor(colors),
           // Wider and stronger zoomed out, where points are closer together on screen.
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 12, 6, 28],
@@ -153,10 +210,24 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         },
       },
       {
-        id: ENTITY_LAYER,
+        id: MERGED_POINT_LAYER,
         type: 'circle',
-        source: ENTITY_SOURCE,
-        paint: { 'circle-color': ['get', 'color'], 'circle-radius': 7 },
+        source: MERGE_SOURCE,
+        filter: NOT_GROUPED,
+        paint: { 'circle-color': ['get', 'color'], 'circle-radius': POINT_RADIUS },
+      },
+      {
+        id: MERGED_LAYER,
+        type: 'circle',
+        source: MERGE_SOURCE,
+        filter: ['has', 'point_count'],
+        paint: {
+          // Set from the theme and legend once the map knows them.
+          'circle-color': colors.group,
+          'circle-radius': MERGED_RADIUS,
+          'circle-stroke-color': colors.selectedFill,
+          'circle-stroke-width': 1.5,
+        },
       },
       {
         id: GROUPED_POINT_LAYER,
@@ -164,7 +235,7 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         source: CLUSTER_SOURCE,
         filter: NOT_GROUPED,
         layout: { visibility: 'none' },
-        paint: { 'circle-color': ['get', 'color'], 'circle-radius': 7 },
+        paint: { 'circle-color': ['get', 'color'], 'circle-radius': POINT_RADIUS },
       },
       {
         id: CLUSTER_LAYER,
@@ -188,7 +259,7 @@ export function globeStyle(element: HTMLElement): StyleSpecification {
         filter: selectedFilter(),
         paint: {
           'circle-color': colors.selectedFill,
-          'circle-radius': 7,
+          'circle-radius': POINT_RADIUS,
           'circle-stroke-color': colors.selectedStroke,
           'circle-stroke-width': 2,
         },

@@ -83,6 +83,8 @@ export function plotEntities(
   entities: SpatialEntity[],
   swapped = false,
   colorOf: (key: string) => string = () => '',
+  /** Which of the legend's colours a point has, counted when points are merged. */
+  slotOf: (key: string) => number = () => 0,
 ): GeoPlot {
   const plotted = entities.flatMap((entity): PlottedEntity[] => {
     const lngLat = toLngLat(entity.position, swapped)
@@ -96,7 +98,7 @@ export function plotEntities(
       features: plotted.map(({ key, lngLat }, index) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: lngLat },
-        properties: { key, index, color: colorOf(key) },
+        properties: { key, index, color: colorOf(key), slot: slotOf(key) },
       })),
     },
     links: parentLinks(plotted),

@@ -118,6 +118,24 @@ describe('callAll', () => {
     expect(most).toBe(2)
   })
 
+  test('sends the next request before handling the last reply', async () => {
+    const steps: string[] = []
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      const { id, params } = JSON.parse(String(init.body))
+      steps.push(`send ${params}`)
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: params }))
+    }) as unknown as typeof fetch
+
+    await createBrpClient('http://brp', fetchFn).callAll<number>(
+      'a',
+      [1, 2],
+      (result) => steps.push(`handle ${result.ok && result.value}`),
+      1,
+    )
+
+    expect(steps).toEqual(['send 1', 'send 2', 'handle 1', 'handle 2'])
+  })
+
   test('stops sending once the server cannot be reached', async () => {
     let sent = 0
     const fetchFn = (async () => {

@@ -24,8 +24,10 @@ import { useTheme } from '@/lib/theme'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
+import { SPLIT_ROWS } from '@/brp/parts'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { drawPulse, drawSpatial, RULER_SIZE } from '@/map/drawSpatial'
+import { type Drawn, drawPulse, drawSpatial, PULSE_LIMIT, RULER_SIZE } from '@/map/drawSpatial'
+import type { MergedMarker } from '@/map/merge'
 import {
   DEFAULT_SOURCE,
   detectSources,
@@ -41,11 +43,14 @@ import {
   formatUnits,
   gridStep,
   listSpatial,
+  ownComponents,
+  SPATIAL_BUDGET,
   nearestPoint,
   parentIndexes,
   type Plane,
   type Point,
   project,
+  type Spatial,
   type SpatialEntity,
   toScreen,
   toWorld,
@@ -61,10 +66,13 @@ import { useEntityFilter } from '@/map/useEntityFilter'
 import { useEntityTypes } from '@/map/useEntityTypes'
 import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
+  BudgetBanner,
+  CountTooltip,
   CustomSourceForm,
   EntityFilterBar,
   EntitySearch,
   MapTooltip,
+  OnlyYoursToggle,
   SourceSelect,
   TypeLegend,
 } from '@/views/map/mapControls'
@@ -72,44 +80,80 @@ import { LoadingText } from '@/components/Loading'
 
 const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
+/** How much a click on a merged marker zooms in. */
+const MARKER_ZOOM = 4
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
 const WATCHED_TYPES = [NAME_COMPONENT, CHILD_OF_COMPONENT, TRANSFORM_COMPONENT]
+/** Stands in for a load that hasn't started yet. */
+const waitForever = () => new Promise<never>(() => {})
 
 export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const [source, setSource] = useState(() => loadSource(connection.url))
   const [filter, setFilter] = useEntityFilter(registry)
-  const load = useCallback(() => listSpatial(client, source, filter), [client, source, filter])
+  // Past the budget, about that many are read until Load all is chosen.
+  const [loadAll, setLoadAll] = useState(false)
+  // Unset follows the world's size: only your entities above the budget, every one below it.
+  const [ownChoice, setOwnChoice] = useState<boolean>()
+  const hasOwn = useMemo(() => ownComponents(registry).length > 0, [registry])
+  // A large world arrives in parts, drawn as each comes in.
+  const load = useCallback(
+    (report: (partial: Spatial) => void) =>
+      listSpatial(client, registry, source, filter, {
+        budget: loadAll ? Infinity : SPATIAL_BUDGET,
+        ownOnly: ownChoice ?? 'auto',
+        onProgress: report,
+      }),
+    [client, registry, source, filter, loadAll, ownChoice],
+  )
   const spatial = useLoad(load)
   useRefreshOnChange(spatial.reload, active, [...WATCHED_TYPES, source.component, ...filter.with, ...filter.without])
   const detect = useCallback(() => detectSources(client), [client])
-  const detected = useLoad(detect)
+  // Looking for other position sources reads every ID and a sample of entities. That slowed
+  // the first read of positions by sharing the browser's few connections, so it waits for
+  // it, and on a large world, where it also slowed the legend, until the picker is opened.
+  const [detecting, setDetecting] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const settled = spatial.status !== 'loading'
+  if (!detecting && settled && (picking || (spatial.data?.entities.length ?? 0) <= SPLIT_ROWS)) setDetecting(true)
+  const detected = useLoad(detecting ? detect : waitForever)
   const canvas = useRef<HTMLCanvasElement>(null)
   const rings = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
   const theme = useTheme()
   const [chosenPlane, setPlane] = useState<Plane>()
-  const [showLinks, setShowLinks] = useState(true)
+  // Off to start with: on a crowded map, drawing every parent link made dragging feel slow.
+  const [showLinks, setShowLinks] = useState(false)
   const [viewOverride, setViewOverride] = useState<View>()
   const [hover, setHover] = useState<number>()
+  const [hoverMarker, setHoverMarker] = useState<MergedMarker>()
+  // What the last drawing merged, to find a marker under the pointer.
+  const drawn = useRef<Drawn>({})
   const [cursor, setCursor] = useState<Point>()
   const [customOpen, setCustomOpen] = useState(false)
   const [selected, setSelected] = useState<EntityId>()
   const [hidden, setHidden] = useState<string[]>([])
 
   const loaded = useMemo(() => spatial.data?.entities ?? [], [spatial.data])
-  const entityCount = loaded.length
+  const arriving = spatial.data?.complete === false
+  // Counted once every part is in, so the legend doesn't start on part of the world.
+  const entityCount = arriving ? 0 : loaded.length
   const { types, error: typesError, load: loadTypes } = useEntityTypes(
     connection,
     source.component,
     entityCount,
     filter,
+    loaded,
+    spatial.data?.total,
   )
   const entities = useMemo(() => withoutHidden(loaded, types, hidden), [loaded, types, hidden])
-  const plane = chosenPlane ?? bestPlane(entities)
+  // Worked out once per set of points: it reads every one, and the view renders on every
+  // frame of a drag.
+  const autoPlane = useMemo(() => bestPlane(entities), [entities])
+  const plane = chosenPlane ?? autoPlane
   const points = useMemo(() => entities.map((entity) => project(entity, plane)), [entities, plane])
   const fitted = useMemo(() => {
     const view = fitView(points, width - RULER_SIZE, CANVAS_HEIGHT - RULER_SIZE)
@@ -132,7 +176,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     },
   })
 
-  usePulse(active && width > 0, ({ spread, opacity }) => {
+  // Only while something can pulse, since working out where every point sits on screen for
+  // each frame of it slowed dragging a large map.
+  const pulsing = selectedKey !== undefined || entities.length <= PULSE_LIMIT
+  usePulse(active && width > 0 && pulsing, ({ spread, opacity }) => {
     if (rings.current) {
       const options = { entities, points, view, selectedKey, types, width, height: CANVAS_HEIGHT }
       drawPulse(rings.current, { ...options, spread, opacity })
@@ -154,8 +201,8 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     }
     // Waits for the next frame, so a burst of wheel events draws once. The canvas reads
     // the theme's colours as it draws, so a theme change redraws too.
-    const frame = requestAnimationFrame(() =>
-      drawSpatial(element, {
+    const frame = requestAnimationFrame(() => {
+      drawn.current = drawSpatial(element, {
         entities,
         points,
         parents,
@@ -166,8 +213,8 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         types,
         width,
         height: CANVAS_HEIGHT,
-      }),
-    )
+      })
+    })
     return () => cancelAnimationFrame(frame)
   }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width, theme])
 
@@ -179,6 +226,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   function handlePointerDown(event: PointerEvent) {
     event.currentTarget.setPointerCapture(event.pointerId)
     dragged.current = { ...pointerAt(event), moved: false }
+    setHoverMarker(undefined)
   }
 
   function chooseSource(next: PositionSource) {
@@ -213,14 +261,25 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       }
       return
     }
-    setHover(nearestPoint(points, view, at))
+    // A merged marker stands for several points, so it's named by how many, not by one of them.
+    const marker = drawn.current.markerAt?.(at)
+    setHoverMarker(marker)
+    setHover(marker ? undefined : nearestPoint(points, view, at))
   }
 
   function handlePointerUp(event: PointerEvent) {
     const clicked = dragged.current && !dragged.current.moved
     dragged.current = undefined
     if (clicked) {
-      const index = nearestPoint(points, view, pointerAt(event))
+      const at = pointerAt(event)
+      // Clicking a merged marker zooms in on it, until its points draw apart.
+      const marker = drawn.current.markerAt?.(at)
+      if (marker) {
+        setViewOverride(zoomAt(view, MARKER_ZOOM, { x: marker.x, y: marker.y }))
+        setHoverMarker(undefined)
+        return
+      }
+      const index = nearestPoint(points, view, at)
       if (index !== undefined) setSelected(entities[index].id)
     }
   }
@@ -269,8 +328,24 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         <>
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
-            {spatial.data ? `${entities.length} entities plotted` : <LoadingText />}
+            {!spatial.data ? (
+              <LoadingText />
+            ) : arriving ? (
+              <LoadingText>{entities.length} entities so far…</LoadingText>
+            ) : !spatial.data.named ? (
+              // Positions are all in, and the names and parent links follow.
+              <LoadingText>{entities.length} entities plotted, reading names…</LoadingText>
+            ) : (
+              `${entities.length} entities plotted`
+            )}
           </p>
+          {hasOwn && (
+            <OnlyYoursToggle
+              id="spatial-own"
+              checked={ownChoice ?? spatial.data?.ownOnly ?? false}
+              onChange={setOwnChoice}
+            />
+          )}
           <div className="flex items-center gap-2">
             <Checkbox
               id="spatial-links"
@@ -287,6 +362,8 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             customOpen={customOpen}
             onChoose={chooseSource}
             onCustom={() => setCustomOpen(true)}
+            onFocus={() => setPicking(true)}
+            finding={picking && detected.status === 'loading'}
           />
           <NativeSelect
             aria-label="Plane"
@@ -325,6 +402,9 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
       <EntityFilterBar registry={registry} filter={filter} onChange={setFilter} />
+      {spatial.data?.truncated && !arriving && (
+        <BudgetBanner shown={loaded.length} total={spatial.data.total} onLoadAll={() => setLoadAll(true)} />
+      )}
       <div className="flex" style={{ height: CANVAS_HEIGHT }}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <canvas
@@ -337,6 +417,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           onPointerUp={handlePointerUp}
           onPointerLeave={() => {
             setHover(undefined)
+            setHoverMarker(undefined)
             setCursor(undefined)
           }}
         />
@@ -345,7 +426,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           aria-hidden
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
-        {spatial.data && entities.length === 0 && (
+        {spatial.data && !arriving && entities.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
             <p className="font-semibold">{empty?.title ?? 'No positions found'}</p>
             <p className="max-w-md text-sm text-text-secondary">
@@ -381,6 +462,9 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           hidden={hidden}
           onToggle={(label) => setHidden(toggled(hidden, label))}
         />
+        {hoverMarker && (
+          <CountTooltip at={{ x: hoverMarker.x, y: hoverMarker.y }} mapWidth={width} count={hoverMarker.count} />
+        )}
         {hover !== undefined && hovered && (
           <MapTooltip
             at={toScreen(points[hover], view)}

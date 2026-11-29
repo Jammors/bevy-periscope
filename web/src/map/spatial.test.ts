@@ -307,14 +307,14 @@ describe('entity filters', () => {
 
   test('leave the query alone when empty', async () => {
     const client = recordingClient()
-    await listSpatial(client, source, NO_FILTER)
-    expect(client.params[0]).not.toHaveProperty('filter')
+    await listSpatial(client, {}, source, NO_FILTER)
+    expect(client.params.at(-1)).not.toHaveProperty('filter')
   })
 
   test('are sent with the query, for BRP to apply', async () => {
     const client = recordingClient()
-    await listSpatial(client, source, filter)
-    expect(client.params[0]).toMatchObject({ filter })
+    await listSpatial(client, {}, source, filter)
+    expect(client.params.at(-1)).toMatchObject({ filter })
   })
 
   test('narrow the types too, so the legend counts what is shown', async () => {
@@ -413,6 +413,13 @@ describe('listEntityTypes', () => {
     ])
   })
 
+  test('uses the entities the view plotted, rather than reading them again', async () => {
+    const fake = client()
+    const { labels } = await listEntityTypes(fake, registry, 'g::Position', NO_FILTER, 4, [1, 2])
+    expect(fake.params).not.toContainEqual({ data: {}, filter: { with: ['g::Position'], without: [] } })
+    expect(Object.fromEntries(labels)).toEqual({ '1': 'Common', '2': 'Rare' })
+  })
+
   test('labels each plotted entity by its rarest type', async () => {
     const { labels } = await listEntityTypes(client(), registry, 'g::Position')
     expect(Object.fromEntries(labels)).toEqual({ '1': 'Common', '2': 'Rare', '3': 'Common', '4': OTHER_CATEGORY })
@@ -421,5 +428,40 @@ describe('listEntityTypes', () => {
   test('leaves out a type BRP rejects, rather than failing the legend', async () => {
     const { labels } = await listEntityTypes(client('g::Rare'), registry, 'g::Position')
     expect(labels.get('2')).toBe('Common')
+  })
+  /** Answers as BRP would for entities 1 to 4 with a position, including `without` filters. */
+  function largeWorld(): BrpClient & { params: unknown[] } {
+    const params: unknown[] = []
+    const has = (entity: number, type: string) => type === 'g::Position' || holders[type]?.includes(entity)
+    const query = (filter: { with: string[]; without: string[] }) =>
+      [1, 2, 3, 4]
+        .filter((entity) => filter.with.every((type) => has(entity, type)))
+        .filter((entity) => !filter.without.some((type) => has(entity, type)))
+        .map((entity): QueryRow => ({ entity, components: {} }))
+    return {
+      params,
+      call: async <T,>(_method: string, item?: unknown) => {
+        params.push(item)
+        return query((item as { filter: { with: string[]; without: string[] } }).filter) as T
+      },
+      callAll: async <T,>(method: string, paramsList: unknown[]) =>
+        paramsList.map((item) => {
+          if (method === 'world.list_components') {
+            const { entity } = item as { entity: number }
+            return { ok: true, value: ['g::Position', ...Object.keys(holders).filter((type) => has(entity, type))] }
+          }
+          params.push(item)
+          return { ok: true, value: query((item as { filter: { with: string[]; without: string[] } }).filter) }
+        }) as CallResult<T>[],
+      watch: async () => {},
+    }
+  }
+
+  test('on a large world, asks for the entities without a type most have, with the same labels', async () => {
+    const fake = largeWorld()
+    const { labels } = await listEntityTypes(fake, registry, 'g::Position', NO_FILTER, 100_000)
+    expect(fake.params).toContainEqual({ data: {}, filter: { with: ['g::Position'], without: ['g::Common'] } })
+    expect(fake.params).toContainEqual({ data: {}, filter: { with: ['g::Position', 'g::Rare'], without: [] } })
+    expect(Object.fromEntries(labels)).toEqual({ '1': 'Common', '2': 'Rare', '3': 'Common', '4': OTHER_CATEGORY })
   })
 })

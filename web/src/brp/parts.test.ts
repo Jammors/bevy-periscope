@@ -1,0 +1,183 @@
+import { describe, expect, test } from 'bun:test'
+import type { BrpClient, CallResult } from '@/brp/client'
+import { BrpError } from '@/brp/client'
+import {
+  MAX_PARTS,
+  MAX_SAMPLES,
+  planOwnParts,
+  planParts,
+  queryInParts,
+  readInParts,
+  ROWS_PER_PART,
+  SPLIT_ROWS,
+} from '@/brp/parts'
+import type { QueryRow } from '@/brp/world'
+
+/** Whether an entity with `components` matches a part's filter. */
+const matches = (components: string[], filter: { with?: string[]; without?: string[] }) =>
+  (filter.with ?? []).every((c) => components.includes(c)) && !(filter.without ?? []).some((c) => components.includes(c))
+
+describe('planParts', () => {
+  const candidates = new Set(['a', 'b', 'c'])
+
+  test('splits on a component half the sample has', () => {
+    const samples = [['a', 'b'], ['a'], ['b'], ['b', 'c']]
+    expect(planParts(samples, 2, candidates)).toEqual([
+      { with: ['a'], without: [] },
+      { with: [], without: ['a'] },
+    ])
+  })
+
+  test('makes parts that cover every sample exactly once', () => {
+    const samples = Array.from({ length: 24 }, (_, i) =>
+      ['a', 'b', 'c'].filter((_, bit) => (i >> bit) & 1),
+    )
+    const parts = planParts(samples, 4, candidates)
+    expect(parts).toHaveLength(4)
+    for (const sample of samples) {
+      expect(parts.filter((part) => matches(sample, part))).toHaveLength(1)
+    }
+  })
+
+  test("keeps one part when every sample has the same components", () => {
+    expect(planParts([['a'], ['a'], ['a']], 3, candidates)).toEqual([{ with: [], without: [] }])
+  })
+
+  test('only splits on candidates', () => {
+    expect(planParts([['x'], []], 2, candidates)).toEqual([{ with: [], without: [] }])
+  })
+})
+
+/**
+ * A fake app with `count` entities, where every other one has `game::A`. It answers
+ * `world.query` filters as BRP would, and records each query's filter.
+ */
+function fakeWorld(count: number, componentsOf = (i: number) => (i % 2 ? ['game::A', 'game::P'] : ['game::P'])) {
+  const entities = Array.from({ length: count }, (_, i) => ({ entity: i, components: componentsOf(i) }))
+  const queries: { with?: string[]; without?: string[] }[] = []
+  const query = (params: { data: object; filter?: { with?: string[]; without?: string[] } }): QueryRow[] => {
+    queries.push(params.filter ?? {})
+    return entities
+      .filter(({ components }) => matches(components, params.filter ?? {}))
+      .map(({ entity }) => ({ entity, components: {} }))
+  }
+  const client: BrpClient = {
+    call: async <T,>(method: string, params?: unknown) => {
+      if (method !== 'world.query') throw new BrpError(-1, method)
+      return query(params as Parameters<typeof query>[0]) as T
+    },
+    callAll: async <T,>(method: string, list: unknown[], onResult?: (result: CallResult<T>, index: number) => void) =>
+      list.map((params, index) => {
+        const result = (
+          method === 'world.list_components'
+            ? { ok: true, value: entities[(params as { entity: number }).entity].components }
+            : { ok: true, value: query(params as Parameters<typeof query>[0]) }
+        ) as CallResult<T>
+        onResult?.(result, index)
+        return result
+      }),
+    watch: async () => {},
+  }
+  return { client, queries }
+}
+
+const registry = {
+  'game::A': { shortPath: 'A' },
+  'game::B': { shortPath: 'B' },
+  'game::P': { shortPath: 'P' },
+  'bevy::Mesh': { shortPath: 'Mesh' },
+} as never
+
+describe('queryInParts', () => {
+  test('sends one query on a small world, and only reads its size once', async () => {
+    const { client, queries } = fakeWorld(10)
+    const params = { data: { option: ['game::P'] } }
+    expect(await queryInParts(client, registry, params)).toHaveLength(10)
+    expect(await queryInParts(client, registry, params)).toHaveLength(10)
+    // The ID read, then the query twice.
+    expect(queries).toHaveLength(3)
+  })
+
+  test('reads a large world in parts that together return every entity once', async () => {
+    const count = SPLIT_ROWS + ROWS_PER_PART
+    const { client, queries } = fakeWorld(count)
+    const rows = await queryInParts(client, registry, { data: { components: ['game::P'] } })
+    expect(new Set(rows.map(({ entity }) => entity)).size).toBe(count)
+    expect(rows).toHaveLength(count)
+    // In either order, since the smaller part, by the sample, goes first.
+    const parts = queries.slice(1)
+    expect(parts).toHaveLength(2)
+    expect(parts).toContainEqual({ with: ['game::A'], without: [] })
+    expect(parts).toContainEqual({ with: [], without: ['game::A'] })
+  })
+
+  test('keeps the query’s own filter in every part', async () => {
+    const { client, queries } = fakeWorld(SPLIT_ROWS * 2)
+    await queryInParts(client, registry, { data: {}, filter: { with: ['game::P'], without: ['game::Z'] } })
+    for (const filter of queries) {
+      expect(filter.with).toContain('game::P')
+      expect(filter.without).toContain('game::Z')
+    }
+  })
+
+  test('reports each part as it arrives', async () => {
+    const count = SPLIT_ROWS + ROWS_PER_PART
+    const { client } = fakeWorld(count)
+    const parts: number[] = []
+    await queryInParts(client, registry, { data: {} }, (rows) => parts.push(rows.length))
+    expect(parts).toEqual([count / 2, count / 2])
+  })
+
+  test('caps the parts and the sample on a huge world', async () => {
+    const { client } = fakeWorld(ROWS_PER_PART * (MAX_PARTS + 10))
+    let sampled = 0
+    const callAll = client.callAll
+    client.callAll = async (method, list, onResult, inFlight) => {
+      if (method === 'world.list_components') sampled += list.length
+      return callAll(method, list, onResult, inFlight)
+    }
+    await queryInParts(client, registry, { data: {} })
+    expect(sampled).toBe(MAX_SAMPLES)
+  })
+})
+
+describe('planOwnParts', () => {
+  test('covers each entity with one of the components once, and none without', () => {
+    const samples = [['a'], ['a', 'b'], ['b'], ['x']]
+    const parts = planOwnParts(samples, 4, ['a', 'b'], new Set(['a', 'b', 'x']))
+    for (const sample of samples) {
+      const matching = parts.filter((part) => matches(sample, part)).length
+      expect(matching).toBe(sample.includes('a') || sample.includes('b') ? 1 : 0)
+    }
+  })
+})
+
+describe('readInParts', () => {
+  /** A large world: the first quarter is your A, the next your B, and the rest only Bevy's. */
+  const count = SPLIT_ROWS * 4
+  const kinds = (i: number) =>
+    i < count / 4 ? ['game::A', 'game::P'] : i < count / 2 ? ['game::B', 'game::P'] : ['bevy::Mesh', 'game::P']
+
+  test('stops near a budget, and says how many there are in all', async () => {
+    const { client } = fakeWorld(count, kinds)
+    const read = await readInParts(client, registry, { data: {} }, { maxRows: count / 3 })
+    expect(read.complete).toBe(false)
+    expect(read.total).toBe(count)
+    expect(read.rows.length).toBeLessThan(count)
+    expect(read.rows.length).toBeGreaterThan(0)
+  })
+
+  test('reads the same parts again when told how many', async () => {
+    const { client } = fakeWorld(count, kinds)
+    const first = await readInParts(client, registry, { data: {} }, { maxRows: count / 3 })
+    const again = await readInParts(client, registry, { data: { option: ['game::P'] } }, { maxParts: first.partsRead })
+    expect(again.rows.map(({ entity }) => entity).toSorted()).toEqual(first.rows.map(({ entity }) => entity).toSorted())
+  })
+
+  test('reads only entities with one of your components when asked', async () => {
+    const { client } = fakeWorld(count, kinds)
+    const read = await readInParts(client, registry, { data: {} }, { own: ['game::A', 'game::B'] })
+    expect(read.rows).toHaveLength(count / 2)
+    expect(read.rows.every(({ entity }) => (entity as number) < count / 2)).toBe(true)
+  })
+})

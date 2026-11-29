@@ -52,10 +52,16 @@ describe('plotEntities', () => {
     const plot = plotEntities([entity('bad', 500, 0), entity('a', 1, 2), entity('b', 3, 4)])
 
     expect(plot.collection.features.map((feature) => feature.properties)).toEqual([
-      { key: 'a', index: 0, color: '' },
-      { key: 'b', index: 1, color: '' },
+      { key: 'a', index: 0, color: '', slot: 0 },
+      { key: 'b', index: 1, color: '', slot: 0 },
     ])
     expect(plot.collection.features[1].geometry.coordinates).toEqual([3, 4])
+  })
+
+  test('gives each feature its colour slot, for merged points to count', () => {
+    const plot = plotEntities([entity('a', 1, 2), entity('b', 3, 4)], false, () => '', (key) => (key === 'b' ? 7 : 2))
+
+    expect(plot.collection.features.map(({ properties }) => properties?.slot)).toEqual([2, 7])
   })
 })
 

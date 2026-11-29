@@ -117,15 +117,17 @@ describe('listEntities', () => {
     }
 
     expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
-    expect(calls).toBe(3)
+    // The hidden-entity query, one ID read that both tries share, and each try.
+    expect(calls).toBe(4)
   })
 })
 
 describe('queriesInFlight', () => {
-  test('sends a small world all at once, and a large one a few at a time', () => {
+  test('sends a small world all at once, a large one a few at a time, and a huge one singly', () => {
     expect(queriesInFlight(1000)).toBe(150)
     expect(queriesInFlight(50_000)).toBe(3)
-    expect(queriesInFlight(1_000_000)).toBe(3)
+    expect(queriesInFlight(150_000)).toBe(3)
+    expect(queriesInFlight(1_000_000)).toBe(1)
     expect(queriesInFlight(0)).toBeGreaterThan(3)
   })
 })
@@ -169,9 +171,11 @@ describe('listHierarchy', () => {
       [{ entity: 1, components: { [NAME]: 'Top' } }, middle],
     ]
     const client = fakeClient({})
-    client.call = async <T,>() => results.shift() as T
+    // The first query of each reads only IDs, to see whether to read it in parts.
+    client.call = async <T,>(_method: string, params?: unknown) =>
+      ((params as { data: { option?: unknown } }).data.option ? results.shift() : []) as T
 
-    expect(await listHierarchy(client)).toEqual([
+    expect(await listHierarchy(client, {})).toEqual([
       { id: 2, name: 'Mid', parent: 1 },
       { id: 3, parent: 2 },
       { id: 1, name: 'Top' },

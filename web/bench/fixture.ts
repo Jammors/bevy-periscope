@@ -64,7 +64,7 @@ export function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
-/** Reads `--name value` options and the numbers before them, such as `1000 10000 --runs 5`. */
+/** Reads `--name value` options, `--no-cors`, and the numbers before them, such as `1000 10000 --runs 5`. */
 export function parseArgs(args: string[], defaults: { sizes: number[]; runs: number }) {
   const sizes = args.filter((arg, i) => /^\d+$/.test(arg) && !args[i - 1]?.startsWith('--'))
   const option = (name: string) => {
@@ -76,5 +76,7 @@ export function parseArgs(args: string[], defaults: { sizes: number[]; runs: num
     runs: Number(option('runs') ?? defaults.runs),
     out: option('out'),
     only: option('only')?.split(','),
+    base: option('base'),
+    noCors: args.includes('--no-cors'),
   }
 }
