@@ -227,7 +227,7 @@ Filtering on which components an entity has is cheap. Filtering or sorting on va
 
 Spatial and Globe read every position on each update, so they work the same way. Live updates start at once per second for up to 20,000 entities, and are off by default above that.
 
-Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count.
+Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count. On a large world Home counts components a few at a time, so the app answers them over several short frames instead of one long one.
 
 These figures are from the fixture with 50,000 entities, in Chromium on a production build. "Longest frame" is the app's longest frame while the view loaded; an idle frame is about 16ms.
 
@@ -237,7 +237,7 @@ These figures are from the fixture with 50,000 entities, in Chromium on a produc
 | Resources | 190ms | 20ms |
 | Hierarchy | 460ms | 80ms |
 | Archetypes | 370ms for the first blocks, 1.5s for the whole sample | 25ms |
-| Home | 540ms for the totals, 1s for every count | 200ms |
+| Home | 240ms for the totals, 970ms for every count | 85ms |
 | Spatial legend | 1.9s | 230ms |
 
 `web/bench/` has the scripts that measure these, described under [Development](#development).

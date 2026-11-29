@@ -1,5 +1,5 @@
 import type { BrpClient } from '@/brp/client'
-import { findResources, listEntities, type QueryRow } from '@/brp/world'
+import { countEntities, findResources, type QueryRow } from '@/brp/world'
 import type { SavedQuery } from '@/lib/savedQueries'
 import { needsAllValues } from '@/query/model'
 import { listMatches } from '@/query/run'
@@ -37,6 +37,16 @@ export function isOwnType(registry: Registry, typePath: string) {
 }
 
 /**
+ * How many component counts to send at once. BRP answers all the waiting ones in one frame,
+ * and each costs about as much as the entities it returns. At 50,000 entities, all at once
+ * paused the app for 240ms, and three at a time for 100ms, in the same time overall. A small
+ * world sends them all at once, since waiting a frame for each few would only be slower.
+ */
+export function countsInFlight(entities: number) {
+  return Math.max(3, Math.floor(150_000 / Math.max(entities, 1)))
+}
+
+/**
  * Reads what the home page shows. Components are counted with one query each, which
  * returns only entity IDs, so it stays cheap on a big world. Saved queries are counted
  * only if they check presence alone, since one on values must read every value.
@@ -65,9 +75,9 @@ export async function loadOverview(
   // The counts wait for the totals. BRP answers every request waiting in a frame within that
   // frame, so sent together, the totals came back no sooner than the last count.
   await Promise.all([
-    listEntities(client, registry).then((entities) => {
-      overview.yours = entities.filter(({ engine }) => engine === undefined).length
-      overview.bevys = entities.length - overview.yours
+    countEntities(client, registry).then(({ total, engine }) => {
+      overview.yours = total - engine
+      overview.bevys = engine
       report()
     }),
     findResources(client).then(({ present }) => {
@@ -87,6 +97,7 @@ export async function loadOverview(
         })
         report()
       },
+      countsInFlight((overview.yours ?? 0) + (overview.bevys ?? 0)),
     ),
     Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
       (lists) => {

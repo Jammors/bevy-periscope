@@ -28,11 +28,14 @@ export type BrpClient = {
    * Calls one method once per params value, with results in the same order.
    * These are separate requests because BRP runs a JSON-RPC batch one item per frame.
    * `onResult` hears each one as it arrives, so a view can show results before the last.
+   * `inFlight` caps how many are sent at once. BRP answers every request waiting in a frame
+   * within that frame, so many heavy queries sent together make one long pause in the app.
    */
   callAll<T>(
     method: string,
     paramsList: unknown[],
     onResult?: (result: CallResult<T>, index: number) => void,
+    inFlight?: number,
   ): Promise<CallResult<T>[]>
   /**
    * Calls a `+watch` method and reports each update until `signal` aborts or the
@@ -109,26 +112,33 @@ export function createBrpClient(url: string, fetchFn: typeof fetch = fetch): Brp
       }
     },
 
-    callAll<T>(
+    async callAll<T>(
       method: string,
       paramsList: unknown[],
       onResult?: (result: CallResult<T>, index: number) => void,
+      inFlight = paramsList.length,
     ) {
-      return Promise.all(
-        paramsList.map(async (params, index): Promise<CallResult<T>> => {
-          let result: CallResult<T>
+      const results: CallResult<T>[] = Array.from({ length: paramsList.length })
+      let next = 0
+      // Each sender takes the next request as soon as its last one has answered.
+      const send = async () => {
+        while (next < paramsList.length) {
+          const index = next++
           try {
-            result = { ok: true, value: await call<T>(method, params) }
+            results[index] = { ok: true, value: await call<T>(method, paramsList[index]) }
           } catch (error) {
             if (!(error instanceof BrpError)) {
+              // The server can't be reached, so the rest would fail too.
+              next = paramsList.length
               throw error
             }
-            result = { ok: false, error }
+            results[index] = { ok: false, error }
           }
-          onResult?.(result, index)
-          return result
-        }),
-      )
+          onResult?.(results[index], index)
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(inFlight, paramsList.length) }, send))
+      return results
     },
   }
 }

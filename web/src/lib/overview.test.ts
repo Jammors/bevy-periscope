@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
 import type { QueryRow } from '@/brp/world'
-import { loadOverview, type Overview } from './overview'
+import { countsInFlight, loadOverview, type Overview } from './overview'
 
 const component = (typePath: string) => ({
   typePath,
@@ -17,11 +17,10 @@ const rows = (count: number) => Array.from({ length: count }, (_, entity): Query
 /** An app with 4 entities and no resources, where components answer in the order given. */
 function client(order: string[]): BrpClient {
   return {
-    // Asked for entities without any of the app's components, it has none: all 4 are the app's.
+    // Asked for resource entities, or entities without any of the app's components, it has
+    // none: all 4 are the app's.
     call: async <T,>(method: string, params?: unknown) =>
-      (method === 'world.list_resources' || (params as { filter?: { without?: unknown } })?.filter?.without
-        ? []
-        : rows(4)) as T,
+      (method === 'world.list_resources' || (params as { filter?: unknown })?.filter ? [] : rows(4)) as T,
     callAll: async <T,>(_method: string, paramsList: unknown[], onResult?: (result: CallResult<T>, index: number) => void) => {
       const types = paramsList.map((params) => (params as { filter: { with: string[] } }).filter.with[0])
       const results = types.map((type) => ({ ok: true, value: rows(holders[type]) }) as CallResult<T>)
@@ -56,5 +55,14 @@ describe('loadOverview', () => {
       ['Health', 3],
     ])
     expect(overview).toMatchObject({ yours: 4, resourceCount: 0, savedCounts: {} })
+  })
+})
+
+describe('countsInFlight', () => {
+  test('sends a small world all at once, and a large one a few at a time', () => {
+    expect(countsInFlight(1000)).toBe(150)
+    expect(countsInFlight(50_000)).toBe(3)
+    expect(countsInFlight(1_000_000)).toBe(3)
+    expect(countsInFlight(0)).toBeGreaterThan(3)
   })
 })

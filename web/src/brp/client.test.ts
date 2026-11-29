@@ -100,6 +100,37 @@ describe('callAll', () => {
     expect(heard.toSorted((a, b) => a[1] - b[1])).toEqual([[5, 0], [6, 1]])
   })
 
+  test('sends no more than inFlight at once, keeping results in order', async () => {
+    let open = 0
+    let most = 0
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      const { id, params } = JSON.parse(String(init.body))
+      open += 1
+      most = Math.max(most, open)
+      await new Promise((resolve) => setTimeout(resolve, 5 - params))
+      open -= 1
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: params }))
+    }) as unknown as typeof fetch
+
+    const results = await createBrpClient('http://brp', fetchFn).callAll<number>('a', [1, 2, 3, 4, 5], undefined, 2)
+
+    expect(results.map((result) => result.ok && result.value)).toEqual([1, 2, 3, 4, 5])
+    expect(most).toBe(2)
+  })
+
+  test('stops sending once the server cannot be reached', async () => {
+    let sent = 0
+    const fetchFn = (async () => {
+      sent += 1
+      throw new TypeError('Failed to fetch')
+    }) as unknown as typeof fetch
+
+    await expect(createBrpClient('http://brp', fetchFn).callAll('a', [1, 2, 3, 4], undefined, 1)).rejects.toThrow(
+      TypeError,
+    )
+    expect(sent).toBe(1)
+  })
+
   test('sends nothing for an empty list', async () => {
     const { fetchFn, requests } = fakeFetch(() => ({ result: null }))
 
