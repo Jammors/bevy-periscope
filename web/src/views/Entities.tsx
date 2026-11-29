@@ -4,6 +4,7 @@ import {
   longestIdChars,
   longestNameChars,
   type EntityId,
+  type EntitySummary,
   listEntities,
   NAME_COMPONENT,
   despawnEntity,
@@ -54,11 +55,17 @@ const ENGINE_TAGS = {
 export function Entities({ connection, active }: { connection: Connection; active: boolean }) {
   const { client, registry } = connection
   // Timed, so live refresh can slow down on a world that is slow to list.
-  const load = useCallback(async () => {
-    const started = performance.now()
-    const rows = await listEntities(client, registry)
-    return { rows, durationMs: performance.now() - started }
-  }, [client, registry])
+  // A large world is listed as its parts arrive, with `complete` false until the last.
+  const load = useCallback(
+    async (report: (partial: { rows: EntitySummary[]; durationMs: number; complete: boolean }) => void) => {
+      const started = performance.now()
+      const rows = await listEntities(client, registry, (partial) =>
+        report({ rows: partial, durationMs: performance.now() - started, complete: false }),
+      )
+      return { rows, durationMs: performance.now() - started, complete: true }
+    },
+    [client, registry],
+  )
   const entities = useLoad(load)
   const list = entities.data?.rows
   const live = useLive({
@@ -251,7 +258,9 @@ export function Entities({ connection, active }: { connection: Connection; activ
           <p className="flex-1 text-[13px] text-text-secondary">
             {entities.data === undefined
               ? <LoadingText />
-              : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
+              : !entities.data.complete
+                ? <LoadingText>{count} entities so far…</LoadingText>
+                : `${count} entities in ${Math.round(entities.data.durationMs)}ms`}
           </p>
           {connection.methods.has('world.spawn_entity') && (
             <>

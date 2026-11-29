@@ -160,23 +160,47 @@ export function messageOf(name: string) {
  * A message type some system uses, with the systems that write it and read it, and the
  * resources its readers write, which may change when one is read.
  */
-export type UsedMessage = { typePath: string; writers: string[]; readers: string[]; effects: string[] }
+/**
+ * A message type some system uses. `queue` is its type's name in a schedule's data flow, and
+ * `schedules` the schedules that use it, for showing it on the Systems tab.
+ */
+export type UsedMessage = {
+  typePath: string
+  writers: string[]
+  readers: string[]
+  effects: string[]
+  queue: string
+  schedules: string[]
+}
 
 /**
  * The message types used across schedules. A `MessageWriter` writes the message's queue and a
  * `MessageReader` reads it, so each schedule's data flow says who sends and who receives.
  */
-export function usedMessages(flows: Flow[]): UsedMessage[] {
-  type Found = { writers: Set<string>; readers: Set<string>; effects: Set<string> }
+export function usedMessages(flows: Flow[], schedules: string[] = []): UsedMessage[] {
+  type Found = {
+    writers: Set<string>
+    readers: Set<string>
+    effects: Set<string>
+    queue: string
+    schedules: Set<string>
+  }
   const found = new Map<string, Found>()
-  for (const flow of flows) {
+  for (const [index, flow] of flows.entries()) {
     // Resources only: a reader may touch thousands of entities' components, but few resources.
     const resources = new Set(
       flow.types.filter(({ resource, message }) => resource && !message).map(({ name }) => name),
     )
-    for (const { message, writers, readers } of flow.types) {
+    for (const { name, message, writers, readers } of flow.types) {
       if (!message) continue
-      const entry = found.get(message) ?? { writers: new Set(), readers: new Set(), effects: new Set() }
+      const entry = found.get(message) ?? {
+        writers: new Set(),
+        readers: new Set(),
+        effects: new Set(),
+        queue: name,
+        schedules: new Set(),
+      }
+      if (schedules[index] !== undefined) entry.schedules.add(schedules[index])
       writers.forEach((system) => entry.writers.add(systemLabel(system)))
       for (const system of readers) {
         entry.readers.add(systemLabel(system))
@@ -187,11 +211,13 @@ export function usedMessages(flows: Flow[]): UsedMessage[] {
     }
   }
   return [...found]
-    .map(([typePath, { writers, readers, effects }]) => ({
+    .map(([typePath, { writers, readers, effects, queue, schedules: used }]) => ({
       typePath,
       writers: [...writers].sort(),
       readers: [...readers].sort(),
       effects: [...effects].sort(),
+      queue,
+      schedules: [...used].sort(),
     }))
     .toSorted((a, b) => a.typePath.localeCompare(b.typePath))
 }
@@ -199,7 +225,7 @@ export function usedMessages(flows: Flow[]): UsedMessage[] {
 /** Every message type some system in the app reads or writes, from every schedule. */
 export async function loadUsedMessages(client: BrpClient) {
   const schedules = await listSchedules(client)
-  return usedMessages(await Promise.all(schedules.map((schedule) => loadFlow(client, schedule))))
+  return usedMessages(await Promise.all(schedules.map((schedule) => loadFlow(client, schedule))), schedules)
 }
 
 /** The BRP method that describes a schedule's systems and what they touch. */

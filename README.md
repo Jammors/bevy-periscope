@@ -130,28 +130,39 @@ Selecting something shows its live details in a sidebar, with links to open it i
 
 Spatial and Globe can read positions from any component, not only `Transform`. Pick one of the sources Periscope finds, or choose **Custom…** to name a component and field.
 
+Turn on **Parent links** to draw a line from each entity to its parent. They're off by default, since on a crowded map they cost more to redraw as you drag.
+
 The Globe reads fields named `lat` and `lng`. It also treats `x` as longitude and `y` as latitude, the way `geo_types::Point` stores them. If your data has them the other way round, use **Swap lat and lng**. Any value that can't be a coordinate is counted under **Not plotted** instead of being drawn in the wrong place.
 
 #### Choosing what to plot
 
 Use **Show** above Spatial and Globe to plot only entities with a component, or without one. Bevy applies the filter, so entities left out aren't sent at all. Spatial and Globe share the filter, and the URL keeps it. Click a type in the legend to hide or show its points. That only hides them in the browser, so the legend still counts them.
 
+On a world with more than 75,000 positioned entities, Spatial and Globe plot about 50,000 and offer **Load all**, and **Only yours** leaves out entities that have none of your app's own components. [Performance](#performance) explains both.
+
 #### Globe
 
-The Globe can show each entity as its own point, group nearby entities with a count, or draw a heat map. **Follow** keeps the selected entity in view as it moves, and **Measure** gives the distance between two points along the Earth's surface.
+The Globe can show each entity as its own point, group nearby entities with a count, or draw a heat map. As points, entities that would cover each other on screen are drawn as one slightly larger marker with a ring, in the colour most of them have. Hover it to see how many it holds, and click it to zoom in until they separate. Zoomed in far enough, every entity is drawn on its own. **Follow** keeps the selected entity in view as it moves, and **Measure** gives the distance between two points along the Earth's surface.
+
+**Parent links** are off by default, as on Spatial, since they slow moving the globe.
+
+While it loads, the Globe shows a loading panel instead of the map, and the map appears once its points are on it and framed, so it doesn't jump about as they arrive. The panel comes back for **Load all** and for a new source or filter, though not for **Refresh** or live updates.
 
 By default the Globe draws country outlines that ship with Periscope, so it works offline and contacts no map service. Set **Map** to **Detailed** for roads and place names from [OpenFreeMap](https://openfreemap.org). That needs internet access, and it requests map tiles for the area you're viewing. None of your app's data is sent.
 
 ### Events
 
-The Events tab handles both ways Bevy passes data between systems:
+The Events tab shows events (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link. You can also trigger any event type, starting from a value Periscope fills in from the type's schema. The form stays filled in so you can trigger it again.
 
-- **Events** (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link. You can also trigger any event type.
-- **Messages** (`derive(Message)`), which systems read with `MessageReader` and send with `MessageWriter`. You can write a message for your systems to read on their next run.
+Periscope can only see event types registered with `#[reflect(Event)]`. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
 
-For both, Periscope fills in a starting value from the type's schema, and keeps the form filled in so you can send it again.
+### Messages
 
-Periscope can only see event types registered with `#[reflect(Event)]`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: any type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. A message no system uses isn't listed, but you can type its name. BRP can't stream messages, so they can't be watched like events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
+The Messages tab shows messages (`derive(Message)`), which systems send with `MessageWriter` and read with `MessageReader`. BRP doesn't report which types are messages, so Periscope finds them in the schedules: every type a `MessageReader` or `MessageWriter` uses is listed, with the systems that write and read it. **Systems** on a row shows that message on the Systems tab.
+
+Click a message to write one for your systems to read on their next run. Periscope fills in a starting value from its schema, and keeps the form filled in so you can send it again. A message no system uses isn't listed, but you can type its name. The chosen message is kept in the link.
+
+BRP can't stream messages, so there's no live log as there is for events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. It shows each of those resources' value below, and clicking a resource's name opens it on the Resources tab to edit.
 
 ### Search and links
 
@@ -167,7 +178,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | --- | --- |
 | `Ctrl K` / `⌘K` | Search everything and run commands |
 | `0` | Home |
-| `1` – `6` | Entities, Resources, Systems, Query, Visualize, Events |
+| `1` – `7` | Entities, Resources, Systems, Query, Visualize, Events, Messages |
 | `/` | Search the current page |
 | `r` | Refresh Home, Entities or Resources |
 | `w` | Show or hide the Watch sidebar |
@@ -227,18 +238,32 @@ Filtering on which components an entity has is cheap. Filtering or sorting on va
 
 Spatial and Globe read every position on each update, so they work the same way. Live updates start at once per second for up to 20,000 entities, and are off by default above that.
 
-Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count. On a large world, Home's component counts and the Spatial legend's queries go a few at a time, so the app answers them over several short frames instead of one long one.
+Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count. On a large world, Home's component counts and the Spatial legend's queries go a few at a time, and one at a time past 150,000 entities, so the app answers them over several short frames instead of one long one.
 
-These figures are from the fixture with 50,000 entities, in Chromium on a production build. "Longest frame" is the app's longest frame while the view loaded; an idle frame is about 16ms.
+A read that returns more than 15,000 entities, as Entities, Hierarchy, Spatial and Globe make on a large world, is sent in parts of about 12,500, one after another, and at most 10 parts. Periscope picks the parts from the components of up to 30 sampled entities, as those with a component and those without it, so they never overlap. Entities that all have the same components can't be split this way, so a part is never smaller than the largest group of those. The first load reads the matching IDs and that sample, which costs about 150ms at 50,000 entities; later loads reuse the parts. An entity that gains or loses one of those components between two parts can be missing until the next load.
 
-| View | Shows its data after | Longest frame |
-| --- | --- | --- |
-| Entities | 460ms | 70ms |
-| Resources | 190ms | 20ms |
-| Hierarchy | 460ms | 80ms |
-| Archetypes | 370ms for the first blocks, 1.5s for the whole sample | 25ms |
-| Home | 240ms for the totals, 970ms for every count | 85ms |
-| Spatial legend | 1.9s | 160ms |
+Entities and Hierarchy show their rows and trees as the parts arrive. Spatial reads positions first and draws each part as it arrives, then reads names and parent links for the same entities, so the points show before their labels. The Globe draws once, so it reads them together. Above 75,000 entities both stop at about 50,000, reading the parts the sample says are smallest first so that as many kinds of entity as possible appear, and says how many it left out, with **Load all** to read the rest. What's shown is then a set of groups of entities, not an even spread of the world. Narrow it with **Show** to choose which.
+
+Above that size, **Only yours** is on by default: Spatial and Globe plot only entities with at least one of your app's own components, leaving out Bevy's, such as the meshes of a loaded model. BRP's filters can't say "any of these", so Periscope reads those entities as parts that don't overlap: those with your first component, those with your second but not the first, and so on. When positions come from one of your components, every plotted entity is already yours, and the option does nothing.
+
+The Globe animates its pulse only while something pulses: the selected point, or every point when there are 1,500 or fewer. MapLibre redraws the whole globe for each frame of it, which held a 50,000-point globe at about 6 frames a second even with nothing moving. Grouping, merging and parent links are only worked out while they're shown. The heat map is drawn from the merged points, each weighed by how many it holds, which looks the same and made a 250,000-point heat map smooth to move instead of taking over a second a frame. A second full copy of the points is only kept for the pulse, when 1,500 or fewer pulse. MapLibre cuts each source into tiles again at every zoom, and an unused copy of 250,000 points held up drawing after zooming in by about 2 seconds. Merging is what keeps a large world smooth to move: zoomed out, the fixture's 250,000 points draw as about 70 markers, and in the benchmark a 30-step drag took 2.6s instead of 21s.
+
+Above 15,000 entities, Spatial looks for other position sources only when you open the **Position from** picker, since that reads every entity's ID and a sample of entities. Crowded maps draw their points and parent links straight into pixels. Points that would cover each other are merged into one ringed marker, in the colour most of them have, as on the Globe; hover it for how many it holds, and click it to zoom in. Parent links are drawn once between any two small areas of the map. With all 250,000 of the fixture's points at a 2x pixel ratio, a drag's longest frame went from about 150ms to 60ms, or from about 230ms to 80ms with links on. With tens of thousands of links, each redraw while dragging still takes about 65ms at a 2x pixel ratio, which is why **Parent links** starts off.
+
+These figures are from the fixture in Chromium on a production build, including the frame that draws the view. "Longest frame" is the app's longest frame while the view loaded. An idle frame is about 16ms at 50,000 entities and 70ms at 250,000.
+
+| View | 50,000 entities | Longest frame | 250,000 entities | Longest frame |
+| --- | --- | --- | --- | --- |
+| Entities | 440ms for the first rows, 670ms for all | 35ms | 1.0s for the first rows, 2.5s for all | 155ms |
+| Resources | 180ms | 20ms | | |
+| Hierarchy | 450ms for the first trees, 770ms for all | 40ms | 1.0s for the first trees, 3.3s for all | 170ms |
+| Archetypes | 270ms for the first blocks, 1s for the whole sample | 24ms | | |
+| Home | 220ms for the totals, 560ms for every count | 76ms | | |
+| Spatial | 360ms for the first points, 670ms for all | 33ms | 840ms for the first points, 1.35s for the first 50,000 | 120ms |
+| Spatial legend | 1.2s | 57ms | 4.2s | 130ms |
+| Globe | 4.6s | 84ms | 6.1s for the first 50,000 | 180ms |
+
+The benchmark's Chromium draws WebGL without a GPU, so the Globe's times there are slower than you'll see.
 
 `web/bench/` has the scripts that measure these, described under [Development](#development).
 
@@ -277,14 +302,17 @@ Before the first browser test run, install Chromium with `bunx playwright instal
 
 ### Benchmarks
 
-Two scripts in `web/bench/` measure how long views take to load and how long they pause the app. Each starts its own fixture on port 15710 at several world sizes, and reads the fixture's `FrameStats` resource for the app's longest frame. Build the fixture first with `cargo build` in `fixture/`.
+Three scripts in `web/bench/` measure how long views take to load and how long they pause the app. Each starts its own fixture on port 15710, and reads the fixture's `FrameStats` resource for the app's longest frame. Build the fixture first with `cargo build` in `fixture/`.
 
 ```sh
 bun bench/loaders.ts   # each view's requests, called from Bun
 bun bench/views.ts     # each view opened in Chromium, which needs Periscope on localhost:5173
+bun bench/trace.ts     # one view in Chromium: its requests over time and the browser's long tasks
 ```
 
-Both take world sizes (`1000 10000 50000` by default), `--runs`, `--only` with view names separated by commas, and `--out` to save the results as JSON. `views.ts` is closer to what people see, because the browser sends only about six requests to one server at a time. Run it against `bun run preview` after a build rather than the dev server: in development React runs each load twice, which doubles the requests.
+`loaders.ts` and `views.ts` take world sizes (`1000 10000 50000` by default), `--runs`, `--only` with view names separated by commas, and `--out` to save the results as JSON. `views.ts` is closer to what people see, because the browser sends only about six requests to one server at a time. Run it against `bun run preview` after a build rather than the dev server: in development React runs each load twice, which doubles the requests.
+
+`trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open.
 
 ## License
 

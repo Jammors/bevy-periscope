@@ -1,5 +1,6 @@
 import { BrpError, type BrpClient } from '@/brp/client'
 import { parseJson } from '@/brp/json'
+import { queryInParts } from '@/brp/parts'
 import { componentTypes, type Registry, type UnreadablePart, unreadableParts } from '@/schema/registry'
 
 export const NAME_COMPONENT = 'bevy_ecs::name::Name'
@@ -87,17 +88,22 @@ export async function connect(client: BrpClient, url: string): Promise<Connectio
  * one more finds entities with none of the registry's components, which BRP can't show
  * anything of. Apps without `IsResource` just get no marks.
  */
-export async function listEntities(client: BrpClient, registry: Registry): Promise<EntitySummary[]> {
+export async function listEntities(
+  client: BrpClient,
+  registry: Registry,
+  /** Hears the entities read so far, on a large world read in parts. */
+  onProgress?: (partial: EntitySummary[]) => void,
+): Promise<EntitySummary[]> {
   const without = componentTypes(registry).map(({ typePath }) => typePath)
-  const [rows, hidden] = await Promise.all([
-    client
-      .call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT], has: [IS_RESOURCE] } })
-      .catch(() => client.call<QueryRow[]>('world.query', { data: { option: [NAME_COMPONENT] } })),
-    client.call<QueryRow[]>('world.query', { data: {}, filter: { without } }).catch(() => []),
-  ])
-  const hiddenIds = new Set(hidden.map(({ entity }) => String(entity)))
-
-  return rows.map(({ entity, components, has }): EntitySummary => {
+  // Usually back before the first part, so partial lists already mark Bevy's internal entities.
+  let hiddenIds = new Set<string>()
+  const hidden = client
+    .call<QueryRow[]>('world.query', { data: {}, filter: { without } })
+    .catch(() => [])
+    .then((rows) => {
+      hiddenIds = new Set(rows.map(({ entity }) => String(entity)))
+    })
+  const summarize = ({ entity, components, has }: QueryRow): EntitySummary => {
     const name = components[NAME_COMPONENT]
     const engine = has?.[IS_RESOURCE] ? 'resource' : hiddenIds.has(String(entity)) ? 'hidden' : undefined
     return {
@@ -105,18 +111,53 @@ export async function listEntities(client: BrpClient, registry: Registry): Promi
       ...(typeof name === 'string' && { name }),
       ...(engine && { engine }),
     }
+  }
+  let sofar: QueryRow[] = []
+  const report = onProgress && spaced((part: QueryRow[]) => {
+    sofar = sofar.concat(part)
+    return () => onProgress(sofar.map(summarize))
   })
+  const rows = await queryInParts(client, registry, { data: { option: [NAME_COMPONENT], has: [IS_RESOURCE] } }, report).catch(
+    () => {
+      sofar = []
+      return queryInParts(client, registry, { data: { option: [NAME_COMPONENT] } }, report)
+    },
+  )
+  await hidden
+  return rows.map(summarize)
 }
+
+/**
+ * Wraps a handler for parts as they arrive. Every part is taken in, but what the handler
+ * returns, which reports to the view, runs at most every `REPORT_EVERY_MS`, since each report
+ * re-renders a view that may hold 250,000 rows.
+ */
+export function spaced<T>(take: (part: T) => () => void, every = REPORT_EVERY_MS) {
+  let last = -Infinity
+  return (part: T) => {
+    const report = take(part)
+    const now = performance.now()
+    if (now - last >= every) {
+      last = now
+      report()
+    }
+  }
+}
+
+/** The shortest time between reports of a large world arriving in parts. */
+export const REPORT_EVERY_MS = 500
 
 /**
  * How many queries that each return up to every entity to send at once. BRP answers all the
  * waiting ones in one frame, and each costs about as much as the entities it returns. At
  * 50,000 entities, Home's 30 counts sent at once paused the app for 240ms, and three at a
  * time for 100ms, in the same time overall. A small world sends them all at once, since
- * waiting a frame for each few would only be slower.
+ * waiting a frame for each few would only be slower. Past 150,000 entities they go one at a
+ * time: at 250,000, three at once paused the app for 266ms.
  */
 export function queriesInFlight(entities: number) {
-  return Math.max(3, Math.floor(150_000 / Math.max(entities, 1)))
+  const fit = Math.floor(150_000 / Math.max(entities, 1))
+  return entities > 150_000 ? Math.max(1, fit) : Math.max(3, fit)
 }
 
 /**
@@ -135,24 +176,35 @@ export async function countEntities(client: BrpClient, registry: Registry) {
 }
 
 /** Lists only entities with a parent or children, which keeps large worlds cheap. */
-export async function listHierarchy(client: BrpClient): Promise<HierarchyRow[]> {
+export async function listHierarchy(
+  client: BrpClient,
+  registry: Registry,
+  /** Hears the entities read so far, on a large world read in parts. */
+  onProgress?: (partial: HierarchyRow[]) => void,
+): Promise<HierarchyRow[]> {
   const data = { option: [NAME_COMPONENT, CHILD_OF_COMPONENT] }
-  const [children, parents] = await Promise.all(
-    [CHILD_OF_COMPONENT, CHILDREN_COMPONENT].map((component) =>
-      client.call<QueryRow[]>('world.query', { data, filter: { with: [component] } }),
-    ),
-  )
-
   const rows = new Map<string, HierarchyRow>()
-  for (const { entity, components } of [...children, ...parents]) {
-    const name = components[NAME_COMPONENT]
-    const parent = components[CHILD_OF_COMPONENT]
-    rows.set(String(entity), {
-      id: entity,
-      ...(typeof name === 'string' && { name }),
-      ...((typeof parent === 'number' || typeof parent === 'bigint') && { parent }),
-    })
+  const add = (part: QueryRow[]) => {
+    for (const { entity, components } of part) {
+      const name = components[NAME_COMPONENT]
+      const parent = components[CHILD_OF_COMPONENT]
+      rows.set(String(entity), {
+        id: entity,
+        ...(typeof name === 'string' && { name }),
+        ...((typeof parent === 'number' || typeof parent === 'bigint') && { parent }),
+      })
+    }
   }
+  const report = spaced((part: QueryRow[]) => {
+    add(part)
+    return () => onProgress?.([...rows.values()])
+  })
+  const read = (component: string) => queryInParts(client, registry, { data, filter: { with: [component] } }, report)
+  const [children, parents] = await Promise.all([read(CHILD_OF_COMPONENT), read(CHILDREN_COMPONENT)])
+  // Read again from the whole result, in case a small world came back in one piece.
+  rows.clear()
+  add(children)
+  add(parents)
   return [...rows.values()]
 }
 

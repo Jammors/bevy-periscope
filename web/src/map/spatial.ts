@@ -1,4 +1,12 @@
-import type { BrpClient } from '@/brp/client'
+import type { BrpClient, CallResult } from '@/brp/client'
+import {
+  countMatching,
+  MAX_SAMPLES,
+  type QueryParams,
+  readInParts,
+  sampleComponents,
+  SPLIT_ROWS,
+} from '@/brp/parts'
 import type { EntityId, QueryRow } from '@/brp/world'
 import { NAME_COMPONENT, queriesInFlight } from '@/brp/world'
 import { type PositionSource, readPoint, type Vector3 } from '@/map/positionSource'
@@ -17,7 +25,21 @@ export type SpatialEntity = {
   position: Vector3
 }
 
-export type Spatial = { entities: SpatialEntity[]; durationMs: number }
+/**
+ * `complete` is false while a large world's positions are still arriving in parts, and
+ * `named` while its names and parent links are. `total` counts every entity with a position
+ * component, and `truncated` says the read stopped at its budget before all of them.
+ * `ownOnly` says it read only entities with one of the app's own components.
+ */
+export type Spatial = {
+  entities: SpatialEntity[]
+  durationMs: number
+  complete: boolean
+  named: boolean
+  total: number
+  truncated: boolean
+  ownOnly: boolean
+}
 
 /** Which entities a map shows, by components they must have and must not have. */
 export type EntityFilter = { with: string[]; without: string[] }
@@ -42,36 +64,164 @@ function queryFilter(filter: EntityFilter, required: string[] = []) {
 export type Point = { x: number; y: number }
 export type View = { scale: number; offsetX: number; offsetY: number }
 
+/** The shortest time between reports of a large world arriving in parts. */
+const REPORT_EVERY_MS = 750
+
+/**
+ * Above this many entities, Spatial reads about this many and offers the rest. At 250,000
+ * entities, reading every position took 3.7s, and the app paused for 220ms more than once.
+ */
+export const SPATIAL_BUDGET = 50_000
+
+/** The app's own component types, leaving out Bevy's and other engine crates'. */
+export function ownComponents(registry: Registry) {
+  return componentTypes(registry)
+    .map(({ typePath }) => typePath)
+    .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
+}
+
+/**
+ * A budget only applies to a world this many times its size. One just over it would lose a
+ * quarter of its points to stop at a part's edge, to save little.
+ */
+const BUDGET_SLACK = 1.5
+
+export type SpatialOptions = {
+  /** Stops after about this many entities, on a world well over that size. */
+  budget?: number
+  /**
+   * Reads names and parent links after positions, so a view that draws parts as they arrive
+   * shows points sooner. A view that draws once has no use for it, and reads them together.
+   */
+  namesLater?: boolean
+  /**
+   * Plots only entities with at least one of the app's own components. `auto` does so when
+   * the world is larger than `budget`, where Bevy's own entities, like a model's meshes,
+   * would take up the budget.
+   */
+  ownOnly?: boolean | 'auto'
+  /** Hears the entities read so far, on a large world read in parts. */
+  onProgress?: (partial: Spatial) => void
+}
+
 export async function listSpatial(
   client: BrpClient,
+  registry: Registry,
   source: PositionSource,
   filter = NO_FILTER,
+  options: SpatialOptions = {},
 ): Promise<Spatial> {
+  const { onProgress, namesLater = true } = options
   const started = performance.now()
-  const rows = await client.call<QueryRow[]>('world.query', {
-    data: { components: [source.component], option: [NAME_COMPONENT, CHILD_OF] },
-    ...queryFilter(filter),
-  })
-  const durationMs = performance.now() - started
+  const toEntities = (rows: QueryRow[]) =>
+    rows.flatMap((row): SpatialEntity[] => {
+      const position = readPoint(readField(row, source))
+      if (!position) {
+        return []
+      }
+      const name = row.components[NAME_COMPONENT]
+      const parent = row.components[CHILD_OF]
+      return [
+        {
+          key: String(row.entity),
+          id: row.entity,
+          position,
+          ...(typeof name === 'string' && { name }),
+          ...(parent !== undefined && { parentKey: String(parent) }),
+        },
+      ]
+    })
 
-  const entities = rows.flatMap((row): SpatialEntity[] => {
-    const position = readPoint(readField(row, source))
-    if (!position) {
-      return []
+  const positions: QueryParams = { data: { components: [source.component] }, ...queryFilter(filter) }
+  const total = await countMatching(client, registry, positions)
+  const budget = total > (options.budget ?? Infinity) * BUDGET_SLACK ? (options.budget ?? Infinity) : Infinity
+  const own = ownComponents(registry)
+  // When every plotted entity must have one of your components anyway, as when positions come
+  // from one, there's nothing to leave out, and the parts would only be empty queries.
+  const alreadyYours = [source.component, ...filter.with].some((component) => own.includes(component))
+  const ownOnly =
+    own.length > 0 &&
+    !alreadyYours &&
+    (options.ownOnly === 'auto' ? total > budget : (options.ownOnly ?? false))
+  const parts = { own: ownOnly ? own : undefined }
+
+  // A small world is read in one query, names and all, as is any world for a view that
+  // draws once. A large one is still read in parts.
+  if ((total <= SPLIT_ROWS && !ownOnly) || !namesLater) {
+    const read = await readInParts(
+      client,
+      registry,
+      { data: { components: [source.component], option: [NAME_COMPONENT, CHILD_OF] }, ...queryFilter(filter) },
+      { ...(ownOnly && { own }), maxRows: budget },
+    )
+    const entities = toEntities(read.rows)
+    return {
+      entities,
+      durationMs: performance.now() - started,
+      complete: true,
+      named: true,
+      total,
+      truncated: !read.complete,
+      ownOnly,
     }
-    const name = row.components[NAME_COMPONENT]
-    const parent = row.components[CHILD_OF]
-    return [
-      {
-        key: String(row.entity),
-        id: row.entity,
-        position,
-        ...(typeof name === 'string' && { name }),
-        ...(parent !== undefined && { parentKey: String(parent) }),
-      },
-    ]
+  }
+
+  // Positions first, then names and parent links for the same entities. Positions alone are
+  // about two thirds of the data, and are all the map needs to draw.
+  let entities: SpatialEntity[] = []
+  let reported = -Infinity
+  // Until the read says otherwise, parts may still be left.
+  let truncated = true
+  const read = await readInParts(client, registry, positions, {
+    ...parts,
+    maxRows: budget,
+    onPart: (part) => {
+      entities = entities.concat(toEntities(part))
+      // Each report redraws the map, which at 250,000 entities blocked the page for up to
+      // 250ms and slowed reading the next part, so after the first they're spaced out.
+      const now = performance.now()
+      if (onProgress && now - reported >= REPORT_EVERY_MS) {
+        reported = now
+        onProgress({ ...result(false, false), durationMs: now - started })
+      }
+    },
   })
-  return { entities, durationMs }
+  function result(complete: boolean, named: boolean): Spatial {
+    return {
+      entities,
+      durationMs: performance.now() - started,
+      complete,
+      named,
+      total,
+      truncated,
+      ownOnly,
+    }
+  }
+  truncated = !read.complete
+  onProgress?.(result(true, false))
+
+  const details = await readInParts(
+    client,
+    registry,
+    {
+      data: { option: [NAME_COMPONENT, CHILD_OF] },
+      filter: { with: [source.component, ...filter.with], without: filter.without },
+    },
+    { ...parts, maxParts: read.partsRead },
+  )
+  const byKey = new Map(details.rows.map((row) => [String(row.entity), row.components]))
+  entities = entities.map((entity) => {
+    const components = byKey.get(entity.key)
+    const name = components?.[NAME_COMPONENT]
+    const parent = components?.[CHILD_OF]
+    if (typeof name !== 'string' && parent === undefined) return entity
+    return {
+      ...entity,
+      ...(typeof name === 'string' && { name }),
+      ...(parent !== undefined && { parentKey: String(parent) }),
+    }
+  })
+  return result(true, true)
 }
 
 function bounds(values: number[]) {
@@ -292,6 +442,8 @@ export function focusView(point: Point, view: View, width: number, height: numbe
 /** Above this many entities, loading types could stall the app, so it waits to be asked. */
 export const AUTO_TYPE_LIMIT = 20_000
 const MAX_CATEGORIES = 7
+/** How many plotted entities to sample, on a large world, to see which types most of them have. */
+const COMMON_SAMPLE = MAX_SAMPLES
 export const OTHER_CATEGORY = 'Other'
 
 export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
@@ -300,6 +452,11 @@ export type TypeMap = { labels: Map<string, string>; legend: { label: string; co
  * Reads which of the app's own components each entity has. Each type gets its own query that
  * returns only the entities with it. One query asking every entity about every type sent
  * mostly `false`, and took three times as long, stalling the app as long, at 50,000 entities.
+ *
+ * On a large world, a sample of the plotted entities shows which types most of them have.
+ * For those it asks for the entities without the type instead, and takes the rest, which
+ * gives the same answer from far fewer IDs. At 50,000 entities in the fixture, that sent
+ * 5MB instead of 17MB.
  */
 export async function listEntityTypes(
   client: BrpClient,
@@ -308,31 +465,72 @@ export async function listEntityTypes(
   filter = NO_FILTER,
   /** Roughly how many entities are plotted, to pace the queries so the app doesn't stall. */
   entities = 0,
+  /**
+   * The entities the view plotted, when it has them. Saves reading them again, which took
+   * 300ms at 250,000 entities, and labels only what is shown.
+   */
+  known?: EntityId[],
 ) {
-  const own = componentTypes(registry)
-    .map(({ typePath }) => typePath)
-    .filter((typePath) => !isEngineCrate(typePath.split('::')[0]))
-  const [plotted, ...matches] = await client.callAll<QueryRow[]>(
-    'world.query',
-    [
-      { data: {}, ...queryFilter(filter, [component]) },
-      ...own.map((typePath) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })),
-    ],
-    undefined,
-    queriesInFlight(entities),
-  )
-  if (!plotted.ok) {
-    throw plotted.error
+  const own = ownComponents(registry)
+  const plottedQuery = { data: {}, ...queryFilter(filter, [component]) }
+  const holdersQuery = (typePath: string) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })
+  const inFlight = queriesInFlight(entities)
+
+  let plotted: EntityId[]
+  let matches: CallResult<QueryRow[]>[]
+  const common = new Set<string>()
+  if (entities <= SPLIT_ROWS) {
+    const results = await client.callAll<QueryRow[]>(
+      'world.query',
+      [...(known ? [] : [plottedQuery]), ...own.map(holdersQuery)],
+      undefined,
+      inFlight,
+    )
+    if (known) {
+      plotted = known
+      matches = results
+    } else {
+      const [all, ...rest] = results
+      if (!all.ok) throw all.error
+      plotted = all.value.map(({ entity }) => entity)
+      matches = rest
+    }
+  } else {
+    plotted = known ?? (await client.call<QueryRow[]>('world.query', plottedQuery)).map(({ entity }) => entity)
+    const samples = await sampleComponents(client, plotted, COMMON_SAMPLE)
+    for (const typePath of own) {
+      const holding = samples.filter((components) => components.includes(typePath)).length
+      if (holding > samples.length / 2) common.add(typePath)
+    }
+    const lacking = (typePath: string) => ({
+      data: {},
+      filter: { with: [component, ...filter.with], without: [...filter.without, typePath] },
+    })
+    matches = await client.callAll<QueryRow[]>(
+      'world.query',
+      own.map((typePath) => (common.has(typePath) ? lacking(typePath) : holdersQuery(typePath))),
+      undefined,
+      inFlight,
+    )
   }
-  const holders = new Map<string, string[]>()
+
+  const holders = new Map<string, EntityId[]>()
   matches.forEach((result, i) => {
-    if (result.ok) holders.set(own[i], result.value.map(({ entity }) => String(entity)))
+    if (!result.ok) return
+    const ids = result.value.map(({ entity }) => entity)
+    if (common.has(own[i])) {
+      const without = new Set(ids)
+      holders.set(own[i], plotted.filter((entity) => !without.has(entity)))
+    } else {
+      holders.set(own[i], ids)
+    }
   })
-  return categorize(
-    plotted.value.map(({ entity }) => String(entity)),
-    holders,
-    registry,
-  )
+  // Works on the IDs as BRP sent them, and turns into keys only the plotted ones at the end,
+  // since a holder list can be as long as the world.
+  const { labels, legend } = categorize(plotted, holders, registry)
+  const keyed = new Map<string, string>()
+  for (const [entity, label] of labels) keyed.set(String(entity), label)
+  return { labels: keyed, legend }
 }
 
 /**
@@ -341,13 +539,13 @@ export async function listEntityTypes(
  * to the most common, each entity takes the first that it has. At 50,000 entities that is
  * about four times quicker than sorting every entity's components.
  */
-export function categorize(plotted: string[], holders: Map<string, string[]>, registry: Registry): TypeMap {
+export function categorize<K>(plotted: K[], holders: Map<string, K[]>, registry: Registry) {
   const onMap = new Set(plotted)
   const types = [...holders]
     .map(([typePath, keys]) => ({ typePath, keys: keys.filter((key) => onMap.has(key)) }))
     .toSorted((a, b) => a.keys.length - b.keys.length || a.typePath.localeCompare(b.typePath))
 
-  const rarest = new Map<string, string>()
+  const rarest = new Map<K, string>()
   const totals = new Map<string, number>()
   for (const { typePath, keys } of types) {
     const label = shortName(registry, typePath)
@@ -369,7 +567,7 @@ export function categorize(plotted: string[], holders: Map<string, string[]>, re
     .filter(([label]) => label !== OTHER_CATEGORY)
     .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const kept = new Set(ranked.slice(0, MAX_CATEGORIES).map(([label]) => label))
-  const labels = new Map<string, string>()
+  const labels = new Map<K, string>()
   const legend = new Map<string, number>()
   for (const [key, label] of rarest) {
     const shown = kept.has(label) ? label : OTHER_CATEGORY

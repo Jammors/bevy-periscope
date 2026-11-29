@@ -13,7 +13,7 @@ import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
 import { usePulse } from '@/lib/usePulse'
 import { useRefreshOnChange } from '@/lib/worldChanges'
-import { nodeColor, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpatial'
+import { CATEGORY_COLORS, nodeColor, OTHER_COLOR, PULSE_LIMIT, RING_GROWTH, RING_START } from '@/map/drawSpatial'
 import {
   distanceKm,
   formatDistance,
@@ -37,6 +37,9 @@ import {
   globeStyle,
   LINK_LAYER,
   LINK_SOURCE,
+  MERGE_SOURCE,
+  MERGED_LAYER,
+  mergedColor,
   PULSE_LAYER,
   SELECTED_LAYER,
   selectedFilter,
@@ -49,25 +52,42 @@ import {
   sourceKey,
   sourceLabel,
 } from '@/map/positionSource'
-import { emptyReason, hiddenMessage, listSpatial, type SpatialEntity, toggled, withoutHidden } from '@/map/spatial'
+import {
+  emptyReason,
+  hiddenMessage,
+  listSpatial,
+  ownComponents,
+  SPATIAL_BUDGET,
+  type SpatialEntity,
+  toggled,
+  withoutHidden,
+} from '@/map/spatial'
 import { useEntityFilter } from '@/map/useEntityFilter'
 import { useEntityTypes } from '@/map/useEntityTypes'
 import { cn } from '@/lib/utils'
 import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import {
+  BudgetBanner,
+  CountTooltip,
   CustomSourceForm,
   EntityFilterBar,
   EntitySearch,
   MapTooltip,
+  OnlyYoursToggle,
   SourceSelect,
   TypeLegend,
 } from '@/views/map/mapControls'
-import { LoadingText } from '@/components/Loading'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 const MAP_HEIGHT = 720
 const FIT_PADDING = 48
 /** Keeps a few close points from zooming in past the bundled outlines' detail. */
 const MAX_FIT_ZOOM = 5
+/**
+ * How far out the globe can zoom: no further than the zoom of 1 it opens at, where it fills
+ * most of the map's height. Further out it shrank to a dot, and its points with it.
+ */
+const MIN_ZOOM = 1
 /** How close to a point, in pixels, still counts as being on it. */
 const HIT_RADIUS = 10
 /** Flying to a search result zooms in at least this far. */
@@ -141,6 +161,10 @@ setWorkerUrl(workerUrl)
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
+const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+/** The colour of each slot a point can be in, as `COLOR_SLOTS` counts them: the legend's, then Other. */
+const SLOT_COLORS = [...CATEGORY_COLORS, OTHER_COLOR]
+
 export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
   const detect = useCallback(() => detectSources(client), [client])
@@ -149,9 +173,21 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const detecting = detected.status === 'loading' && !detected.data
   const source = chosen ?? (detecting ? undefined : pickGeoSource(detected.data ?? []))
   const [filter, setFilter] = useEntityFilter(registry)
+  // Read as Spatial reads, up to a budget, and only your entities on a large world, unless asked.
+  const [loadAll, setLoadAll] = useState(false)
+  const [ownChoice, setOwnChoice] = useState<boolean>()
+  const hasOwn = useMemo(() => ownComponents(registry).length > 0, [registry])
   const load = useCallback(
-    () => (source ? listSpatial(client, source, filter) : Promise.resolve(undefined)),
-    [client, source, filter],
+    () =>
+      source
+        ? listSpatial(client, registry, source, filter, {
+            budget: loadAll ? Infinity : SPATIAL_BUDGET,
+            ownOnly: ownChoice ?? 'auto',
+            // The globe draws once, so names come with the positions.
+            namesLater: false,
+          })
+        : Promise.resolve(undefined),
+    [client, registry, source, filter, loadAll, ownChoice],
   )
   const spatial = useLoad(load)
   useRefreshOnChange(
@@ -163,7 +199,10 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const [selected, setSelected] = useState<EntityId>()
   const [hidden, setHidden] = useState<string[]>([])
   const [hover, setHover] = useState<string>()
-  const [showLinks, setShowLinks] = useState(true)
+  // A merged marker, or a group, under the cursor.
+  const [hoverGroup, setHoverGroup] = useState<{ count: number; lngLat: LngLat }>()
+  // Off to start with, as on Spatial: drawing every link made moving the globe slow.
+  const [showLinks, setShowLinks] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [width, setWidth] = useState(0)
   const [map, setMap] = useState<MapLibre>()
@@ -195,6 +234,8 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     source?.component,
     total,
     filter,
+    spatial.data?.entities,
+    spatial.data?.total,
   )
   const plot = useMemo(() => {
     const colors = RESOLVED[theme]
@@ -207,7 +248,12 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     }
     const shown = withoutHidden(spatial.data?.entities ?? [], types, hidden)
     return {
-      ...plotEntities(shown, swapped, (key) => resolve(nodeColor(types, key))),
+      ...plotEntities(
+        shown,
+        swapped,
+        (key) => resolve(nodeColor(types, key)),
+        (key) => Math.max(0, SLOT_COLORS.indexOf(nodeColor(types, key))),
+      ),
       shown: shown.length,
     }
   }, [spatial.data, swapped, types, hidden, theme])
@@ -255,6 +301,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
         style: globeStyle(element),
         center: [0, 20],
         zoom: 1,
+        minZoom: MIN_ZOOM,
         attributionControl: { compact: true },
       })
     } catch (caught) {
@@ -284,7 +331,13 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       }
       if (hit.properties.cluster) {
         const [lng, lat] = (hit.geometry as GeoJSON.Point).coordinates
-        return { group: hit.properties.cluster_id as number, lngLat: [lng, lat] as LngLat }
+        return {
+          group: hit.properties.cluster_id as number,
+          // Groups and merged points each come from their own source.
+          source: hit.source,
+          count: hit.properties.point_count as number,
+          lngLat: [lng, lat] as LngLat,
+        }
       }
       return { entity: plotted.current.entities[hit.properties.index as number] as PlottedEntity | undefined }
     }
@@ -299,19 +352,37 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       if (hit?.group !== undefined) {
         const groupedAt = hit.lngLat
         void created
-          .getSource<GeoJSONSource>(CLUSTER_SOURCE)
+          .getSource<GeoJSONSource>(hit.source)
           ?.getClusterExpansionZoom(hit.group)
           .then((zoom) => created.easeTo({ center: groupedAt, zoom }))
         return
       }
       setSelected(hit?.entity?.id)
     })
-    created.on('mousemove', ({ point }) => {
-      const hit = hitAt(point)
-      created.getCanvas().style.cursor = current.current.measuring ? 'crosshair' : hit ? 'pointer' : ''
-      setHover(hit?.entity?.key)
+    // Finding the point under the cursor searches every drawn point, so it's done at most once
+    // a frame, and not at all while the map moves: at 250,000 points, doing it on each mouse
+    // move of a drag made dragging stutter.
+    let hoverFrame = 0
+    created.on('mousemove', ({ point, originalEvent }) => {
+      cancelAnimationFrame(hoverFrame)
+      if (originalEvent.buttons !== 0 || created.isMoving()) return
+      hoverFrame = requestAnimationFrame(() => {
+        const hit = hitAt(point)
+        created.getCanvas().style.cursor = current.current.measuring ? 'crosshair' : hit ? 'pointer' : ''
+        setHover(hit?.entity?.key)
+        setHoverGroup(hit?.group !== undefined ? { count: hit.count, lngLat: hit.lngLat } : undefined)
+      })
     })
-    created.on('mouseout', () => setHover(undefined))
+    created.on('movestart', () => {
+      cancelAnimationFrame(hoverFrame)
+      setHover(undefined)
+      setHoverGroup(undefined)
+    })
+    created.on('mouseout', () => {
+      cancelAnimationFrame(hoverFrame)
+      setHover(undefined)
+      setHoverGroup(undefined)
+    })
     // Dragging the map means looking elsewhere, so it stops following.
     created.on('dragstart', () => setFollowing(false))
     // Group counts are labels laid over the map, since MapLibre needs downloaded fonts to draw
@@ -321,7 +392,8 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (current.current.display !== 'groups') {
-          setGroups([])
+          // Kept the same when already empty, so moving the map doesn't re-render the view.
+          setGroups((shown) => (shown.length === 0 ? shown : []))
           return
         }
         // Read from the grouped data, since the globe can't be asked what's drawn across the
@@ -353,6 +425,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     observer.observe(element)
     return () => {
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(hoverFrame)
       observer.disconnect()
       setMap(undefined)
       created.remove()
@@ -361,18 +434,73 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
 
   useEffect(() => {
     plotted.current = plot
-    map?.getSource<GeoJSONSource>(ENTITY_SOURCE)?.setData(plot.collection)
-    map?.getSource<GeoJSONSource>(CLUSTER_SOURCE)?.setData(plot.collection)
-    map?.getSource<GeoJSONSource>(LINK_SOURCE)?.setData(plot.links)
     if (plot.entities.length > 0 && framed.current !== framing) {
       framed.current = framing
       fit()
     }
   }, [fit, framing, map, plot, styleKey])
 
+  // Grouping every point, and laying out every link, is work the map does again for each new
+  // set of points, so each is only given its data while it's shown.
+  useEffect(() => {
+    map?.getSource<GeoJSONSource>(CLUSTER_SOURCE)?.setData(display === 'groups' ? plot.collection : EMPTY_COLLECTION)
+    // Points and the heat map are both drawn from the merged points.
+    map?.getSource<GeoJSONSource>(MERGE_SOURCE)?.setData(display !== 'groups' ? plot.collection : EMPTY_COLLECTION)
+  }, [map, plot, display, styleKey])
+  // The map stays hidden behind a loading panel until its points are on it, framed and
+  // drawn. Shown at once, it showed a bare globe off to one side for seconds, then jumped as
+  // the points, the banner and the framing all arrived together.
+  // It's covered again for each new set of points, as Load all or another source or filter
+  // reads, though not for Refresh or a live update, which read the same ones again.
+  const [revealedFor, setRevealedFor] = useState<typeof load>()
+  const revealed = revealedFor === load
+  useEffect(() => {
+    if (revealed || !map || detecting || spatial.status === 'loading') return
+    // Wrapped, since React would call a function given to a state setter as an updater.
+    if (plot.entities.length === 0) {
+      setRevealedFor(() => load)
+      return
+    }
+    // Set after the points and framing above, so the first idle frame has drawn them.
+    const reveal = () => setRevealedFor(() => load)
+    map.once('idle', reveal)
+    map.triggerRepaint()
+    return () => {
+      map.off('idle', reveal)
+    }
+  }, [revealed, load, map, detecting, spatial.status, plot])
+
+  useEffect(() => {
+    if (!map) return
+    const style = getComputedStyle(map.getContainer())
+    map.setPaintProperty(MERGED_LAYER, 'circle-color', mergedColor(SLOT_COLORS.map((name) => style.getPropertyValue(name).trim())))
+  }, [map, theme, styleKey])
+  useEffect(() => {
+    map?.getSource<GeoJSONSource>(LINK_SOURCE)?.setData(showLinks ? plot.links : EMPTY_COLLECTION)
+  }, [map, plot, showLinks, styleKey])
+
   const selectedKey = selected === undefined ? undefined : String(selected)
   // Only plain points pulse, since groups and heat would pulse where nothing shows.
   const everyNodePulses = plot.entities.length <= PULSE_LIMIT && display === 'points'
+  // The pulse draws every point from this source when every point pulses. Otherwise only the
+  // selected point is drawn from it, so that's all it's given: the map cuts a source into
+  // tiles again at each zoom, and with 250,000 points in it that held up drawing what was
+  // zoomed into.
+  const needsEvery = plot.entities.length <= PULSE_LIMIT
+  const entityData = useMemo(
+    () =>
+      needsEvery
+        ? plot.collection
+        : {
+            ...plot.collection,
+            features: plot.collection.features.filter(({ properties }) => properties?.key === selectedKey),
+          },
+    [needsEvery, plot, selectedKey],
+  )
+  useEffect(() => {
+    map?.getSource<GeoJSONSource>(ENTITY_SOURCE)?.setData(entityData)
+  }, [map, entityData, styleKey])
+
   useEffect(() => {
     map?.setFilter(SELECTED_LAYER, selectedFilter(selectedKey))
     map?.setFilter(PULSE_LAYER, everyNodePulses ? null : selectedFilter(selectedKey))
@@ -500,10 +628,17 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     }
   }, [map, detailed, theme])
 
-  usePulse(active && map !== undefined, ({ spread, opacity }) => {
+  // Every paint change redraws the whole map, all its points with it, so the pulse only runs
+  // while something can pulse. Running all the time, it held a 50,000-point globe at 6fps.
+  const pulsing = everyNodePulses || selectedKey !== undefined
+  usePulse(active && map !== undefined && pulsing, ({ spread, opacity }) => {
     map?.setPaintProperty(PULSE_LAYER, 'circle-radius', RING_START + spread * RING_GROWTH)
     map?.setPaintProperty(PULSE_LAYER, 'circle-stroke-opacity', opacity)
   })
+  useEffect(() => {
+    // A ring left mid-pulse would stay drawn once the pulse stops.
+    if (!pulsing) map?.setPaintProperty(PULSE_LAYER, 'circle-stroke-opacity', 0)
+  }, [map, pulsing, styleKey])
 
   function chooseSource(next: PositionSource) {
     setChosen(next)
@@ -541,6 +676,13 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           <p className="flex-1 text-[13px] text-text-secondary">
             {spatial.data ? `${count} entities on the globe` : <LoadingText />}
           </p>
+          {hasOwn && (
+            <OnlyYoursToggle
+              id="globe-own"
+              checked={ownChoice ?? spatial.data?.ownOnly ?? false}
+              onChange={setOwnChoice}
+            />
+          )}
           <div className="flex items-center gap-2">
             <Checkbox
               id="globe-swap"
@@ -568,6 +710,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             customOpen={customOpen}
             onChoose={chooseSource}
             onCustom={() => setCustomOpen(true)}
+            finding={detecting}
           />
           <LiveToggle
             live={live.intervalMs > 0}
@@ -600,6 +743,9 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
     >
       {customOpen && <CustomSourceForm connection={connection} onUse={chooseSource} />}
       <EntityFilterBar registry={registry} filter={filter} onChange={setFilter} />
+      {spatial.data?.truncated && (
+        <BudgetBanner shown={spatial.data.entities.length} total={spatial.data.total} onLoadAll={() => setLoadAll(true)} />
+      )}
       <div className="flex" style={{ height: MAP_HEIGHT }}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <div
@@ -608,6 +754,13 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           data-ready={map !== undefined}
           className="h-full w-full bg-background"
         />
+        {!revealed && !mapError && (
+          <LoadingPanel
+            label={detecting ? 'Looking for coordinates…' : loadAll ? 'Loading every position…' : 'Loading positions…'}
+            // Covers the map rather than hiding it, so the map keeps drawing underneath.
+            className="pointer-events-none absolute inset-0 bg-card"
+          />
+        )}
         {mapError && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-card p-6 text-center">
             <p className="font-semibold">Can't show the globe</p>
@@ -719,6 +872,9 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           hidden={hidden}
           onToggle={(label) => setHidden(toggled(hidden, label))}
         />
+        {hoverGroup && map && display === 'points' && (
+          <CountTooltip at={map.project(hoverGroup.lngLat)} mapWidth={width} count={hoverGroup.count} />
+        )}
         {hovered && map && (
           <MapTooltip
             at={map.project(hovered.lngLat)}

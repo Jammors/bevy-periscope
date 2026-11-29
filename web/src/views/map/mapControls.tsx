@@ -1,10 +1,12 @@
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
 import { Highlight } from '@/components/Highlight'
 import { QueryChips } from '@/components/QueryChips'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { categoryColor } from '@/map/drawSpatial'
@@ -21,6 +23,34 @@ import { type Registry, resolveComponent } from '@/schema/registry'
 import { LoadingText } from '@/components/Loading'
 
 const CUSTOM_SOURCE = 'custom'
+
+/** Says a large world was read only up to its budget, with a way to read the rest. */
+export function BudgetBanner({ shown, total, onLoadAll }: { shown: number; total: number; onLoadAll: () => void }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/50 px-5 py-2 text-sm">
+      <p className="text-text-secondary">
+        Showing {shown.toLocaleString()} of {total.toLocaleString()} entities. Reading them all pauses your app for
+        longer, so Periscope stopped here. Narrow what's plotted with <strong>Show</strong>, or
+      </p>
+      <Button variant="outline" size="sm" onClick={onLoadAll}>
+        Load all {total.toLocaleString()}
+      </Button>
+    </div>
+  )
+}
+
+/** Plots only entities with one of the app's own components. */
+export function OnlyYoursToggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div
+      className="flex items-center gap-2"
+      title="Plot only entities with at least one of your app's own components, leaving out Bevy's, such as a model's meshes"
+    >
+      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+      <Label htmlFor={id}>Only yours</Label>
+    </div>
+  )
+}
 const TOOLTIP_OFFSET = { x: 12, y: -30 }
 /** Past this far across the map, a tooltip flips to the point's left so it stays on screen. */
 const FLIP_MARGIN = 260
@@ -33,10 +63,14 @@ type SourceSelectProps = {
   customOpen: boolean
   onChoose: (source: PositionSource) => void
   onCustom: () => void
+  /** Called when the picker gets focus, for a view that only looks for sources once asked. */
+  onFocus?: () => void
+  /** Shows that more sources are still being looked for. */
+  finding?: boolean
 }
 
 export function SourceSelect(props: SourceSelectProps) {
-  const { connection, label, value, options, customOpen, onChoose, onCustom } = props
+  const { connection, label, value, options, customOpen, onChoose, onCustom, onFocus, finding } = props
   const sources = options.filter(
     (option, i, all) => all.findIndex((other) => sourceKey(other) === sourceKey(option)) === i,
   )
@@ -45,6 +79,7 @@ export function SourceSelect(props: SourceSelectProps) {
     <NativeSelect
       aria-label={label}
       value={customOpen ? CUSTOM_SOURCE : value ? sourceKey(value) : ''}
+      onFocus={onFocus}
       onChange={({ target }) => {
         if (target.value === CUSTOM_SOURCE) {
           onCustom()
@@ -59,6 +94,11 @@ export function SourceSelect(props: SourceSelectProps) {
           {sourceLabel(connection.registry, option)}
         </NativeSelectOption>
       ))}
+      {finding && (
+        <NativeSelectOption value="" disabled>
+          Looking for sources…
+        </NativeSelectOption>
+      )}
       <NativeSelectOption value={CUSTOM_SOURCE}>Custom…</NativeSelectOption>
     </NativeSelect>
   )
@@ -304,7 +344,8 @@ type MapTooltipProps = {
 }
 
 /** A label pinned beside a point, with its identity in the accent colour. */
-export function MapTooltip({ at, mapWidth, name, id, type }: MapTooltipProps) {
+/** A label beside a point on the map, flipped to its left near the right edge. */
+function TooltipFrame({ at, mapWidth, children }: { at: { x: number; y: number }; mapWidth: number; children: ReactNode }) {
   const flipped = at.x > mapWidth - FLIP_MARGIN
   return (
     <span
@@ -316,8 +357,25 @@ export function MapTooltip({ at, mapWidth, name, id, type }: MapTooltipProps) {
         transform: flipped ? 'translateX(-100%)' : undefined,
       }}
     >
+      {children}
+    </span>
+  )
+}
+
+export function MapTooltip({ at, mapWidth, name, id, type }: MapTooltipProps) {
+  return (
+    <TooltipFrame at={at} mapWidth={mapWidth}>
       {name ?? 'Unnamed'} · <span className="text-primary">{entityLabel(id)}</span>
       {type ? ` · ${type}` : ''}
-    </span>
+    </TooltipFrame>
+  )
+}
+
+/** For several points drawn as one marker: how many, and that clicking shows them apart. */
+export function CountTooltip({ at, mapWidth, count }: { at: { x: number; y: number }; mapWidth: number; count: number }) {
+  return (
+    <TooltipFrame at={at} mapWidth={mapWidth}>
+      {count.toLocaleString()} entities here · click to zoom in
+    </TooltipFrame>
   )
 }

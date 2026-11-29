@@ -88,9 +88,13 @@ export function createBrpClient(url: string, fetchFn: typeof fetch = fetch): Brp
     })
   }
 
-  async function call<T>(method: string, params?: unknown) {
+  async function fetchText(method: string, params?: unknown) {
     const response = await post(method, params, AbortSignal.timeout(REQUEST_TIMEOUT_MS))
-    return readResult<T>(parseJson(await response.text()) as RpcResponse<T>)
+    return response.text()
+  }
+
+  async function call<T>(method: string, params?: unknown) {
+    return readResult<T>(parseJson(await fetchText(method, params)) as RpcResponse<T>)
   }
 
   return {
@@ -120,21 +124,38 @@ export function createBrpClient(url: string, fetchFn: typeof fetch = fetch): Brp
     ) {
       const results: CallResult<T>[] = Array.from({ length: paramsList.length })
       let next = 0
-      // Each sender takes the next request as soon as its last one has answered.
+      const take = () => {
+        if (next >= paramsList.length) return undefined
+        const index = next++
+        return { index, text: fetchText(method, paramsList[index]) }
+      }
+      // Each sender sends its next request as soon as the last one's reply has arrived, then
+      // parses that reply. Parsing a large reply takes long enough that waiting for it left the
+      // app idle between requests.
       const send = async () => {
-        while (next < paramsList.length) {
-          const index = next++
+        for (let current = take(); current; ) {
+          let text: string
           try {
-            results[index] = { ok: true, value: await call<T>(method, paramsList[index]) }
+            text = await current.text
+          } catch (error) {
+            // The server can't be reached, so the rest would fail too.
+            next = paramsList.length
+            throw error
+          }
+          const following = take()
+          try {
+            results[current.index] = { ok: true, value: readResult<T>(parseJson(text) as RpcResponse<T>) }
           } catch (error) {
             if (!(error instanceof BrpError)) {
-              // The server can't be reached, so the rest would fail too.
               next = paramsList.length
+              // Its result is no longer wanted, and a failure of it shouldn't go unhandled.
+              following?.text.catch(() => {})
               throw error
             }
-            results[index] = { ok: false, error }
+            results[current.index] = { ok: false, error }
           }
-          onResult?.(results[index], index)
+          onResult?.(results[current.index], current.index)
+          current = following
         }
       }
       await Promise.all(Array.from({ length: Math.min(inFlight, paramsList.length) }, send))

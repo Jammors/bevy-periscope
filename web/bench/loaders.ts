@@ -15,9 +15,9 @@ const LOADERS: { name: string; load: (connection: Connection, size: number) => P
   { name: 'Home', load: ({ client, registry }) => loadOverview(client, registry, []) },
   { name: 'Entities', load: ({ client, registry }) => listEntities(client, registry) },
   { name: 'Resources', load: ({ client }) => loadResources(client) },
-  { name: 'Hierarchy', load: ({ client }) => listHierarchy(client) },
+  { name: 'Hierarchy', load: ({ client, registry }) => listHierarchy(client, registry) },
   { name: 'Archetypes', load: ({ client }) => listArchetypes(client) },
-  { name: 'Spatial', load: ({ client }) => listSpatial(client, DEFAULT_SOURCE) },
+  { name: 'Spatial', load: ({ client, registry }) => listSpatial(client, registry, DEFAULT_SOURCE) },
   {
     name: 'Spatial types',
     load: ({ client, registry }, size) => listEntityTypes(client, registry, GLOBAL_TRANSFORM, undefined, size),

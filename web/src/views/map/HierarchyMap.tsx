@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   CHILD_OF_COMPONENT,
+  type HierarchyRow,
   listHierarchy,
   NAME_COMPONENT,
   parseEntityLabel,
@@ -118,8 +119,12 @@ function NodeCard({ node, x, y, width, selected, onPath, open, onSelect, onToggl
 }
 
 export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
-  const { client } = connection
-  const load = useCallback(() => listHierarchy(client), [client])
+  const { client, registry } = connection
+  // A large world's trees are drawn as their parts arrive.
+  const load = useCallback(
+    (report: (partial: HierarchyRow[]) => void) => listHierarchy(client, registry, report),
+    [client, registry],
+  )
   const hierarchy = useLoad(load)
   useRefreshOnChange(hierarchy.reload, active, WATCHED_TYPES)
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map())
@@ -167,9 +172,11 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
         <>
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
-            {loading
+            {loading && stats.entities === 0
               ? <LoadingText />
-              : `${stats.entities} entities in ${stats.roots} ${stats.roots === 1 ? 'tree' : 'trees'}`}
+              : loading
+                ? <LoadingText>{stats.entities} entities so far…</LoadingText>
+                : `${stats.entities} entities in ${stats.roots} ${stats.roots === 1 ? 'tree' : 'trees'}`}
           </p>
           <Button variant="outline" size="sm" onClick={() => setToggled(new Map())}>
             Reset view
