@@ -68,6 +68,7 @@ import {
   SourceSelect,
   TypeLegend,
 } from '@/views/map/mapControls'
+import { LoadingText } from '@/components/Loading'
 
 const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
@@ -268,7 +269,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         <>
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
-            {spatial.data ? `${entities.length} entities plotted` : 'Loading…'}
+            {spatial.data ? `${entities.length} entities plotted` : <LoadingText />}
           </p>
           <div className="flex items-center gap-2">
             <Checkbox

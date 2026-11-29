@@ -212,6 +212,21 @@
   animation: ps-changed 1.4s ease-out;
 }
 
+/* Held back briefly, so a load that finishes quickly never shows its spinner. */
+@keyframes ps-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ps-delayed {
+  animation: ps-appear 150ms ease-out 300ms both;
+}
+
+/* The spinner keeps turning while it fades in. */
+.ps-delayed.animate-spin {
+  animation: ps-appear 150ms ease-out 300ms both, spin 1s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0s !important;

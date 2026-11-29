@@ -39,6 +39,7 @@ import { canSerialize, shortName } from '@/schema/registry'
 import { formatJson } from '@/schema/tree'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 function hoverText(value: unknown) {
   return value === undefined ? '' : formatJson(value)
@@ -322,6 +323,10 @@ export function QueryView({ connection, active }: QueryViewProps) {
         </p>
       )}
 
+      {query && !results && !error && (
+        <LoadingPanel label="Running the query…" className="h-64 rounded-2xl border bg-card" />
+      )}
+
       {query && results && (
         <Console
           wideAside={narrow}
@@ -336,7 +341,12 @@ export function QueryView({ connection, active }: QueryViewProps) {
               <span className="text-[15px] font-semibold">Results</span>
               <p className="flex-1 text-[13px] text-text-secondary">
                 {results.total} matches in {Math.round(results.durationMs)}ms
-                {loading && ' · Refreshing…'}
+                {loading && (
+                  <>
+                    {' · '}
+                    <LoadingText>Refreshing…</LoadingText>
+                  </>
+                )}
               </p>
               {!editing && (
                 <Button size="sm" onClick={refresh}>

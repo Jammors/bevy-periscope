@@ -11,6 +11,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, shortName } from '@/schema/registry'
+import { LoadingPanel } from '@/components/Loading'
 
 /** A section of the page: a heading with a count, then its list. */
 function Panel({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
@@ -96,7 +97,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Your components" count={data?.components.length}>
           {data === undefined ? (
-            <p className="p-5 text-sm text-text-secondary">Counting…</p>
+            <LoadingPanel label="Counting your components…" className="h-48" />
           ) : data.components.length === 0 ? (
             <p className="p-5 text-sm text-text-secondary">
               Components from your own crates show here once they're registered for reflection.

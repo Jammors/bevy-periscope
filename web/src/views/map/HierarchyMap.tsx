@@ -28,6 +28,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
 import { EntityDetailsSidebar } from '@/views/map/EntityDetails'
 import { cn } from '@/lib/utils'
+import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
@@ -167,7 +168,7 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
           {switcher}
           <p className="flex-1 text-[13px] text-text-secondary">
             {loading
-              ? 'Loading…'
+              ? <LoadingText />
               : `${stats.entities} entities in ${stats.roots} ${stats.roots === 1 ? 'tree' : 'trees'}`}
           </p>
           <Button variant="outline" size="sm" onClick={() => setToggled(new Map())}>
@@ -186,7 +187,9 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
       ]}
     >
       <div className="flex h-180">
-      {!loading && stats.entities === 0 ? (
+      {loading && stats.entities === 0 ? (
+        <LoadingPanel label="Reading parents and children…" className="min-w-0 flex-1" />
+      ) : !loading && stats.entities === 0 ? (
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
           <p className="font-semibold">No parent and child entities yet</p>
           <p className="text-sm text-text-secondary">
