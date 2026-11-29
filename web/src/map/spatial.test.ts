@@ -212,29 +212,43 @@ describe('focusView', () => {
 })
 
 describe('categorize', () => {
-  const row = (entity: number, ...present: string[]) => ({
-    entity,
-    components: {},
-    has: { 'g::Common': present.includes('Common'), 'g::Rare': present.includes('Rare') },
-  })
   const registry = {
     'g::Common': { typePath: 'g::Common', shortPath: 'Common', kind: 'Struct' },
     'g::Rare': { typePath: 'g::Rare', shortPath: 'Rare', kind: 'Struct' },
   }
+  const holders = (common: string[], rare: string[] = []) =>
+    new Map([
+      ['g::Common', common],
+      ['g::Rare', rare],
+    ])
 
   test('labels an entity by its rarest component', () => {
-    const { labels } = categorize([row(1, 'Common'), row(2, 'Common', 'Rare'), row(3, 'Common')], registry)
+    const { labels } = categorize(['1', '2', '3'], holders(['1', '2', '3'], ['2']), registry)
 
     expect(labels.get('1')).toBe('Common')
     expect(labels.get('2')).toBe('Rare')
   })
 
+  test('breaks a tie between equally rare components by type path', () => {
+    const { labels } = categorize(['1'], holders(['1'], ['1']), registry)
+
+    expect(labels.get('1')).toBe('Common')
+  })
+
   test('uses Other for entities with no app components', () => {
-    expect(categorize([row(1)], registry).labels.get('1')).toBe(OTHER_CATEGORY)
+    expect(categorize(['1'], holders([]), registry).labels.get('1')).toBe(OTHER_CATEGORY)
+  })
+
+  test('counts only plotted entities when ranking rarity', () => {
+    // Off the map Rare is common, but on it Rare is the rarer of the two.
+    const { labels } = categorize(['1', '2'], holders(['1', '2'], ['2', '7', '8', '9']), registry)
+
+    expect(labels.get('2')).toBe('Rare')
+    expect(labels.has('7')).toBe(false)
   })
 
   test('builds a legend, largest first with Other last', () => {
-    const { legend } = categorize([row(1), row(2, 'Common'), row(3, 'Common'), row(4, 'Common', 'Rare')], registry)
+    const { legend } = categorize(['1', '2', '3', '4'], holders(['2', '3', '4'], ['4']), registry)
 
     expect(legend).toEqual([
       { label: 'Common', count: 2 },
@@ -243,12 +257,18 @@ describe('categorize', () => {
     ])
   })
 
-  test('folds types past the colour limit into Other', () => {
-    const types = Array.from({ length: 9 }, (_, i) => `g::T${i}`)
-    const rows = types.map((type, i) => ({ entity: i, components: {}, has: { [type]: true } }))
+  test('orders types with the same count by name', () => {
+    const { legend } = categorize(['1', '2'], holders(['2'], ['1']), registry)
 
-    expect(categorize(rows, {}).legend.map(({ label }) => label)).toHaveLength(8)
-    expect(categorize(rows, {}).legend.at(-1)?.label).toBe(OTHER_CATEGORY)
+    expect(legend.map(({ label }) => label)).toEqual(['Common', 'Rare'])
+  })
+
+  test('folds types past the colour limit into Other', () => {
+    const types = new Map(Array.from({ length: 9 }, (_, i) => [`g::T${i}`, [String(i)]]))
+    const plotted = [...types.values()].flat()
+
+    expect(categorize(plotted, types, {}).legend.map(({ label }) => label)).toHaveLength(8)
+    expect(categorize(plotted, types, {}).legend.at(-1)?.label).toBe(OTHER_CATEGORY)
   })
 })
 

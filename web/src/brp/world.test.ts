@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { BrpError, type BrpClient, type CallResult } from './client'
 import {
+  countEntities,
   connect,
   despawnEntity,
   describeAddError,
@@ -18,6 +19,7 @@ import {
   longestNameChars,
   parseEntityJson,
   parseEntityLabel,
+  queriesInFlight,
   spawnComponents,
   writeValue,
 } from './world'
@@ -116,6 +118,44 @@ describe('listEntities', () => {
 
     expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
     expect(calls).toBe(3)
+  })
+})
+
+describe('queriesInFlight', () => {
+  test('sends a small world all at once, and a large one a few at a time', () => {
+    expect(queriesInFlight(1000)).toBe(150)
+    expect(queriesInFlight(50_000)).toBe(3)
+    expect(queriesInFlight(1_000_000)).toBe(3)
+    expect(queriesInFlight(0)).toBeGreaterThan(3)
+  })
+})
+
+describe('countEntities', () => {
+  const IS_RESOURCE = 'bevy_ecs::resource::IsResource'
+  const registry = {
+    'game::Health': { typePath: 'game::Health', shortPath: 'Health', kind: 'Struct', reflectTypes: ['Component'] },
+  }
+  const rows = (...ids: number[]) => ids.map((entity) => ({ entity, components: {} }))
+
+  /** Entities 1 to 5, where 3 holds a resource and 3 and 4 have no registered component. */
+  function client(resources: unknown = rows(3)) {
+    const fake = fakeClient({})
+    fake.call = async <T,>(_method: string, params?: unknown) => {
+      const filter = (params as { filter?: { with?: string[]; without?: string[] } }).filter
+      const result = filter?.with?.includes(IS_RESOURCE) ? resources : filter?.without ? rows(3, 4) : rows(1, 2, 3, 4, 5)
+      if (result instanceof Error) throw result
+      return result as T
+    }
+    return fake
+  }
+
+  test("counts Bevy's entities once, even when they're both resources and hidden", async () => {
+    expect(await countEntities(client(), registry)).toEqual({ total: 5, engine: 2 })
+  })
+
+  test('still counts when the app has no IsResource', async () => {
+    const missing = new BrpError(-23402, 'Unknown component type: `bevy_ecs::resource::IsResource`')
+    expect(await countEntities(client(missing), registry)).toEqual({ total: 5, engine: 2 })
   })
 })
 

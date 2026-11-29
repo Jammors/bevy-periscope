@@ -108,6 +108,32 @@ export async function listEntities(client: BrpClient, registry: Registry): Promi
   })
 }
 
+/**
+ * How many queries that each return up to every entity to send at once. BRP answers all the
+ * waiting ones in one frame, and each costs about as much as the entities it returns. At
+ * 50,000 entities, Home's 30 counts sent at once paused the app for 240ms, and three at a
+ * time for 100ms, in the same time overall. A small world sends them all at once, since
+ * waiting a frame for each few would only be slower.
+ */
+export function queriesInFlight(entities: number) {
+  return Math.max(3, Math.floor(150_000 / Math.max(entities, 1)))
+}
+
+/**
+ * Counts every entity, and those that are Bevy's own, which `listEntities` marks with
+ * `engine`. It reads only IDs, so at 50,000 entities it takes a quarter of the time.
+ */
+export async function countEntities(client: BrpClient, registry: Registry) {
+  const without = componentTypes(registry).map(({ typePath }) => typePath)
+  const [rows, resources, hidden] = await Promise.all([
+    client.call<QueryRow[]>('world.query', { data: {} }),
+    client.call<QueryRow[]>('world.query', { data: {}, filter: { with: [IS_RESOURCE] } }).catch(() => []),
+    client.call<QueryRow[]>('world.query', { data: {}, filter: { without } }).catch(() => []),
+  ])
+  const engine = new Set([...resources, ...hidden].map(({ entity }) => String(entity)))
+  return { total: rows.length, engine: engine.size }
+}
+
 /** Lists only entities with a parent or children, which keeps large worlds cheap. */
 export async function listHierarchy(client: BrpClient): Promise<HierarchyRow[]> {
   const data = { option: [NAME_COMPONENT, CHILD_OF_COMPONENT] }

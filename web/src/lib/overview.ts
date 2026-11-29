@@ -1,5 +1,5 @@
 import type { BrpClient } from '@/brp/client'
-import { findResources, listEntities, type QueryRow } from '@/brp/world'
+import { countEntities, findResources, type QueryRow, queriesInFlight } from '@/brp/world'
 import type { SavedQuery } from '@/lib/savedQueries'
 import { needsAllValues } from '@/query/model'
 import { listMatches } from '@/query/run'
@@ -65,9 +65,9 @@ export async function loadOverview(
   // The counts wait for the totals. BRP answers every request waiting in a frame within that
   // frame, so sent together, the totals came back no sooner than the last count.
   await Promise.all([
-    listEntities(client, registry).then((entities) => {
-      overview.yours = entities.filter(({ engine }) => engine === undefined).length
-      overview.bevys = entities.length - overview.yours
+    countEntities(client, registry).then(({ total, engine }) => {
+      overview.yours = total - engine
+      overview.bevys = engine
       report()
     }),
     findResources(client).then(({ present }) => {
@@ -87,6 +87,7 @@ export async function loadOverview(
         })
         report()
       },
+      queriesInFlight((overview.yours ?? 0) + (overview.bevys ?? 0)),
     ),
     Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
       (lists) => {

@@ -22,14 +22,14 @@ export function useEntityTypes(
     const request = ++latest.current
     let next: Loaded
     try {
-      next = { component, types: await listEntityTypes(client, registry, component, filter) }
+      next = { component, types: await listEntityTypes(client, registry, component, filter, count) }
     } catch (caught) {
       next = { component, error: caught instanceof Error ? caught.message : String(caught) }
     }
     if (request === latest.current) {
       setLoaded(next)
     }
-  }, [client, component, registry, filter])
+  }, [client, component, registry, filter, count])
 
   useEffect(() => {
     if (count > 0 && count <= AUTO_TYPE_LIMIT) {
