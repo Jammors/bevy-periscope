@@ -317,6 +317,8 @@ test('edits a component from the keyboard, starting in the table', async ({ page
   await search.fill('Unit')
   await search.press('ArrowDown')
   const row = page.getByRole('row', { name: /Unit \d+/ }).first()
+  // The tab loads as it opens, so focus reaches the row once it has loaded.
+  await expect(row).toBeFocused()
 
   // Enter opens the row, and Enter again moves into its inspector.
   await page.keyboard.press('Enter')
