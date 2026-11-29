@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { BrpClient } from '@/brp/client'
+import type { BrpClient, CallResult } from '@/brp/client'
+import type { QueryRow } from '@/brp/world'
 import {
   bestPlane,
   categorize,
@@ -272,7 +273,10 @@ function recordingClient(): BrpClient & { params: unknown[] } {
       params.push(methodParams)
       return [] as T
     },
-    callAll: async () => [],
+    callAll: async <T,>(_method: string, paramsList: unknown[]) => {
+      params.push(...paramsList)
+      return paramsList.map(() => ({ ok: true, value: [] }) as CallResult<T>)
+    },
     watch: async () => {},
   }
 }
@@ -295,10 +299,14 @@ describe('entity filters', () => {
 
   test('narrow the types too, so the legend counts what is shown', async () => {
     const client = recordingClient()
-    await listEntityTypes(client, {}, source.component, filter)
-    expect(client.params[0]).toMatchObject({
-      filter: { with: ['g::Position', 'g::Unit'], without: ['g::Dead'] },
-    })
+    const registry = {
+      'g::Boss': { typePath: 'g::Boss', shortPath: 'Boss', kind: 'Struct', reflectTypes: ['Component'] },
+    }
+    await listEntityTypes(client, registry, source.component, filter)
+    expect(client.params).toEqual([
+      { data: {}, filter: { with: ['g::Position', 'g::Unit'], without: ['g::Dead'] } },
+      { data: {}, filter: { with: ['g::Position', 'g::Boss', 'g::Unit'], without: ['g::Dead'] } },
+    ])
   })
 
   test('round-trip through the URL', () => {
@@ -349,5 +357,49 @@ describe('emptyReason', () => {
     expect(emptyReason(0, 0, NO_FILTER)).toBe('none')
     expect(emptyReason(4, 2, NO_FILTER)).toBe('none')
     expect(hiddenMessage('none')).toBeUndefined()
+  })
+})
+
+describe('listEntityTypes', () => {
+  const component = (typePath: string) => ({ typePath, shortPath: typePath.split('::')[1], kind: 'Struct', reflectTypes: ['Component'] })
+  const registry = { 'g::Common': component('g::Common'), 'g::Rare': component('g::Rare') }
+  /** Entities 1 to 4 have a position. All but 4 have Common, and 2 has Rare too. 9 has no position. */
+  const holders: Record<string, number[]> = { 'g::Common': [1, 2, 3, 9], 'g::Rare': [2] }
+
+  function client(failing?: string): BrpClient & { params: unknown[] } {
+    const params: unknown[] = []
+    return {
+      params,
+      call: async () => { throw new Error('unused') },
+      callAll: async <T,>(_method: string, paramsList: unknown[]) =>
+        paramsList.map((item) => {
+          params.push(item)
+          const [, type] = (item as { filter: { with: string[] } }).filter.with
+          if (failing && type === failing) return { ok: false, error: new Error('rejected') } as CallResult<T>
+          const ids = type ? holders[type] : [1, 2, 3, 4]
+          return { ok: true, value: ids.map((entity): QueryRow => ({ entity, components: {} })) } as CallResult<T>
+        }),
+      watch: async () => {},
+    }
+  }
+
+  test('asks for each type separately, and only for entities with a position', async () => {
+    const fake = client()
+    await listEntityTypes(fake, registry, 'g::Position')
+    expect(fake.params).toEqual([
+      { data: {}, filter: { with: ['g::Position'], without: [] } },
+      { data: {}, filter: { with: ['g::Position', 'g::Common'], without: [] } },
+      { data: {}, filter: { with: ['g::Position', 'g::Rare'], without: [] } },
+    ])
+  })
+
+  test('labels each plotted entity by its rarest type', async () => {
+    const { labels } = await listEntityTypes(client(), registry, 'g::Position')
+    expect(Object.fromEntries(labels)).toEqual({ '1': 'Common', '2': 'Rare', '3': 'Common', '4': OTHER_CATEGORY })
+  })
+
+  test('leaves out a type BRP rejects, rather than failing the legend', async () => {
+    const { labels } = await listEntityTypes(client('g::Rare'), registry, 'g::Position')
+    expect(labels.get('2')).toBe('Common')
   })
 })
