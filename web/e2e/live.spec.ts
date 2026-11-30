@@ -54,7 +54,10 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
   const before = await draft.inputValue()
   await expect(draft).not.toHaveValue(before)
 
-  await draft.fill('1.5')
+  // Selected and typed over as a person would. fill selects and inserts in one go, so a live
+  // update landing between the two, before the browser reports the selection, appends to it.
+  await draft.press('ControlOrMeta+A')
+  await page.keyboard.type('1.5')
   await page.waitForTimeout(400)
   await expect(draft).toHaveValue('1.5')
 })
