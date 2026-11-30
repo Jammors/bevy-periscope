@@ -1,7 +1,7 @@
 # Opens PRs for new versions of everything we use, so CI shows whether they
 # still work. Minor and patch bumps come in one PR per ecosystem, and major
-# versions each get their own, except for actions. Bevy is kept apart because a new Bevy version
-# usually means porting the fixture.
+# versions each get their own, except for actions. Bevy is kept apart because
+# a new Bevy version usually means porting the fixture.
 #
 # The cooldown waits a week after a release before opening a PR, since a
 # compromised package is usually pulled within days.
