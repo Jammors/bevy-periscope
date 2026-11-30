@@ -40,6 +40,11 @@ type Plan = { parts: Part[]; shares: number[]; total: number; samples: number }
 
 const surveys = new WeakMap<BrpClient, Map<string, Survey>>()
 const plans = new WeakMap<BrpClient, Map<string, Plan>>()
+/** IDs a caller has just read, by `matchKey`, with when they were read. */
+const remembered = new WeakMap<BrpClient, Map<string, { ids: QueryRow[]; at: number }>>()
+
+/** How long remembered IDs stand in for reading them again. */
+export const REMEMBER_MS = 5_000
 
 function cacheFor<T>(caches: WeakMap<BrpClient, Map<string, T>>, client: BrpClient) {
   let map = caches.get(client)
@@ -162,6 +167,28 @@ function matchKey(params: QueryParams) {
   return JSON.stringify({ with: required(params), without: (params.filter?.without ?? []).toSorted() })
 }
 
+/**
+ * Keeps the IDs of the entities `params` matches, just read by the caller, so the next survey
+ * of the same entities uses them instead of reading them again. On a large world that read
+ * returns megabytes. They're used once, and only within `REMEMBER_MS`.
+ */
+export function rememberMatching(client: BrpClient, params: QueryParams, ids: QueryRow[]) {
+  const cache = cacheFor(remembered, client)
+  const now = Date.now()
+  for (const [key, { at }] of cache) {
+    if (now - at >= REMEMBER_MS) cache.delete(key)
+  }
+  cache.set(matchKey(params), { ids, at: now })
+}
+
+/** Remembered IDs for `key`, if still fresh, which can then not be taken again. */
+function takeRemembered(client: BrpClient, key: string) {
+  const cache = cacheFor(remembered, client)
+  const entry = cache.get(key)
+  cache.delete(key)
+  return entry && Date.now() - entry.at < REMEMBER_MS ? entry.ids : undefined
+}
+
 /** Counts the matching entities, and on a large world samples a few of them. */
 async function survey(client: BrpClient, registry: Registry, params: QueryParams): Promise<Survey> {
   const cache = cacheFor(surveys, client)
@@ -170,10 +197,12 @@ async function survey(client: BrpClient, registry: Registry, params: QueryParams
   if (cached) return cached
   const needed = required(params)
   // Only IDs, which costs the app about a seventh of reading values.
-  const ids = await client.call<QueryRow[]>('world.query', {
-    data: {},
-    filter: { with: needed, without: params.filter?.without ?? [] },
-  })
+  const ids =
+    takeRemembered(client, key) ??
+    (await client.call<QueryRow[]>('world.query', {
+      data: {},
+      filter: { with: needed, without: params.filter?.without ?? [] },
+    }))
   let samples: string[][] = []
   if (ids.length > SPLIT_ROWS) {
     const count = Math.min(MAX_PARTS, Math.ceil(ids.length / ROWS_PER_PART))

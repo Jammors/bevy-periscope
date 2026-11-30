@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
 import { BrpError } from '@/brp/client'
 import {
@@ -10,6 +10,8 @@ import {
   queryInParts,
   readEach,
   readInParts,
+  REMEMBER_MS,
+  rememberMatching,
   ROWS_PER_PART,
   SPLIT_ROWS,
 } from '@/brp/parts'
@@ -272,5 +274,37 @@ describe('readEach', () => {
       callAll(method, list, (result, index) => onResult?.(index === 0 ? { ok: false, error: new BrpError(-1, 'no') } : result, index), inFlight)
     const results = await readEach(client, registry, { data: {} }, ['game::A', 'game::P'])
     expect(results).toEqual([{ ok: false }, { ok: true, ids: expect.any(Array), lacking: false }])
+  })
+})
+
+describe('rememberMatching', () => {
+  /** The ID reads a survey of entities with game::A sends: those are the only unfiltered `with` reads. */
+  const idReads = (queries: { with?: string[]; without?: string[] }[]) =>
+    queries.filter((filter) => filter.with?.join() === 'game::A' && filter.without?.length === 0)
+
+  test('lets the next survey of the same entities use IDs just read, once', async () => {
+    const { client, queries } = fakeWorld(10)
+    const params = { data: {}, filter: { with: ['game::A'] } }
+    rememberMatching(client, params, await client.call<QueryRow[]>('world.query', params))
+    queries.length = 0
+
+    // Asks for values too, but matches the same entities.
+    await readInParts(client, registry, { data: { components: ['game::A'] } })
+    expect(idReads(queries)).toHaveLength(0)
+  })
+
+  test('reads them again once they are too old', async () => {
+    const { client, queries } = fakeWorld(10)
+    const params = { data: {}, filter: { with: ['game::A'] } }
+    const start = Date.now()
+    rememberMatching(client, params, await client.call<QueryRow[]>('world.query', params))
+    queries.length = 0
+    setSystemTime(start + REMEMBER_MS + 1)
+    try {
+      await readInParts(client, registry, params)
+    } finally {
+      setSystemTime()
+    }
+    expect(idReads(queries)).toHaveLength(1)
   })
 })

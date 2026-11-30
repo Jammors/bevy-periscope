@@ -1,4 +1,5 @@
 import type { BrpClient } from '@/brp/client'
+import { rememberMatching } from '@/brp/parts'
 import type { EntityId, QueryRow } from '@/brp/world'
 import {
   type DetectedSource,
@@ -189,6 +190,11 @@ export async function detectGeoSources(client: BrpClient, registry: Registry): P
     undefined,
     1,
   )
+  // The globe then reads the one it picks, whose survey can use these IDs.
+  candidates.forEach((component, i) => {
+    const result = holders[i]
+    if (result.ok) rememberMatching(client, { data: {}, filter: { with: [component] } }, result.value)
+  })
   const held = candidates.flatMap((component, i) => {
     const result = holders[i]
     return result.ok && result.value.length > 0

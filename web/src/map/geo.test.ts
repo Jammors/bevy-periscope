@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
+import { countMatching } from '@/brp/parts'
 import { DEFAULT_SOURCE } from '@/map/positionSource'
 import {
   detectGeoSources,
@@ -338,6 +339,13 @@ describe('detectGeoSources', () => {
       { component: 'g::GeoPoint', path: '', count: 5 },
       { component: 'g::Site', path: 'location', count: 2 },
     ])
+  })
+
+  test('leaves each candidate\'s holders for the read that follows, so it needn\'t read them again', async () => {
+    const { fake } = client()
+    await detectGeoSources(fake, registry as never)
+    // The fake's single calls throw, so this can only count from the remembered IDs.
+    expect(await countMatching(fake, registry as never, { data: { components: ['g::GeoPoint'] } })).toBe(5)
   })
 
   test('asks only about the candidates, and reads one value of each', async () => {
