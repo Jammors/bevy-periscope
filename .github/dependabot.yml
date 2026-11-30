@@ -1,0 +1,42 @@
+# Opens PRs for new versions of everything we use, so CI shows whether they
+# still work. Minor and patch bumps come in one PR per ecosystem, and major
+# versions each get their own. Bevy is kept apart because a new Bevy version
+# usually means porting the fixture.
+#
+# The cooldown waits a week after a release before opening a PR, since a
+# compromised package is usually pulled within days.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      web:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /fixture
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # Matched first, so Bevy never joins the fixture group below.
+      bevy:
+        patterns: [bevy]
+      fixture:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
