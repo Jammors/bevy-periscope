@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -43,7 +44,7 @@ test('plots real coordinates on a globe', async ({ page }) => {
   await openGlobe(page)
 
   // Picks the coordinates over the Transforms that nearly every entity has.
-  await expect(page.getByLabel('Coordinates from')).toHaveValue(/GeoPosition\|$/)
+  await expect(page.getByLabel('Coordinates from')).toHaveText('GeoPosition')
   await expect(page.getByText('Plotted', { exact: true }).filter({ visible: true }).locator('..')).toContainText(/\d{3}/)
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
 })
@@ -100,7 +101,7 @@ test('filters the globe by component, and hides types from the legend', async ({
     page.getByRole('button', { name: new RegExp(`^${label}\\s*\\d`) }).filter({ visible: true })
   await expect(legend('Axis')).toBeVisible()
 
-  await page.getByLabel('Filter by').filter({ visible: true }).selectOption('without')
+  await choose(page.getByLabel('Filter by').filter({ visible: true }), 'Without')
   await page.getByRole('combobox', { name: 'Filter component' }).filter({ visible: true }).fill('Axis')
   await page.getByRole('option', { name: 'Axis', exact: true }).click()
 
@@ -128,12 +129,12 @@ test('names a point on the globe when hovering it', async ({ page }) => {
 test('keeps the Globe usable with a custom source', async ({ page }) => {
   await openGlobe(page)
 
-  await page.getByLabel('Coordinates from').selectOption({ label: 'Custom…' })
+  await choose(page.getByLabel('Coordinates from'), 'Custom…')
   await page.getByLabel('Position component').filter({ visible: true }).fill('Site')
   await page.getByLabel('Position field').filter({ visible: true }).fill('location')
   await page.getByRole('button', { name: 'Use position' }).filter({ visible: true }).click()
 
-  await expect(page.getByLabel('Coordinates from')).toHaveValue(/Site\|location$/)
+  await expect(page.getByLabel('Coordinates from')).toHaveText('Site.location')
   await expect(page.getByText(/^[1-9]\d* entities on the globe$/)).toBeVisible()
 })
 

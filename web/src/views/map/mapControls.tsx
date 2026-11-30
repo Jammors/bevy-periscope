@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Dropdown } from '@/components/Dropdown'
 import { categoryColor } from '@/map/drawSpatial'
 import { type PositionSource, sourceKey, sourceLabel } from '@/map/positionSource'
 import {
@@ -23,6 +23,7 @@ import { type Registry, resolveComponent } from '@/schema/registry'
 import { LoadingText } from '@/components/Loading'
 
 const CUSTOM_SOURCE = 'custom'
+const FINDING = 'finding'
 
 /** Says a large world was read only up to its budget, with a way to read the rest. */
 export function BudgetBanner({ shown, total, onLoadAll }: { shown: number; total: number; onLoadAll: () => void }) {
@@ -76,31 +77,24 @@ export function SourceSelect(props: SourceSelectProps) {
   )
 
   return (
-    <NativeSelect
+    <Dropdown
       aria-label={label}
       value={customOpen ? CUSTOM_SOURCE : value ? sourceKey(value) : ''}
       onFocus={onFocus}
-      onChange={({ target }) => {
-        if (target.value === CUSTOM_SOURCE) {
+      onValueChange={(next) => {
+        if (next === CUSTOM_SOURCE) {
           onCustom()
           return
         }
-        const [component, path] = target.value.split('|')
+        const [component, path] = next.split('|')
         onChoose({ component, path })
       }}
-    >
-      {sources.map((option) => (
-        <NativeSelectOption key={sourceKey(option)} value={sourceKey(option)}>
-          {sourceLabel(connection.registry, option)}
-        </NativeSelectOption>
-      ))}
-      {finding && (
-        <NativeSelectOption value="" disabled>
-          Looking for sources…
-        </NativeSelectOption>
-      )}
-      <NativeSelectOption value={CUSTOM_SOURCE}>Custom…</NativeSelectOption>
-    </NativeSelect>
+      options={[
+        ...sources.map((option) => ({ value: sourceKey(option), label: sourceLabel(connection.registry, option) })),
+        ...(finding ? [{ value: FINDING, label: 'Looking for sources…', disabled: true }] : []),
+        { value: CUSTOM_SOURCE, label: 'Custom…' },
+      ]}
+    />
   )
 }
 
@@ -194,15 +188,16 @@ export function EntityFilterBar({ registry, filter, onChange }: EntityFilterBarP
         query={{ ...EMPTY_QUERY, with: filter.with, without: filter.without }}
         onChange={(query) => onChange({ with: query.with, without: query.without })}
       />
-      <NativeSelect
+      <Dropdown
         aria-label="Filter by"
         size="sm"
         value={list}
-        onChange={(event) => setList(event.target.value as keyof EntityFilter)}
-      >
-        <NativeSelectOption value="with">With</NativeSelectOption>
-        <NativeSelectOption value="without">Without</NativeSelectOption>
-      </NativeSelect>
+        onValueChange={(next) => setList(next as keyof EntityFilter)}
+        options={[
+          { value: 'with', label: 'With' },
+          { value: 'without', label: 'Without' },
+        ]}
+      />
       <ComponentPicker
         label="Filter component"
         className="max-w-72 min-w-48 flex-1"

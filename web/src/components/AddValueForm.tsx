@@ -1,11 +1,11 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { parseJson, stringifyJson } from '@/brp/json'
 import type { EntitySummary } from '@/brp/world'
+import { Dropdown } from '@/components/Dropdown'
 import { EntityField } from '@/components/EntityField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { type EntityField as EntityFieldAt, getAt, setAt } from '@/schema/edit'
 
@@ -53,7 +53,6 @@ export function AddValueForm(props: AddValueFormProps) {
   // Typing a type that isn't listed, after picking "other" from the dropdown.
   const [typing, setTyping] = useState(false)
   const typePath = resolve(text)
-  const groups = [...new Set(options.map(({ group }) => group ?? ''))]
 
   function choose(next: string) {
     setText(next)
@@ -92,40 +91,25 @@ export function AddValueForm(props: AddValueFormProps) {
     <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
       <Label htmlFor={id}>{label}</Label>
       {dropdown ? (
-        <NativeSelect
+        <Dropdown
           id={id}
+          className="w-full"
+          placeholder={dropdown.placeholder}
           value={typing ? OTHER : options.some((option) => option.typePath === text) ? text : ''}
-          onChange={(event) => {
-            const next = event.target.value
+          onValueChange={(next) => {
             setTyping(next === OTHER)
             choose(next === OTHER ? '' : next)
           }}
-        >
-          <NativeSelectOption value="" disabled>
-            {dropdown.placeholder}
-          </NativeSelectOption>
-          {groups.map((group) => {
-            const items = options
-              .filter((option) => (option.group ?? '') === group)
-              .map((option) => (
-                <NativeSelectOption
-                  key={option.typePath}
-                  value={option.typePath}
-                  title={option.detail ?? option.typePath}
-                >
-                  {option.shortPath}
-                </NativeSelectOption>
-              ))
-            return group ? (
-              <NativeSelectOptGroup key={group} label={group}>
-                {items}
-              </NativeSelectOptGroup>
-            ) : (
-              items
-            )
-          })}
-          {dropdown.other && <NativeSelectOption value={OTHER}>{dropdown.other}</NativeSelectOption>}
-        </NativeSelect>
+          options={[
+            ...options.map((option) => ({
+              value: option.typePath,
+              label: option.shortPath,
+              group: option.group,
+              title: option.detail ?? option.typePath,
+            })),
+            ...(dropdown.other ? [{ value: OTHER, label: dropdown.other }] : []),
+          ]}
+        />
       ) : (
         <datalist id={`${id}-types`}>
           {options.map((option) => (

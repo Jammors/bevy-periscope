@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -30,10 +31,10 @@ async function field(scope: Locator, label: string) {
   return scope.getByRole('textbox', { name: label, exact: true })
 }
 
-/** Opens an enum's dropdown by clicking its box, and returns it. */
-async function variant(scope: Locator, label = 'Variant') {
-  await scope.getByRole('button', { name: label, exact: true }).click()
-  return scope.getByRole('combobox', { name: label, exact: true })
+/** Opens an enum's dropdown by clicking its box, which opens its list, and picks a variant. */
+async function pickVariant(scope: Locator, name: string) {
+  await scope.getByRole('button', { name: 'Variant', exact: true }).click()
+  await scope.page().getByRole('option', { name, exact: true }).click()
 }
 
 test('edits a number field, saving on Enter', async ({ page }) => {
@@ -171,7 +172,7 @@ test('changes an enum variant from a dropdown, then its data', async ({ page }) 
   await inspect(page, 'Faction')
   const faction = card(page, 'Faction')
 
-  await (await variant(faction)).selectOption('Axis')
+  await pickVariant(faction, 'Axis')
   await (await field(faction, '0')).fill('Orcs')
   await page.keyboard.press('Enter')
 
@@ -183,7 +184,7 @@ test('changes a resource enum from a dropdown', async ({ page }) => {
   await page.getByRole('row', { name: /^Difficulty/ }).click()
   const difficulty = card(page, 'Difficulty')
 
-  await (await variant(difficulty)).selectOption('Easy')
+  await pickVariant(difficulty, 'Easy')
 
   await expect(difficulty.getByRole('button', { name: 'Variant' })).toContainText('Easy')
 })
@@ -192,10 +193,10 @@ test('learns renamed enum variants from the rejected write', async ({ page }) =>
   await inspect(page, 'Stance')
   const stance = card(page, 'Stance')
 
-  await (await variant(stance)).selectOption('Stunned')
+  await pickVariant(stance, 'Stunned')
   await expect(stance.getByRole('alert')).toContainText('renames its variants')
 
-  await stance.getByRole('combobox', { name: 'Variant' }).selectOption('stunned')
+  await choose(stance.getByRole('combobox', { name: 'Variant' }), 'stunned')
   await (await field(stance, '0')).fill('5')
   await page.keyboard.press('Enter')
 
@@ -306,7 +307,7 @@ test('edits a pinned value from the Watch panel', async ({ page }) => {
   await panel.getByRole('button', { name: 'Show watched values' }).click()
 
   await panel.getByRole('button', { name: 'Difficulty value' }).click()
-  await (await variant(panel)).selectOption('Easy')
+  await pickVariant(panel, 'Easy')
 
   await expect(panel.getByRole('button', { name: 'Variant' })).toContainText('Easy')
 })
@@ -373,6 +374,6 @@ test('the pencil turns edit mode on and off, and a click edits a value', async (
 
   // A click edits just that value, without edit mode.
   await inspector.getByRole('button', { name: 'Variant' }).click()
-  await expect(inspector.getByRole('combobox', { name: 'Variant' })).toBeFocused()
+  await expect(page.getByRole('listbox')).toBeVisible()
   await expect(pencil).toHaveAttribute('aria-pressed', 'false')
 })

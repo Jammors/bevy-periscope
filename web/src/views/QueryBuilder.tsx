@@ -5,7 +5,7 @@ import { QueryChips } from '@/components/QueryChips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Dropdown } from '@/components/Dropdown'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query } from '@/query/model'
 import { canSerialize, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
@@ -209,17 +209,13 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
             <span className="font-mono text-sm font-medium">{name}</span>
             <span className="text-text-tertiary">.</span>
             {fieldInput('Filter')}
-            <NativeSelect
+            <Dropdown
               aria-label="Filter operator"
+              className="min-w-16"
               value={operator}
-              onChange={(event) => setOperator(event.target.value as Operator)}
-            >
-              {OPERATORS.map((option) => (
-                <NativeSelectOption key={option} value={option}>
-                  {option}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={(next) => setOperator(next as Operator)}
+              options={OPERATORS.map((option) => ({ value: option, label: option }))}
+            />
             <Input
               aria-label="Filter value"
               className="w-32"
@@ -238,14 +234,15 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
             <span className="font-mono text-sm font-medium">{name}</span>
             <span className="text-text-tertiary">.</span>
             {fieldInput('Sort')}
-            <NativeSelect
+            <Dropdown
               aria-label="Sort direction"
               value={descending ? 'descending' : 'ascending'}
-              onChange={(event) => setDescending(event.target.value === 'descending')}
-            >
-              <NativeSelectOption value="ascending">Ascending</NativeSelectOption>
-              <NativeSelectOption value="descending">Descending</NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(next) => setDescending(next === 'descending')}
+              options={[
+                { value: 'ascending', label: 'Ascending' },
+                { value: 'descending', label: 'Descending' },
+              ]}
+            />
             <Button type="button" size="sm" onClick={() => setSort(picked)}>
               Sort by this
             </Button>

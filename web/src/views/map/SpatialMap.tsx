@@ -19,7 +19,7 @@ import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Dropdown } from '@/components/Dropdown'
 import { useTheme } from '@/lib/theme'
 import { LIVE_MS, useLive } from '@/lib/useLive'
 import { useLoad } from '@/lib/useLoad'
@@ -365,17 +365,18 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
             onFocus={() => setPicking(true)}
             finding={picking && detected.status === 'loading'}
           />
-          <NativeSelect
+          <Dropdown
             aria-label="Plane"
             value={plane}
-            onChange={(event) => {
-              setPlane(event.target.value as Plane)
+            onValueChange={(next) => {
+              setPlane(next as Plane)
               setViewOverride(undefined)
             }}
-          >
-            <NativeSelectOption value="xy">XY plane</NativeSelectOption>
-            <NativeSelectOption value="xz">XZ plane</NativeSelectOption>
-          </NativeSelect>
+            options={[
+              { value: 'xy', label: 'XY plane' },
+              { value: 'xz', label: 'XZ plane' },
+            ]}
+          />
           <LiveToggle
             live={live.intervalMs > 0}
             running={active}

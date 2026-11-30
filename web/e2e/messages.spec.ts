@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -32,7 +33,7 @@ test('lists each message with the systems that write and read it', async ({ page
 test('starts the form with the message clicked in the list, and keeps it in the link', async ({ page }) => {
   await page.getByRole('row').filter({ hasText: /^Announcement/ }).click()
 
-  await expect(page.getByLabel('Write message', { exact: true })).toHaveValue(/::Announcement$/)
+  await expect(page.getByLabel('Write message', { exact: true })).toHaveText('Announcement')
   await expect(page.getByRole('textbox', { name: 'Write message value' })).toHaveValue(/"text"/)
   await expect(page).toHaveURL(/#\/messages\?message=.*Announcement/)
 })
@@ -52,7 +53,7 @@ test('points from the Events tab to this one', async ({ page }) => {
 })
 
 test('writes a message that a system reads', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Announcement' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Announcement')
   await page.getByRole('textbox', { name: 'Write message value' }).fill('{ "text": "Hello from Periscope" }')
   await page.getByRole('button', { name: 'Write message' }).click()
   await expect(page.getByText('Wrote Announcement')).toBeVisible()
@@ -65,7 +66,7 @@ test('writes a message that a system reads', async ({ page }) => {
 
 
 test('explains a type that is not a message', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Another type…' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Another type…')
   await page.getByLabel('Write message type name').fill('periscope_fixture::Waypoint')
   await page.getByRole('button', { name: 'Write message' }).click()
   await expect(page.getByRole('alert')).toContainText("isn't registered as a message")
@@ -73,8 +74,8 @@ test('explains a type that is not a message', async ({ page }) => {
 
 
 test('lists the messages systems use, with who writes and reads them', async ({ page }) => {
-  const option = (name: string) =>
-    page.getByLabel('Write message', { exact: true }).locator('option', { hasText: new RegExp(`^${name}$`) })
+  await page.getByLabel('Write message', { exact: true }).click()
+  const option = (name: string) => page.getByRole('option', { name, exact: true })
 
   const orders = 'written by send_orders · read by audit_orders, fill_orders'
   await expect(option('TradeOrder')).toHaveAttribute('title', orders)
@@ -87,7 +88,7 @@ test('lists the messages systems use, with who writes and reads them', async ({ 
 
 
 test('writes an enum message that a system reads', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'SquadCommand' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'SquadCommand')
   await expect(page.getByText('No system writes it · read by follow_commands.')).toBeVisible()
   await page.getByRole('textbox', { name: 'Write message value' }).fill('{ "Say": "e2e says hello" }')
   await page.getByRole('button', { name: 'Write message' }).click()
@@ -98,7 +99,7 @@ test('writes an enum message that a system reads', async ({ page }) => {
 
 
 test('writes a message no system uses, typed by name', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Another type…' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Another type…')
   await page.getByLabel('Write message type name').fill('Orphan')
   await page.getByRole('textbox', { name: 'Write message value' }).fill('{ "note": "unheard" }')
   await page.getByRole('button', { name: 'Write message' }).click()
@@ -108,7 +109,7 @@ test('writes a message no system uses, typed by name', async ({ page }) => {
 
 
 test('explains a message without reflect(Message)', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Unreflected' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Unreflected')
   await page.getByRole('button', { name: 'Write message' }).click()
 
   await expect(page.getByRole('alert')).toContainText('add #[reflect(Message)]')
@@ -116,7 +117,7 @@ test('explains a message without reflect(Message)', async ({ page }) => {
 
 
 test('says what changed after a message its reader writes to', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Inquiry' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Inquiry')
   await page.getByRole('textbox', { name: 'Write message value' }).fill('{ "question": "anyone there?" }')
   await page.getByRole('button', { name: 'Write message' }).click()
 
@@ -132,7 +133,7 @@ test('says what changed after a message its reader writes to', async ({ page }) 
 
 
 test('says when no system reads a message', async ({ page }) => {
-  await page.getByLabel('Write message', { exact: true }).selectOption({ label: 'Beacon' })
+  await choose(page.getByLabel('Write message', { exact: true }), 'Beacon')
   await page.getByRole('button', { name: 'Write message' }).click()
 
   await expect(page.getByRole('status').filter({ hasText: 'Beacon' })).toHaveText(

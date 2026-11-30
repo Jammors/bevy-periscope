@@ -5,7 +5,7 @@ import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Dropdown } from '@/components/Dropdown'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
@@ -185,20 +185,15 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
             />
             <Label htmlFor="hide-engine">Hide Bevy systems</Label>
           </div>
-          <NativeSelect
+          <Dropdown
             aria-label="Schedule"
-            value={schedule ?? ''}
-            onChange={(event) => {
-              setChosen(event.target.value)
+            value={schedule}
+            onValueChange={(next) => {
+              setChosen(next)
               setSelected(undefined)
             }}
-          >
-            {labels.map((label) => (
-              <NativeSelectOption key={label} value={label}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            options={labels.map((label) => ({ value: label, label }))}
+          />
           <Button variant="outline" size="sm" onClick={graph.reload}>
             Refresh
           </Button>
@@ -274,15 +269,16 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           onChange={setSearch}
           className="max-w-72"
         />
-        <NativeSelect
+        <Dropdown
           aria-label="Show"
           value={access}
-          onChange={(event) => setAccess(event.target.value as AccessShown)}
-        >
-          <NativeSelectOption value="both">Reads and writes</NativeSelectOption>
-          <NativeSelectOption value="writes">Writes only</NativeSelectOption>
-          <NativeSelectOption value="reads">Reads only</NativeSelectOption>
-        </NativeSelect>
+          onValueChange={(next) => setAccess(next as AccessShown)}
+          options={[
+            { value: 'both', label: 'Reads and writes' },
+            { value: 'writes', label: 'Writes only' },
+            { value: 'reads', label: 'Reads only' },
+          ]}
+        />
         <div className="flex items-center gap-2">
           <Checkbox id="conflicts-only" checked={conflictsOnly} onCheckedChange={setConflictsOnly} />
           <Label htmlFor="conflicts-only">Conflicts only</Label>
