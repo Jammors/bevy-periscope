@@ -109,8 +109,12 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
 
   await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  await expect(page.getByText('Loading entities to find that name…')).toBeVisible()
+  await page.getByRole('button', { name: 'Trigger event' }).click()
+  await expect(page.getByRole('alert')).toHaveText(/^Still loading entities to find the name typed for victim\./)
   release()
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('bubbles an entity event up from a child picked by name', async ({ page }) => {

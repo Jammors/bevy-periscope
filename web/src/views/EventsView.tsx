@@ -326,6 +326,7 @@ function SendForms({ connection, types }: { connection: Connection; types: Event
             dropdown={{ placeholder: 'Choose an event' }}
             entityFields={fields}
             entities={entities}
+            entitiesLoading={entityList.status === 'loading'}
             resolve={(text) => resolveType(types, text)}
             template={template}
             keepValue

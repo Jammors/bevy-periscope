@@ -8,6 +8,8 @@ import { describeEntity, entityOption, resolveEntity } from '@/lib/entityPick'
 type EntityFieldProps = {
   label: string
   entities: EntitySummary[]
+  /** Whether `entities` is still loading, so a name that matches nothing may yet. */
+  loading?: boolean
   /** What the value holds now, usually a raw ID. */
   value: unknown
   onChange: (id: EntityId) => void
@@ -19,7 +21,7 @@ type EntityFieldProps = {
  * Picks an entity for a field by name or by ID, since the raw ID a value needs is rarely
  * something anyone knows. Suggestions read like `Unit 3 · 61v0`.
  */
-export function EntityField({ label, entities, value, onChange, onUnmatched }: EntityFieldProps) {
+export function EntityField({ label, entities, loading, value, onChange, onUnmatched }: EntityFieldProps) {
   const id = useId()
   // Unset until typed into, so it shows whatever the value holds.
   const [draft, setDraft] = useState<string>()
@@ -74,7 +76,9 @@ export function EntityField({ label, entities, value, onChange, onUnmatched }: E
         }}
       />
       {unmatched && (
-        <p className="text-xs text-text-secondary">No entity has that name. Pick one from the list.</p>
+        <p className="text-xs text-text-secondary">
+          {loading ? 'Loading entities to find that name…' : 'No entity has that name. Pick one from the list.'}
+        </p>
       )}
     </div>
   )

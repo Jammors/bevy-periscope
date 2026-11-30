@@ -32,6 +32,8 @@ type AddValueFormProps = {
   /** The chosen type's fields that hold an entity, each offered by name from `entities`. */
   entityFields?: (typePath: string) => EntityFieldAt[]
   entities?: EntitySummary[]
+  /** Whether `entities` is still loading. */
+  entitiesLoading?: boolean
   /** A type to start with chosen, its value filled in from the template. Change `key` to choose another. */
   initial?: string
 }
@@ -42,7 +44,7 @@ const OTHER = '\u0000other'
 export function AddValueForm(props: AddValueFormProps) {
   const { label, options, resolve, template, onAdd, onAdded, describeError, keepValue, describe, dropdown } =
     props
-  const { entityFields, entities = [] } = props
+  const { entityFields, entities = [], entitiesLoading } = props
   const id = useId()
   const [text, setText] = useState(props.initial ?? '')
   const [json, setJson] = useState(() => {
@@ -52,6 +54,8 @@ export function AddValueForm(props: AddValueFormProps) {
   const [error, setError] = useState<string>()
   // Entity fields whose text names no entity, which would send whatever the value held before.
   const [unmatched, setUnmatched] = useState<string[]>([])
+  // Said about those fields, and shown only while one of them still matches nothing.
+  const [unmatchedError, setUnmatchedError] = useState<string>()
   // Typing a type that isn't listed, after picking "other" from the dropdown.
   const [typing, setTyping] = useState(false)
   const typePath = resolve(text)
@@ -72,8 +76,15 @@ export function AddValueForm(props: AddValueFormProps) {
       setError(`Unknown type: ${text || '(empty)'}`)
       return
     }
+    setUnmatchedError(undefined)
     if (unmatched.length > 0) {
-      setError(`No entity has the name typed for ${unmatched.join(' and ')}. Pick one from the list.`)
+      const fields = unmatched.join(' and ')
+      setError(undefined)
+      setUnmatchedError(
+        entitiesLoading
+          ? `Still loading entities to find the name typed for ${fields}. Try again in a moment.`
+          : `No entity has the name typed for ${fields}. Pick one from the list.`,
+      )
       return
     }
     try {
@@ -157,6 +168,7 @@ export function AddValueForm(props: AddValueFormProps) {
             fields={entityFields?.(typePath) ?? []}
             typePath={typePath}
             entities={entities}
+            loading={entitiesLoading}
             json={json}
             onJsonChange={setJson}
             onUnmatched={setUnmatched}
@@ -174,9 +186,9 @@ export function AddValueForm(props: AddValueFormProps) {
           </div>
         </>
       )}
-      {error && (
+      {(error ?? (unmatched.length > 0 ? unmatchedError : undefined)) && (
         <p role="alert" className="text-xs break-all text-destructive">
-          {error}
+          {error ?? unmatchedError}
         </p>
       )}
     </form>
@@ -187,13 +199,14 @@ type EntityFieldsProps = {
   fields: EntityFieldAt[]
   typePath: string
   entities: EntitySummary[]
+  loading?: boolean
   json: string
   onJsonChange: (json: string) => void
   onUnmatched: (update: (labels: string[]) => string[]) => void
 }
 
 /** A field per entity the value holds, which writes the picked entity's ID into the JSON. */
-function EntityFields({ fields, typePath, entities, json, onJsonChange, onUnmatched }: EntityFieldsProps) {
+function EntityFields({ fields, typePath, entities, loading, json, onJsonChange, onUnmatched }: EntityFieldsProps) {
   const report = useCallback(
     (label: string, unmatched: boolean) =>
       onUnmatched((labels) => {
@@ -215,6 +228,7 @@ function EntityFields({ fields, typePath, entities, json, onJsonChange, onUnmatc
       key={`${typePath}:${field.label}`}
       label={field.label}
       entities={entities}
+      loading={loading}
       value={getAt(value, field.keys)}
       onChange={(id) => onJsonChange(stringifyJson(setAt(value, field.keys, id), 2))}
       onUnmatched={report}
