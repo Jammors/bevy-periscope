@@ -41,12 +41,12 @@ const VIEWS: { value: Tab; label: string; title: string }[] = [
   { value: 'home', label: 'Home', title: 'Your app at a glance.' },
   { value: 'entities', label: 'Entities', title: 'Every entity, as it runs.' },
   { value: 'resources', label: 'Resources', title: 'The state your systems share.' },
-  { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
-  { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
+  { value: 'types', label: 'Types', title: 'What each type is, and who uses it.' },
+  { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'events', label: 'Events', title: 'What happens, as it happens.' },
   { value: 'messages', label: 'Messages', title: 'What your systems send each other.' },
-  { value: 'types', label: 'Types', title: 'What each type is, and who uses it.' },
+  { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
 ]
 
 /** The views and everything they share, with what's open kept in the URL. */
@@ -104,8 +104,8 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     {
       '?': () => setShowShortcuts(true),
       a: () => setShowAsk((shown) => !shown),
-      // Home is 0, then the rest 1 to 8 in the order they're shown.
-      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
+      // Home is 0, then the rest 1 to 8 in the order the header shows them.
+      ...Object.fromEntries(TABS.map((value, i) => [String(i), () => go(value)])),
     },
     true,
   )

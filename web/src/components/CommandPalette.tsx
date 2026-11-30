@@ -40,7 +40,7 @@ import {
 } from '@/brp/world'
 import { spawnedMessage } from '@/components/SpawnFromJson'
 import { type FuzzyMatch, fuzzyMatch } from '@/lib/fuzzy'
-import { type Tab, useRoute } from '@/lib/route'
+import { type Tab, TABS, useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
 import { setTheme, useTheme } from '@/lib/theme'
 import { useToast } from '@/lib/toast'
@@ -129,12 +129,12 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
   { tab: 'home', label: 'Home', icon: House },
   { tab: 'entities', label: 'Entities', icon: Boxes },
   { tab: 'resources', label: 'Resources', icon: Database },
-  { tab: 'systems', label: 'Systems', icon: Workflow },
   { tab: 'query', label: 'Query', icon: ListFilter },
-  { tab: 'visualize', label: 'Visualize', icon: MapIcon },
+  { tab: 'types', label: 'Types', icon: Shapes },
+  { tab: 'systems', label: 'Systems', icon: Workflow },
   { tab: 'events', label: 'Events', icon: Radio },
   { tab: 'messages', label: 'Messages', icon: Mail },
-  { tab: 'types', label: 'Types', icon: Shapes },
+  { tab: 'visualize', label: 'Visualize', icon: MapIcon },
 ]
 
 const MODE_ICONS: Record<string, LucideIcon> = {
@@ -214,10 +214,9 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
         run: () => go('query', { q: encodeQuery(query) }),
       })
     }
-    TAB_ITEMS.forEach(({ tab, label, icon }, i) => {
-      // Home is 0, then the rest 1 to 6 in order, like the keys.
-      list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(i), run: () => go(tab) })
-    })
+    for (const { tab, label, icon } of TAB_ITEMS) {
+      list.push({ id: `tab:${tab}`, group: 'Go to', label, icon, shortcut: String(TABS.indexOf(tab)), run: () => go(tab) })
+    }
     for (const { id, label } of MODES) {
       list.push({
         id: `visualize:${id}`,

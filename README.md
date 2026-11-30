@@ -195,7 +195,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | --- | --- |
 | `Ctrl K` / `⌘K` | Search everything and run commands |
 | `0` | Home |
-| `1` – `8` | Entities, Resources, Systems, Query, Visualize, Events, Messages, Types |
+| `1` – `8` | The tabs in order: Entities, Resources, Query, Types, Systems, Events, Messages, Visualize |
 | `/` | Search the current page |
 | `r` | Refresh Home, Entities or Resources |
 | `w` | Show or hide the Watch sidebar |
