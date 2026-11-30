@@ -18,6 +18,8 @@ import {
   distanceKm,
   formatDistance,
   type LngLat,
+  detectGeoSources,
+  isGeoPick,
   measureLine,
   pickGeoSource,
   plotEntities,
@@ -161,17 +163,30 @@ setWorkerUrl(workerUrl)
 
 type MapViewProps = { connection: Connection; switcher: ReactNode; active: boolean }
 
+/** Stands in for a load that hasn't been asked for yet. */
+const waitForever = () => new Promise<never>(() => {})
+
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 /** The colour of each slot a point can be in, as `COLOR_SLOTS` counts them: the legend's, then Other. */
 const SLOT_COLORS = [...CATEGORY_COLORS, OTHER_COLOR]
 
 export function GlobeMap({ connection, switcher, active }: MapViewProps) {
   const { client, registry } = connection
-  const detect = useCallback(() => detectSources(client), [client])
-  const detected = useLoad(detect)
   const [chosen, setChosen] = useState(() => loadGlobeSource(connection.url))
-  const detecting = detected.status === 'loading' && !detected.data
-  const source = chosen ?? (detecting ? undefined : pickGeoSource(detected.data ?? []))
+  // Coordinates are looked for first in the components the registry gives geographic names.
+  // The full search reads every ID and a sample of entities, so it waits until the picker is
+  // opened, unless the first finds nothing.
+  const detectGeo = useCallback(() => detectGeoSources(client, registry), [client, registry])
+  const geo = useLoad(detectGeo)
+  const geoPick = geo.status === 'loading' ? undefined : pickGeoSource(geo.data ?? [])
+  const foundGeo = geoPick !== undefined && isGeoPick(geoPick)
+  const [picking, setPicking] = useState(false)
+  const detect = useCallback(() => detectSources(client), [client])
+  const detected = useLoad(picking || (geoPick !== undefined && !foundGeo) ? detect : waitForever)
+  const searching = geo.status === 'loading' || (!foundGeo && detected.status === 'loading' && !detected.data)
+  const detecting = !chosen && searching
+  const source =
+    chosen ?? (foundGeo ? geoPick : searching ? undefined : pickGeoSource(detected.data ?? []))
   const [filter, setFilter] = useEntityFilter(registry)
   // Read as Spatial reads, up to a budget, and only your entities on a large world, unless asked.
   const [loadAll, setLoadAll] = useState(false)
@@ -706,11 +721,12 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             connection={connection}
             label="Coordinates from"
             value={source}
-            options={[...(source ? [source] : []), ...(detected.data ?? [])]}
+            options={[...(source ? [source] : []), ...(geo.data ?? []), ...(detected.data ?? [])]}
             customOpen={customOpen}
             onChoose={chooseSource}
             onCustom={() => setCustomOpen(true)}
-            finding={detecting}
+            onFocus={() => setPicking(true)}
+            finding={detecting || (picking && detected.status === 'loading')}
           />
           <LiveToggle
             live={live.intervalMs > 0}

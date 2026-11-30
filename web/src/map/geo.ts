@@ -1,5 +1,16 @@
-import { type DetectedSource, DEFAULT_SOURCE, type PositionSource, type Vector3 } from '@/map/positionSource'
+import type { BrpClient } from '@/brp/client'
+import type { EntityId, QueryRow } from '@/brp/world'
+import {
+  type DetectedSource,
+  DEFAULT_SOURCE,
+  findPointPaths,
+  type PositionSource,
+  sourceKey,
+  type Vector3,
+} from '@/map/positionSource'
 import type { SpatialEntity } from '@/map/spatial'
+import { refName } from '@/schema/edit'
+import { componentTypes, isEngineCrate, type Registry } from '@/schema/registry'
 
 /** A source with one of these words in its name probably holds real coordinates. */
 const GEOGRAPHIC_WORDS = new Set([
@@ -122,6 +133,84 @@ export function pickGeoSource(detected: DetectedSource[]): PositionSource {
       ),
     ) ?? DEFAULT_SOURCE
   )
+}
+
+/** How deep into a component's fields to look for a geographic name, as `findPointPaths` looks. */
+const FIELD_DEPTH = 3
+
+const isGeographic = (name: string) => nameWords(name).some((word) => GEOGRAPHIC_WORDS.has(word))
+
+/** Whether a type, or a field within `depth` levels of it, has a geographic name. */
+function namesGeography(registry: Registry, typePath: string, depth: number, seen: Set<string>): boolean {
+  const type = registry[typePath]
+  if (!type || seen.has(typePath)) return false
+  seen.add(typePath)
+  if (isGeographic(type.shortPath)) return true
+  if (depth >= FIELD_DEPTH) return false
+  const fields = [
+    ...Object.entries(type.properties ?? {}),
+    ...(type.oneOf ?? []).flatMap((variant) => Object.entries(variant.properties ?? {})),
+  ]
+  return (
+    fields.some(([name]) => isGeographic(name)) ||
+    [...fields.map(([, ref]) => ref), ...(type.prefixItems ?? [])].some((ref) => {
+      const inner = refName(ref)
+      return inner !== undefined && namesGeography(registry, inner, depth + 1, seen)
+    })
+  )
+}
+
+/**
+ * The components that could hold coordinates by `pickGeoSource`'s rule: the app's own
+ * whose name, or the name of a field in them, has a geographic word. Taken from the registry
+ * alone. Bevy's own are left out: none holds coordinates, and `PointerLocation` and others
+ * only cost a request each.
+ */
+export function geoCandidates(registry: Registry) {
+  return componentTypes(registry)
+    .filter(({ typePath }) => !isEngineCrate(typePath.split('::')[0]))
+    .filter(({ typePath }) => namesGeography(registry, typePath, 0, new Set()))
+    .map(({ typePath }) => typePath)
+}
+
+/**
+ * Finds the position sources in the components `geoCandidates` names, each with how many
+ * entities hold it, most first. It reads only those components' holders, and one value of
+ * each, where `detectSources` reads every entity's ID and a sample of entities in full: at
+ * 250,000 entities that took about 3s, before the globe could read a single point.
+ */
+export async function detectGeoSources(client: BrpClient, registry: Registry): Promise<DetectedSource[]> {
+  const candidates = geoCandidates(registry)
+  if (candidates.length === 0) return []
+  // One at a time, since each can return most of the world.
+  const holders = await client.callAll<QueryRow[]>(
+    'world.query',
+    candidates.map((component) => ({ data: {}, filter: { with: [component] } })),
+    undefined,
+    1,
+  )
+  const held = candidates.flatMap((component, i) => {
+    const result = holders[i]
+    return result.ok && result.value.length > 0
+      ? [{ component, count: result.value.length, entity: result.value[0].entity as EntityId }]
+      : []
+  })
+  const values = await client.callAll<{ components: Record<string, unknown> }>(
+    'world.get_components',
+    held.map(({ component, entity }) => ({ entity, components: [component] })),
+  )
+  const found = held.flatMap(({ component, count }, i) => {
+    const value = values[i]
+    return value.ok
+      ? findPointPaths(value.value.components[component]).map((path) => ({ component, path, count }))
+      : []
+  })
+  return found.toSorted((a, b) => b.count - a.count || sourceKey(a).localeCompare(sourceKey(b)))
+}
+
+/** Whether `pickGeoSource` found a geographic source, rather than falling back to the default. */
+export function isGeoPick(source: PositionSource) {
+  return sourceKey(source) !== sourceKey(DEFAULT_SOURCE)
 }
 
 /**
