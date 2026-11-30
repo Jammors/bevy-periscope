@@ -317,12 +317,14 @@ bun run build
 
 Before the first browser test run, install Chromium with `bunx playwright install chromium`. The browser tests start their own fixture on port 15702, so stop any fixture you started yourself first. The Globe tests run last and on their own, because drawing WebGL without a GPU is CPU-heavy.
 
+CI runs lint, unit tests, build and the browser tests on pull requests that are ready for review, and on pushes to `main`. A change that only touches Markdown, the licences or the Dependabot config skips them.
+
 ### Bevy versions
 
 Periscope supports Bevy 0.20 and is tested against it. Bevy is still before 1.0 and changes often, so this is how new versions are handled:
 
 - Periscope doesn't depend on Bevy. It's one app that works with whatever connects over BRP. Where a Bevy version changes how BRP behaves, the code in `web/src/brp/` checks what the app supports and handles each version, instead of keeping a branch per version.
-- Dependabot checks every week for new versions of Bevy and our other dependencies, and opens a PR for each. Bevy gets its own PR, and CI runs on it, so a new release shows up as a passing or failing PR. A new minor version usually needs the fixture ported before it passes.
+- Dependabot checks every week for new versions of Bevy and our other dependencies, and opens PRs for them. Bevy gets its own PR, and CI runs on it, so a new release shows up as a passing or failing PR. A new minor version usually needs the fixture ported before it passes.
 - When the fixture moves to a new Bevy version, the previous fixture is kept frozen on a tag, and CI runs a core set of browser tests against it as well. The oldest version is dropped when Periscope stops supporting it.
 
 ### Benchmarks
