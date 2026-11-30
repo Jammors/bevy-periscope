@@ -192,6 +192,76 @@ async function survey(client: BrpClient, registry: Registry, params: QueryParams
   return result
 }
 
+/**
+ * About how many entity IDs to ask the app for in one frame. At 50,000 entities, a query
+ * returning every ID paused the app for about 22ms.
+ */
+export const IDS_PER_ROUND = 100_000
+
+/** Which entities have a component: those listed, or, when `lacking`, all but those listed. */
+export type EachResult = { ok: true; ids: EntityId[]; lacking: boolean } | { ok: false }
+
+/**
+ * Finds, for each of `components`, which of the entities `params` matches have it, reading
+ * only IDs. For a component the survey's sample says most of them have, it asks for those
+ * without it instead, so no reply holds more than about half of them. The queries go in
+ * rounds of about `IDS_PER_ROUND` expected IDs, smallest first, so the many components few
+ * entities have share a frame and large ones go alone. `onEach` hears each as it arrives.
+ */
+export async function readEach(
+  client: BrpClient,
+  registry: Registry,
+  params: QueryParams,
+  components: string[],
+  onEach?: (result: EachResult, index: number) => void,
+): Promise<EachResult[]> {
+  const { total, samples } = await survey(client, registry, params)
+  const base = { with: required(params), without: params.filter?.without ?? [] }
+  const plan = components.map((component) => {
+    if (samples.length === 0) {
+      // A small world isn't sampled, and each query may return any of it.
+      return { lacking: false, expected: total }
+    }
+    const share = samples.filter((sample) => sample.includes(component)).length / samples.length
+    const lacking = share > 0.5
+    // One in none of the samples is likely rare, though not certainly absent.
+    const floor = total / (2 * (samples.length + 1))
+    return { lacking, expected: Math.max(floor, (lacking ? 1 - share : share) * total) }
+  })
+  const queries = components.map((component, i) => ({
+    data: {},
+    filter: plan[i].lacking
+      ? { with: base.with, without: [...base.without, component] }
+      : { with: [...base.with, component], without: base.without },
+  }))
+
+  const results: EachResult[] = Array.from({ length: components.length })
+  const order = components.map((_, i) => i).sort((a, b) => plan[a].expected - plan[b].expected)
+  for (let start = 0; start < order.length; ) {
+    let end = start
+    let ids = 0
+    while (end < order.length && (end === start || ids + plan[order[end]].expected <= IDS_PER_ROUND)) {
+      ids += plan[order[end]].expected
+      end++
+    }
+    const round = order.slice(start, end)
+    await client.callAll<QueryRow[]>(
+      'world.query',
+      round.map((i) => queries[i]),
+      (reply, k) => {
+        const i = round[k]
+        results[i] = reply.ok
+          ? { ok: true, ids: reply.value.map(({ entity }) => entity), lacking: plan[i].lacking }
+          : { ok: false }
+        onEach?.(results[i], i)
+      },
+      round.length,
+    )
+    start = end
+  }
+  return results
+}
+
 /** How many entities a query matches, read once and kept, as `readInParts` uses. */
 export async function countMatching(client: BrpClient, registry: Registry, params: QueryParams) {
   return (await survey(client, registry, params)).total

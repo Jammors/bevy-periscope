@@ -2,11 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import type { BrpClient, CallResult } from '@/brp/client'
 import { BrpError } from '@/brp/client'
 import {
+  IDS_PER_ROUND,
   MAX_PARTS,
   MAX_SAMPLES,
   planOwnParts,
   planParts,
   queryInParts,
+  readEach,
   readInParts,
   ROWS_PER_PART,
   SPLIT_ROWS,
@@ -179,5 +181,84 @@ describe('readInParts', () => {
     const read = await readInParts(client, registry, { data: {} }, { own: ['game::A', 'game::B'] })
     expect(read.rows).toHaveLength(count / 2)
     expect(read.rows.every(({ entity }) => (entity as number) < count / 2)).toBe(true)
+  })
+})
+
+describe('readEach', () => {
+  /** How many of `results` each entity count comes to, given `count` entities in all. */
+  const counts = (results: Awaited<ReturnType<typeof readEach>>, count: number) =>
+    results.map((result) => (!result.ok ? undefined : result.lacking ? count - result.ids.length : result.ids.length))
+
+  test('lists the holders of each component on a small world', async () => {
+    const { client, queries } = fakeWorld(10)
+    const results = await readEach(client, registry, { data: {} }, ['game::A', 'game::P', 'game::B'])
+    expect(results.every((result) => result.ok && !result.lacking)).toBe(true)
+    expect(counts(results, 10)).toEqual([5, 10, 0])
+    // The ID read, then one query each.
+    expect(queries).toHaveLength(4)
+  })
+
+  test('asks for the entities without a component most of them have', async () => {
+    const count = SPLIT_ROWS * 4
+    const { client, queries } = fakeWorld(count, (i) => (i < count / 4 ? ['game::A', 'game::P'] : ['game::P']))
+    const results = await readEach(client, registry, { data: {} }, ['game::A', 'game::P'])
+    expect(results.map((result) => result.ok && result.lacking)).toEqual([false, true])
+    expect(counts(results, count)).toEqual([count / 4, count])
+    expect(queries).toContainEqual({ with: [], without: ['game::P'] })
+  })
+
+  test('keeps the query’s own filter', async () => {
+    const count = SPLIT_ROWS * 4
+    const { client, queries } = fakeWorld(count)
+    const results = await readEach(client, registry, { data: {}, filter: { with: ['game::P'], without: ['game::Z'] } }, [
+      'game::A',
+      'game::P',
+    ])
+    for (const filter of queries) {
+      expect(filter.with).toContain('game::P')
+      expect(filter.without).toContain('game::Z')
+    }
+    expect(counts(results, count)).toEqual([count / 2, count])
+  })
+
+  test('sends small queries together, smallest first, and large ones alone', async () => {
+    // A and B each on 40% of the world, C on one entity, which the sample won't find.
+    const count = 3 * IDS_PER_ROUND
+    const { client } = fakeWorld(count, (i) =>
+      i === 0 ? ['game::C', 'game::P'] : i < 0.4 * count ? ['game::A', 'game::P'] : i < 0.8 * count ? ['game::B', 'game::P'] : ['game::P'],
+    )
+    const rounds: string[][] = []
+    const callAll = client.callAll
+    client.callAll = async (method, list, onResult, inFlight) => {
+      if (method === 'world.query') {
+        rounds.push(
+          list.map((params) => {
+            const { filter } = params as { filter: { with: string[]; without: string[] } }
+            return filter.with[0] ?? `!${filter.without[0]}`
+          }),
+        )
+      }
+      return callAll(method, list, onResult, inFlight)
+    }
+    const heard: number[] = []
+    const results = await readEach(
+      client,
+      { ...(registry as object), 'game::C': { shortPath: 'C' } } as never,
+      { data: {} },
+      ['game::A', 'game::B', 'game::C', 'game::P'],
+      (_, index) => heard.push(index),
+    )
+    expect(rounds).toEqual([['game::C', '!game::P'], ['game::A'], ['game::B']])
+    expect(heard).toEqual([2, 3, 0, 1])
+    expect(counts(results, count)).toEqual([0.4 * count - 1, 0.4 * count, 1, count])
+  })
+
+  test('reports a query that fails, and still answers the rest', async () => {
+    const { client } = fakeWorld(10)
+    const callAll = client.callAll
+    client.callAll = async (method, list, onResult, inFlight) =>
+      callAll(method, list, (result, index) => onResult?.(index === 0 ? { ok: false, error: new BrpError(-1, 'no') } : result, index), inFlight)
+    const results = await readEach(client, registry, { data: {} }, ['game::A', 'game::P'])
+    expect(results).toEqual([{ ok: false }, { ok: true, ids: expect.any(Array), lacking: false }])
   })
 })
