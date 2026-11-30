@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useCallback, useId, useState } from 'react'
 import { parseJson, stringifyJson } from '@/brp/json'
 import type { EntitySummary } from '@/brp/world'
 import { EntityField } from '@/components/EntityField'
@@ -50,6 +50,8 @@ export function AddValueForm(props: AddValueFormProps) {
     return chosen ? stringifyJson(template(chosen), 2) : ''
   })
   const [error, setError] = useState<string>()
+  // Entity fields whose text names no entity, which would send whatever the value held before.
+  const [unmatched, setUnmatched] = useState<string[]>([])
   // Typing a type that isn't listed, after picking "other" from the dropdown.
   const [typing, setTyping] = useState(false)
   const typePath = resolve(text)
@@ -68,6 +70,10 @@ export function AddValueForm(props: AddValueFormProps) {
     event.preventDefault()
     if (!typePath) {
       setError(`Unknown type: ${text || '(empty)'}`)
+      return
+    }
+    if (unmatched.length > 0) {
+      setError(`No entity has the name typed for ${unmatched.join(' and ')}. Pick one from the list.`)
       return
     }
     try {
@@ -153,6 +159,7 @@ export function AddValueForm(props: AddValueFormProps) {
             entities={entities}
             json={json}
             onJsonChange={setJson}
+            onUnmatched={setUnmatched}
           />
           <Textarea
             aria-label={`${label} value`}
@@ -182,10 +189,19 @@ type EntityFieldsProps = {
   entities: EntitySummary[]
   json: string
   onJsonChange: (json: string) => void
+  onUnmatched: (update: (labels: string[]) => string[]) => void
 }
 
 /** A field per entity the value holds, which writes the picked entity's ID into the JSON. */
-function EntityFields({ fields, typePath, entities, json, onJsonChange }: EntityFieldsProps) {
+function EntityFields({ fields, typePath, entities, json, onJsonChange, onUnmatched }: EntityFieldsProps) {
+  const report = useCallback(
+    (label: string, unmatched: boolean) =>
+      onUnmatched((labels) => {
+        if (labels.includes(label) === unmatched) return labels
+        return unmatched ? [...labels, label] : labels.filter((other) => other !== label)
+      }),
+    [onUnmatched],
+  )
   let value: unknown
   try {
     value = parseJson(json)
@@ -201,6 +217,7 @@ function EntityFields({ fields, typePath, entities, json, onJsonChange }: Entity
       entities={entities}
       value={getAt(value, field.keys)}
       onChange={(id) => onJsonChange(stringifyJson(setAt(value, field.keys, id), 2))}
+      onUnmatched={report}
     />
   ))
 }
