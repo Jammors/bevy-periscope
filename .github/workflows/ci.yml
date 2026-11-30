@@ -24,7 +24,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: diff
@@ -59,7 +59,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run test
@@ -74,8 +74,8 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           key: fixture-${{ hashFiles('fixture/Cargo.lock') }}
           path: |
@@ -87,7 +87,7 @@ jobs:
       # The browser tests use few entities, so skip the dependency optimization.
       - run: cargo build --locked --config 'profile.dev.package."*".opt-level=0'
         working-directory: fixture
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fixture
           path: fixture/target/debug/periscope_fixture
@@ -101,8 +101,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: fixture
           path: fixture/target/debug
@@ -124,7 +124,7 @@ jobs:
           echo "Servers ready after ${SECONDS}s"
           bun run test:e2e
         shell: bash
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: test-results
