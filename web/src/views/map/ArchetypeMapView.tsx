@@ -34,10 +34,11 @@ type ArchetypeDetailsProps = {
   exact: boolean
   registry: Registry
   onQuery: () => void
+  onOpenType: (typePath: string) => void
 }
 
 /** How many entities share an archetype, and its components, the app's own first. */
-function ArchetypeDetails({ archetype, exact, registry, onQuery }: ArchetypeDetailsProps) {
+function ArchetypeDetails({ archetype, exact, registry, onQuery, onOpenType }: ArchetypeDetailsProps) {
   const own = archetype.components.filter(isUserComponent)
   const engine = archetype.components.filter((type) => !isUserComponent(type))
   const list = (types: string[], label: string) =>
@@ -48,8 +49,16 @@ function ArchetypeDetails({ archetype, exact, registry, onQuery }: ArchetypeDeta
         </p>
         <ul aria-label={label} className="flex flex-wrap gap-1">
           {types.map((type) => (
-            <li key={type} title={type} className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px]">
-              {shortName(registry, type)}
+            <li key={type} className="max-w-full">
+              {/* Opens the type's page, for its fields and the systems that use it. */}
+              <button
+                type="button"
+                title={`${type}: open its page`}
+                className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px] hover:bg-surface-hover hover:text-primary"
+                onClick={() => onOpenType(type)}
+              >
+                {shortName(registry, type)}
+              </button>
             </li>
           ))}
         </ul>
@@ -178,6 +187,7 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
             registry={registry}
             // On Query, like a component on Home.
             onQuery={() => go('query', { q: encodeQuery({ ...EMPTY_QUERY, with: selected.components }) })}
+            onOpenType={(type) => go('types', { type })}
           />
         ) : (
           <p className="p-4 text-sm text-text-secondary">Select an archetype to see its details.</p>

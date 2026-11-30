@@ -40,7 +40,7 @@ test('counts your components, and opens the entities with one', async ({ page })
 
 test('lists your resources, and opens one', async ({ page }) => {
   const resources = page.getByRole('region', { name: 'Your resources' })
-  await expect(resources.getByRole('button', { name: /NativeContext/ })).toContainText('OPAQUE')
+  await expect(resources.getByRole('button', { name: /^NativeContext/ })).toContainText('OPAQUE')
   await expect(resources.getByRole('button', { name: /^Time\b/ })).toHaveCount(0)
 
   await resources.getByRole('button', { name: /^GameClock/ }).click()

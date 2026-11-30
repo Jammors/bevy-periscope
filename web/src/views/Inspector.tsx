@@ -16,6 +16,7 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { CopyButton } from '@/components/CopyButton'
+import { TypeButton } from '@/components/TypeButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { UnreadableValue } from '@/components/UnreadableValue'
 import { ValuePreview } from '@/components/ValuePreview'
@@ -139,6 +140,7 @@ function ComponentRow(props: ComponentRowProps) {
               }}
             />
           )}
+          <TypeButton typePath={typePath} name={name} />
           <CopyButton name={name} onCopy={props.onCopy} />
           <WatchButton item={watchItem(entity, entityName, typePath, name)} />
         </div>

@@ -13,7 +13,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: ['Ctrl K', '⌘K'], does: 'Search everything, and run commands' },
       { keys: ['?'], does: 'Show these shortcuts' },
       { keys: ['0'], does: 'Go to Home' },
-      { keys: ['1', '2', '3', '4', '5', '6', '7'], does: 'Go to Entities, Resources, Systems, Query, Visualize, Events or Messages' },
+      { keys: ['1', '2', '3', '4', '5', '6', '7', '8'], does: 'Go to Entities, Resources, Systems, Query, Visualize, Events, Messages or Types' },
       { keys: ['/'], does: 'Search this page' },
       { keys: ['r'], does: 'Refresh Home, Entities or Resources' },
       { keys: ['b'], does: "Switch Entities between yours and Bevy's" },
