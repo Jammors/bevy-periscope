@@ -128,4 +128,5 @@ export const FEATURE_METHODS: { method: string; feature: string }[] = [
   { method: 'world.remove_resources', feature: 'Removing resources' },
   { method: 'world.spawn_entity', feature: 'Spawning, duplicating and pasting entities' },
   { method: 'world.despawn_entity', feature: 'Despawning entities' },
+  { method: 'world.reparent_entities', feature: "Changing an entity's parent" },
 ]

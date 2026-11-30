@@ -14,6 +14,8 @@ const RESOURCE_ENTITY_ERROR =
   "This entity holds one of the app's resources. Bevy crashes the app if it's despawned or loses IsResource, so Periscope doesn't send that. Change the resource on the Resources tab instead."
 const ADD_RESOURCE_MARK_ERROR =
   "IsResource marks the entity that holds one of the app's resources, so Periscope doesn't add it. Add the resource on the Resources tab instead."
+const PARENT_LOOP_ERROR =
+  "That entity is this one or one of its descendants. Bevy doesn't check for this, and a loop in the hierarchy can hang or crash the app, so Periscope didn't change the parent."
 
 /**
  * BRP reports a resource that is absent from the world in one of two ways, depending
@@ -335,7 +337,8 @@ export async function despawnEntity(client: BrpClient, entity: EntityId) {
 
 /**
  * Inserts a component, unless it's IsResource. Its insert hook makes the entity the holder of
- * whichever resource the value names, and Periscope then can't despawn it.
+ * whichever resource the value names, and Periscope then can't despawn it. A ChildOf that
+ * would make the entity its own ancestor is refused too, as `setParent` refuses it.
  */
 export async function insertComponent(
   client: BrpClient,
@@ -346,7 +349,63 @@ export async function insertComponent(
   if (component === IS_RESOURCE) {
     throw new Error(ADD_RESOURCE_MARK_ERROR)
   }
+  if (component === CHILD_OF_COMPONENT && isEntityId(value) && (await wouldLoop(client, entity, value))) {
+    throw new Error(PARENT_LOOP_ERROR)
+  }
   return client.call('world.insert_components', { entity, components: { [component]: value } })
+}
+
+function isEntityId(value: unknown): value is EntityId {
+  return typeof value === 'number' || typeof value === 'bigint'
+}
+
+/** An entity's Name, or undefined if it has none. */
+export async function entityName(client: BrpClient, entity: EntityId) {
+  const { components } = await client.call<EntityDetails>('world.get_components', {
+    entity,
+    components: [NAME_COMPONENT],
+  })
+  const name = components[NAME_COMPONENT]
+  return typeof name === 'string' ? name : undefined
+}
+
+/** An entity's parent, from its ChildOf, or undefined if it has none. */
+export async function parentOf(client: BrpClient, entity: EntityId) {
+  const { components } = await client.call<EntityDetails>('world.get_components', {
+    entity,
+    components: [CHILD_OF_COMPONENT],
+  })
+  const parent = components[CHILD_OF_COMPONENT]
+  return isEntityId(parent) ? parent : undefined
+}
+
+/**
+ * Whether making `parent` the parent of `entity` would put the entity above itself: when
+ * `parent` is the entity or one of its descendants. Bevy doesn't check for this. It walks up
+ * from `parent`, one request per level, which hierarchies are rarely deep enough to notice.
+ */
+export async function wouldLoop(client: BrpClient, entity: EntityId, parent: EntityId) {
+  const seen = new Set<string>()
+  let current: EntityId | undefined = parent
+  while (current !== undefined) {
+    if (String(current) === String(entity)) return true
+    // A loop that's already there, above the entity, which this change wouldn't add to.
+    if (seen.has(String(current))) return false
+    seen.add(String(current))
+    current = await parentOf(client, current)
+  }
+  return false
+}
+
+/**
+ * Gives an entity a new parent, or none. BRP's `world.reparent_entities` keeps the old and
+ * new parents' Children in step. A parent that would make a loop is refused.
+ */
+export async function setParent(client: BrpClient, entity: EntityId, parent: EntityId | undefined) {
+  if (parent !== undefined && (await wouldLoop(client, entity, parent))) {
+    throw new Error(PARENT_LOOP_ERROR)
+  }
+  return client.call('world.reparent_entities', { entities: [entity], ...(parent !== undefined && { parent }) })
 }
 
 export async function removeComponent(client: BrpClient, entity: EntityId, component: string) {

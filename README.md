@@ -98,6 +98,7 @@ Build a query one component at a time, with `with`, `without` and value filters.
 - Long lists and maps start folded, and show 100 items at a time.
 - Add and remove components and resources.
 - Spawn, duplicate and despawn entities.
+- Change an entity's parent from the inspector's **Parent** row, picking the new one by name, or remove it. Periscope refuses a parent that is the entity itself or one of its descendants, whether set there or by editing or adding `ChildOf`: Bevy doesn't check for this, and a loop in the hierarchy can hang or crash the app.
 - Copy a component, resource or whole entity as JSON, and spawn a new entity from that JSON, in the same run of your app or a later one.
 
 [Known limitations](#known-limitations) covers what BRP can and can't do here.

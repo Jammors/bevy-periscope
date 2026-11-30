@@ -19,7 +19,9 @@ import {
   longestNameChars,
   parseEntityJson,
   parseEntityLabel,
+  setParent,
   spawnComponents,
+  wouldLoop,
   writeValue,
 } from './world'
 import type { Registry } from '@/schema/registry'
@@ -552,5 +554,59 @@ describe('longestNameChars', () => {
     expect(longestNameChars([undefined, 'Unit 1'])).toBe(28)
     expect(longestNameChars(['Unit 1', 'Player Camera Rig Controller Main'])).toBe(33)
     expect(longestNameChars(['x'.repeat(100)])).toBe(40)
+  })
+})
+
+describe('parents', () => {
+  const CHILD_OF = 'bevy_ecs::hierarchy::ChildOf'
+
+  /** A fake app where each entity's parent is in `parents`, recording every call. */
+  function hierarchy(parents: Record<number, number>) {
+    const calls: [string, unknown][] = []
+    const client = fakeClient({})
+    client.call = async <T,>(method: string, params?: unknown) => {
+      calls.push([method, params])
+      if (method === 'world.get_components') {
+        const parent = parents[(params as { entity: number }).entity]
+        return { components: parent === undefined ? {} : { [CHILD_OF]: parent }, errors: {} } as T
+      }
+      return null as T
+    }
+    const writes = () => calls.filter(([method]) => method !== 'world.get_components')
+    return { client, writes }
+  }
+
+  // 1 is the root, 2 its child, and 3 its grandchild. 4 stands alone.
+  const tree = { 2: 1, 3: 2 }
+
+  test('moves an entity under a parent outside its own branch', async () => {
+    const { client, writes } = hierarchy(tree)
+    await setParent(client, 3, 4)
+    expect(writes()).toEqual([['world.reparent_entities', { entities: [3], parent: 4 }]])
+  })
+
+  test('removes the parent when given none', async () => {
+    const { client, writes } = hierarchy(tree)
+    await setParent(client, 3, undefined)
+    expect(writes()).toEqual([['world.reparent_entities', { entities: [3] }]])
+  })
+
+  test("refuses one of the entity's descendants, or the entity itself, and sends nothing", async () => {
+    const { client, writes } = hierarchy(tree)
+    await expect(setParent(client, 1, 3)).rejects.toThrow(/descendants/)
+    await expect(setParent(client, 1, 1)).rejects.toThrow(/descendants/)
+    expect(writes()).toEqual([])
+  })
+
+  test('refuses the same loop when ChildOf is added or edited directly', async () => {
+    const { client, writes } = hierarchy(tree)
+    await expect(insertComponent(client, 1, CHILD_OF, 3)).rejects.toThrow(/descendants/)
+    await insertComponent(client, 3, CHILD_OF, 4)
+    expect(writes()).toEqual([['world.insert_components', { entity: 3, components: { [CHILD_OF]: 4 } }]])
+  })
+
+  test('stops at a loop already above the parent, which the change does not join', async () => {
+    const { client } = hierarchy({ 5: 6, 6: 5 })
+    expect(await wouldLoop(client, 1, 5)).toBe(false)
   })
 })

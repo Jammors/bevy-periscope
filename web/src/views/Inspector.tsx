@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ChevronRight, CopyPlus } from 'lucide-react'
 import {
+  CHILD_OF_COMPONENT,
   despawnEntity,
   duplicateEntity,
   entityLabel,
@@ -43,6 +44,7 @@ import {
   shortName,
 } from '@/schema/registry'
 import { LoadingPanel } from '@/components/Loading'
+import { ParentRow } from '@/views/ParentRow'
 
 /** Above this many components, the inspector offers a filter. */
 const FILTER_THRESHOLD = 6
@@ -169,6 +171,11 @@ function ComponentRow(props: ComponentRowProps) {
       </Collapsible>
     </Card>
   )
+}
+
+/** The parent a ChildOf value names, if it's an entity ID. */
+function parentId(value: unknown): EntityId | undefined {
+  return typeof value === 'number' || typeof value === 'bigint' ? value : undefined
 }
 
 /** A copy of `set` with `member` in it or not. */
@@ -401,6 +408,16 @@ export function Inspector(props: InspectorProps) {
           This entity holds one of the app's resources, so it can't be despawned and its
           components can't be removed here. Change the resource on the Resources tab.
         </p>
+      )}
+      {!holdsResource && (
+        <ParentRow
+          // A new entity starts with nothing being changed.
+          key={String(entity)}
+          connection={connection}
+          entity={entity}
+          parent={parentId(components[CHILD_OF_COMPONENT])}
+          onChanged={() => notifyChange(CHILD_OF_COMPONENT)}
+        />
       )}
       {rows(own)}
       {unreadable.map(([typePath, error]) => (
