@@ -1,13 +1,16 @@
 name: CI
 
 # Pull requests run their own pipeline, so pushes to other branches would run twice.
+# A change that only touches files no job reads, such as docs, runs nothing.
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'LICENSE-*', .github/dependabot.yml]
   # Draft pull requests skip the jobs, so they run once the pull request is
   # ready for review, and on each push after that.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**.md', 'LICENSE-*', .github/dependabot.yml]
 
 # A new push to a pull request makes the run for the old one pointless.
 concurrency:
