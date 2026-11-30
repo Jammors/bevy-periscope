@@ -97,9 +97,26 @@ test('picks an entity event’s target by name', async ({ page }) => {
   await expect.poll(() => signalLog(page)).toMatch(/on_damaged saw Damaged: \d+v\d+ hit for 0/)
 })
 
+test('matches a target typed before the entities have loaded', async ({ page }) => {
+  // Holds back the entity list, which loads in the background, until the name is typed.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('http://127.0.0.1:15702/**', async (route) => {
+    if (route.request().postDataJSON()?.method === 'world.query') await held
+    await route.fallback()
+  })
+  await page.reload()
+
+  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
+  await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  release()
+  await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
+})
+
 test('bubbles an entity event up from a child picked by name', async ({ page }) => {
   await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Bubble' })
   await page.getByLabel('entity', { exact: true }).fill('Mess Hall')
+  await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"entity": \d+/)
   await page.getByRole('button', { name: 'Trigger event' }).click()
 
   await expect.poll(() => signalLog(page)).toContain('Base saw Bubble')
