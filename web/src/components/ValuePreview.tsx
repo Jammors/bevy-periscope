@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useChangeCount } from '@/lib/useValueChange'
+import { changeClass, useChangeCount } from '@/lib/useValueChange'
 import { cn } from '@/lib/utils'
 import { type PreviewPart, type PreviewTone, previewParts, previewText } from '@/schema/preview'
 import type { Registry } from '@/schema/registry'
@@ -29,10 +29,7 @@ function Parts({ parts }: { parts: PreviewPart[] }) {
 export function PreviewLine({ parts, className }: { parts: PreviewPart[]; className?: string }) {
   const changes = useChangeCount(previewText(parts))
   return (
-    <span
-      // A new key restarts the animation on each change.
-      key={changes}
-      className={cn('block truncate font-mono text-xs', className, changes > 0 && 'ps-changed')}
+    <span className={cn('block truncate font-mono text-xs', className, changeClass(changes))}
     >
       <Parts parts={parts} />
     </span>
@@ -43,10 +40,7 @@ export function PreviewLine({ parts, className }: { parts: PreviewPart[]; classN
 export function PreviewLines({ lines, className }: { lines: PreviewPart[][]; className?: string }) {
   const changes = useChangeCount(lines.map(previewText).join('\n'))
   return (
-    <span
-      key={changes}
-      className={cn('block font-mono text-[11px]/4 wrap-anywhere', className, changes > 0 && 'ps-changed')}
-    >
+    <span className={cn('block font-mono text-[11px]/4 wrap-anywhere', className, changeClass(changes))}>
       {lines.map((line, i) => (
         <span key={i} className="block">
           <Parts parts={line} />

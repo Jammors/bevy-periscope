@@ -207,9 +207,24 @@
   to { background-color: transparent; }
 }
 
-.ps-changed {
+/* The same again under another name, so the next change restarts the animation by switching
+   to it, without replacing the element. A replaced element can swallow a click. */
+@keyframes ps-changed-again {
+  from { background-color: color-mix(in oklab, var(--primary) 30%, transparent); }
+  to { background-color: transparent; }
+}
+
+.ps-changed,
+.ps-changed-again {
   border-radius: 3px;
+}
+
+.ps-changed {
   animation: ps-changed 1.4s ease-out;
+}
+
+.ps-changed-again {
+  animation: ps-changed-again 1.4s ease-out;
 }
 
 /* Held back briefly, so a load that finishes quickly never shows its spinner. */
