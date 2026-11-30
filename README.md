@@ -74,6 +74,8 @@ Periscope remembers the last app it connected to. If the app stops, Periscope no
 
 Periscope asks your app which BRP methods it supports (`rpc.discover`) and hides any feature that needs a missing one. The Home page lists what's unavailable and why.
 
+The tabs are grouped by what they're about: **World** for what's in your app (Entities, Resources, Query and Types), and **Behaviour** for what it does (Systems, Events and Messages), between Home and Visualize.
+
 ### Home
 
 Home shows your app at a glance: how many entities have each of your components, which of your resources exist, and how many matches each saved query has. Click a row to open it.
