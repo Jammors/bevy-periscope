@@ -250,7 +250,7 @@ The Globe animates its pulse only while something pulses: the selected point, or
 
 Above 15,000 entities, Spatial looks for other position sources only when you open the **Position from** picker, since that reads every entity's ID and a sample of entities. Crowded maps draw their points and parent links straight into pixels. Points that would cover each other are merged into one ringed marker, in the colour most of them have, as on the Globe; hover it for how many it holds, and click it to zoom in. Parent links are drawn once between any two small areas of the map. With all 250,000 of the fixture's points at a 2x pixel ratio, a drag's longest frame went from about 150ms to 60ms, or from about 230ms to 80ms with links on. With tens of thousands of links, each redraw while dragging still takes about 65ms at a 2x pixel ratio, which is why **Parent links** starts off.
 
-These figures are from the fixture in Chromium on a production build, including the frame that draws the view. "Longest frame" is the app's longest frame while the view loaded. An idle frame is about 16ms at 50,000 entities and 70ms at 250,000.
+These figures are from the fixture in Chromium on a production build, including the frame that draws the view. "Longest frame" is the app's longest frame while the view loaded. The Spatial legend is timed from asking for it, once Spatial has finished loading. An idle frame is about 16ms at 50,000 entities and 70ms at 250,000.
 
 | View | 50,000 entities | Longest frame | 250,000 entities | Longest frame |
 | --- | --- | --- | --- | --- |
@@ -260,7 +260,7 @@ These figures are from the fixture in Chromium on a production build, including 
 | Archetypes | 270ms for the first blocks, 1s for the whole sample | 24ms | | |
 | Home | 250ms for the totals, 610ms for every count | 26ms | 470ms for the totals, 2.1s for every count | 118ms |
 | Spatial | 360ms for the first points, 670ms for all | 33ms | 840ms for the first points, 1.35s for the first 50,000 | 120ms |
-| Spatial legend | 1.0s | 44ms | 2.5s | 119ms |
+| Spatial legend | 350ms | 19ms | 1.2s | 78ms |
 | Globe | 4.6s | 84ms | 6.1s for the first 50,000 | 180ms |
 
 The benchmark's Chromium draws WebGL without a GPU, so the Globe's times there are slower than you'll see.

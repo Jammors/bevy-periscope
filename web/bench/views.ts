@@ -9,7 +9,7 @@
 // From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json]
 
 import { chromium, type Page } from '@playwright/test'
-import { longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
+import { type Fixture, longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
 import { type Shown, waitUntilShown } from './ready'
 
 /** A view that takes longer than this is reported as timed out. */
@@ -38,6 +38,9 @@ const VIEWS: { name: string; hash: string; ready: Shown; askForTypes?: boolean }
   { name: 'Spatial first', hash: '#/visualize?mode=spatial', ready: { text: /^\d+ entities (so far…|plotted)/ } },
   // Every position read. Names and parent links can still be arriving.
   { name: 'Spatial', hash: '#/visualize?mode=spatial', ready: { text: /^\d+ entities plotted/ } },
+  // The types alone, asked for once Spatial has finished reading, as a user would, and timed
+  // from the click. Asked for at once, they shared the app's frames with the names still
+  // arriving, which made those frames longer than either makes alone.
   {
     name: 'Spatial legend',
     hash: '#/visualize?mode=spatial',
@@ -45,6 +48,9 @@ const VIEWS: { name: string; hash: string; ready: Shown; askForTypes?: boolean }
     askForTypes: true,
   },
 ]
+
+/** How long Periscope must send nothing to the app before a load counts as finished. */
+const QUIET_MS = 300
 
 type Result = {
   size: number
@@ -73,12 +79,25 @@ const browser = await chromium.launch()
 const results: Result[] = []
 
 /** Opens a view from a link and times it, from navigation to its content showing. */
-async function measure(page: Page, url: string, view: (typeof VIEWS)[number]) {
+async function measure(page: Page, fixture: Fixture, view: (typeof VIEWS)[number]) {
+  const { url } = fixture
   let requests = 0
+  let inFlight = 0
+  let lastActive = performance.now()
   const count = (request: { url: () => string }) => {
-    if (request.url().startsWith(url)) requests++
+    if (!request.url().startsWith(url)) return
+    requests++
+    inFlight++
+    lastActive = performance.now()
+  }
+  const done = (request: { url: () => string }) => {
+    if (!request.url().startsWith(url)) return
+    inFlight--
+    lastActive = performance.now()
   }
   page.on('request', count)
+  page.on('requestfinished', done)
+  page.on('requestfailed', done)
   const started = performance.now()
   await page.goto(`${BASE}/?app=${url}${view.hash}`)
   await waitUntilShown(page, [{ text: /^Disconnect$/ }])
@@ -86,12 +105,22 @@ async function measure(page: Page, url: string, view: (typeof VIEWS)[number]) {
   // A large world waits to be asked before reading every entity's types, so ask, as a user would.
   const ask = { text: /^Colour by type$/ }
   const shown = await waitUntilShown(page, view.askForTypes ? [view.ready, ask] : [view.ready], TIMEOUT_MS)
+  let from = started
   if (shown === 1) {
+    const deadline = performance.now() + TIMEOUT_MS
+    while ((inFlight > 0 || performance.now() - lastActive < QUIET_MS) && performance.now() < deadline) {
+      await Bun.sleep(50)
+    }
+    await resetLongestFrame(fixture.client)
+    requests = 0
+    from = performance.now()
     await page.getByRole('button', { name: 'Colour by type' }).click()
     await waitUntilShown(page, [view.ready], TIMEOUT_MS)
   }
-  const readyMs = performance.now() - started
+  const readyMs = performance.now() - from
   page.off('request', count)
+  page.off('requestfinished', done)
+  page.off('requestfailed', done)
   return { connectMs, readyMs, requests }
 }
 
@@ -104,7 +133,7 @@ for (const size of sizes) {
       for (let run = 0; run <= runs; run++) {
         const page = await browser.newPage()
         await resetLongestFrame(fixture.client)
-        const timing = await measure(page, fixture.url, view).catch(() => ({
+        const timing = await measure(page, fixture, view).catch(() => ({
           connectMs: Infinity,
           readyMs: Infinity,
           requests: 0,
@@ -136,7 +165,7 @@ for (const size of sizes) {
 }
 await browser.close()
 
-console.log(`\nMedian of ${runs} runs: time from opening the link until the view shows its data`)
+console.log(`\nMedian of ${runs} runs: time from opening the link until the view shows its data, or for the legend, from asking for it`)
 console.log(`(requests sent by then, and the app's longest frame; idle is ~16ms)\n`)
 console.log(`| View | ${sizes.map((size) => `${size.toLocaleString('en')} entities`).join(' | ')} |`)
 console.log(`| --- |${sizes.map(() => ' --- |').join('')}`)
