@@ -257,7 +257,7 @@ These figures are from the fixture in Chromium on a production build, including 
 | Entities | 440ms for the first rows, 670ms for all | 35ms | 1.0s for the first rows, 2.5s for all | 155ms |
 | Resources | 180ms | 20ms | | |
 | Hierarchy | 450ms for the first trees, 770ms for all | 40ms | 1.0s for the first trees, 3.3s for all | 170ms |
-| Archetypes | 270ms for the first blocks, 1s for the whole sample | 24ms | | |
+| Archetypes | 300ms for the first blocks, 1s for the whole sample | 24ms | 650ms for the first blocks, 3.1s for the whole sample | 116ms |
 | Home | 250ms for the totals, 610ms for every count | 26ms | 470ms for the totals, 2.1s for every count | 118ms |
 | Spatial | 360ms for the first points, 670ms for all | 33ms | 840ms for the first points, 1.35s for the first 50,000 | 120ms |
 | Spatial legend | 350ms | 19ms | 1.2s | 78ms |
