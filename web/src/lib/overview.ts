@@ -1,5 +1,6 @@
 import type { BrpClient } from '@/brp/client'
-import { countEntities, findResources, type QueryRow, queriesInFlight } from '@/brp/world'
+import { readEach } from '@/brp/parts'
+import { countEntities, findResources } from '@/brp/world'
 import type { SavedQuery } from '@/lib/savedQueries'
 import { needsAllValues } from '@/query/model'
 import { listMatches } from '@/query/run'
@@ -76,18 +77,23 @@ export async function loadOverview(
       report()
     }),
   ])
+  const total = (overview.yours ?? 0) + (overview.bevys ?? 0)
   await Promise.all([
-    client.callAll<QueryRow[]>(
-      'world.query',
-      own.map(({ typePath }) => ({ data: {}, filter: { with: [typePath] } })),
-      (result, i) => {
-        overview.components = overview.components.with(i, {
-          ...overview.components[i],
-          count: result.ok ? result.value.length : 0,
-        })
-        report()
+    // Counted from IDs alone, and for a component most entities have, as every entity but
+    // those without it: at 250,000 entities, counting each component's holders took 3s.
+    readEach(
+      client,
+      registry,
+      { data: {} },
+      own.map(({ typePath }) => typePath),
+      {
+        total,
+        onEach: (result, i) => {
+          const count = !result.ok ? 0 : result.lacking ? Math.max(0, total - result.ids.length) : result.ids.length
+          overview.components = overview.components.with(i, { ...overview.components[i], count })
+          report()
+        },
       },
-      queriesInFlight((overview.yours ?? 0) + (overview.bevys ?? 0)),
     ),
     Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
       (lists) => {

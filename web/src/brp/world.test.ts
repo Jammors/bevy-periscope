@@ -19,7 +19,6 @@ import {
   longestNameChars,
   parseEntityJson,
   parseEntityLabel,
-  queriesInFlight,
   spawnComponents,
   writeValue,
 } from './world'
@@ -119,16 +118,6 @@ describe('listEntities', () => {
     expect(await listEntities(fake, registry)).toEqual([{ id: 1 }])
     // The hidden-entity query, one ID read that both tries share, and each try.
     expect(calls).toBe(4)
-  })
-})
-
-describe('queriesInFlight', () => {
-  test('sends a small world all at once, a large one a few at a time, and a huge one singly', () => {
-    expect(queriesInFlight(1000)).toBe(150)
-    expect(queriesInFlight(50_000)).toBe(3)
-    expect(queriesInFlight(150_000)).toBe(3)
-    expect(queriesInFlight(1_000_000)).toBe(1)
-    expect(queriesInFlight(0)).toBeGreaterThan(3)
   })
 })
 

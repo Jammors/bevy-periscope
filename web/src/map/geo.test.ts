@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import type { BrpClient, CallResult } from '@/brp/client'
 import { DEFAULT_SOURCE } from '@/map/positionSource'
 import {
+  detectGeoSources,
+  geoCandidates,
   distanceKm,
   formatDistance,
   greatCircle,
@@ -257,5 +260,102 @@ describe('plotFrame', () => {
     const frame = plotFrame(lngs.map((lng, i) => at([lng, lats[i]], i)))
     const [lng] = (frame as { center: [number, number] }).center
     expect(Math.abs(lng)).toBeGreaterThanOrEqual(170)
+  })
+})
+
+describe('geoCandidates', () => {
+  const component = (typePath: string, extra = {}) => ({
+    typePath,
+    shortPath: typePath.split('::').at(-1) ?? typePath,
+    kind: 'Struct',
+    reflectTypes: ['Component'],
+    ...extra,
+  })
+  const ref = (typePath: string) => ({ type: { $ref: `#/$defs/${typePath}` } })
+  const registry = {
+    // Opaque, so only its name says what it holds.
+    'g::GeoPoint': component('g::GeoPoint', { kind: 'Value' }),
+    'g::Site': component('g::Site', { properties: { label: ref('f32'), location: ref('g::Waypoint') } }),
+    'g::Waypoint': { typePath: 'g::Waypoint', shortPath: 'Waypoint', kind: 'Struct', properties: { lat: ref('f64') } },
+    'g::Ship': component('g::Ship', { properties: { route: ref('g::Route') } }),
+    'g::Route': { typePath: 'g::Route', shortPath: 'Route', kind: 'Struct', properties: { next: ref('g::Waypoint') } },
+    'g::Health': component('g::Health', { properties: { current: ref('f32') } }),
+    'g::Longitude': { typePath: 'g::Longitude', shortPath: 'Longitude', kind: 'Struct', reflectTypes: ['Resource'] },
+    'bevy_picking::PointerLocation': component('bevy_picking::PointerLocation'),
+  }
+
+  test('finds your components named for geography, or with such a field, and nothing else', () => {
+    expect(geoCandidates(registry as never)).toEqual(['g::GeoPoint', 'g::Ship', 'g::Site'])
+  })
+})
+
+describe('detectGeoSources', () => {
+  const registry = {
+    'g::GeoPoint': { typePath: 'g::GeoPoint', shortPath: 'GeoPoint', kind: 'Value', reflectTypes: ['Component'] },
+    'g::GeoArea': { typePath: 'g::GeoArea', shortPath: 'GeoArea', kind: 'Value', reflectTypes: ['Component'] },
+    'g::Site': {
+      typePath: 'g::Site',
+      shortPath: 'Site',
+      kind: 'Struct',
+      reflectTypes: ['Component'],
+      properties: { location: { type: { $ref: '#/$defs/f64' } } },
+    },
+    'g::Health': { typePath: 'g::Health', shortPath: 'Health', kind: 'Struct', reflectTypes: ['Component'] },
+  }
+  /** GeoPoint on 5 entities, Site on 2, and GeoArea, which isn't a position, on 1. */
+  const holders: Record<string, number> = { 'g::GeoPoint': 5, 'g::Site': 2, 'g::GeoArea': 1 }
+  const values: Record<string, unknown> = {
+    'g::GeoPoint': { x: 1, y: 2 },
+    'g::Site': { label: 'Port', location: { lat: 1, lng: 2 } },
+    'g::GeoArea': { name: 'Pacific' },
+  }
+
+  function client() {
+    const calls: { method: string; params: unknown }[] = []
+    const fake: BrpClient = {
+      call: async () => {
+        throw new Error('unused')
+      },
+      callAll: async <T,>(method: string, list: unknown[]) =>
+        list.map((params) => {
+          calls.push({ method, params })
+          if (method === 'world.query') {
+            const [type] = (params as { filter: { with: string[] } }).filter.with
+            const ids = Array.from({ length: holders[type] ?? 0 }, (_, entity) => ({ entity, components: {} }))
+            return { ok: true, value: ids } as CallResult<T>
+          }
+          const [type] = (params as { components: string[] }).components
+          return { ok: true, value: { components: { [type]: values[type] } } } as CallResult<T>
+        }),
+      watch: async () => {},
+    }
+    return { fake, calls }
+  }
+
+  test('ranks the position sources in those components by how many entities hold them', async () => {
+    const { fake } = client()
+    expect(await detectGeoSources(fake, registry as never)).toEqual([
+      { component: 'g::GeoPoint', path: '', count: 5 },
+      { component: 'g::Site', path: 'location', count: 2 },
+    ])
+  })
+
+  test('asks only about the candidates, and reads one value of each', async () => {
+    const { fake, calls } = client()
+    await detectGeoSources(fake, registry as never)
+    expect(calls.filter(({ method }) => method === 'world.query')).toHaveLength(3)
+    expect(calls.filter(({ method }) => method === 'world.get_components')).toHaveLength(3)
+    expect(calls.some(({ method }) => method === 'world.list_components')).toBe(false)
+  })
+
+  test('picks the same source the full search would', async () => {
+    const { fake } = client()
+    expect(pickGeoSource(await detectGeoSources(fake, registry as never))).toMatchObject({ component: 'g::GeoPoint', path: '' })
+  })
+
+  test('sends nothing when no component has a geographic name', async () => {
+    const { fake, calls } = client()
+    expect(await detectGeoSources(fake, { 'g::Health': registry['g::Health'] } as never)).toEqual([])
+    expect(calls).toHaveLength(0)
   })
 })

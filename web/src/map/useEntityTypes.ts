@@ -21,7 +21,7 @@ export function useEntityTypes(
   plotted?: SpatialEntity[],
   /**
    * How many entities the type queries can match, when more than were plotted. They read
-   * the whole world, so they're paced by its size.
+   * the whole world, and if its size has changed a lot, it's sampled again to plan them.
    */
   matching = count,
 ) {

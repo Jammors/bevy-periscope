@@ -32,6 +32,9 @@ test('copies a component from its button', async ({ page }) => {
 test('y copies a whole entity from its row', async ({ page }) => {
   const search = await searchMessHall(page)
   await search.press('ArrowDown')
+  // The tab loads as it opens, so focus reaches the row once it has loaded. Until then, y
+  // would be typed into the search.
+  await expect(page.getByRole('row', { name: /Mess Hall/ })).toBeFocused()
 
   await page.keyboard.press('y')
 

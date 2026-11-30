@@ -1,14 +1,7 @@
-import type { BrpClient, CallResult } from '@/brp/client'
-import {
-  countMatching,
-  MAX_SAMPLES,
-  type QueryParams,
-  readInParts,
-  sampleComponents,
-  SPLIT_ROWS,
-} from '@/brp/parts'
+import type { BrpClient } from '@/brp/client'
+import { countMatching, type QueryParams, readEach, readInParts, SPLIT_ROWS } from '@/brp/parts'
 import type { EntityId, QueryRow } from '@/brp/world'
-import { NAME_COMPONENT, queriesInFlight } from '@/brp/world'
+import { NAME_COMPONENT } from '@/brp/world'
 import { type PositionSource, readPoint, type Vector3 } from '@/map/positionSource'
 import { readField } from '@/query/model'
 import { componentTypes, isEngineCrate, type Registry, shortName } from '@/schema/registry'
@@ -442,29 +435,26 @@ export function focusView(point: Point, view: View, width: number, height: numbe
 /** Above this many entities, loading types could stall the app, so it waits to be asked. */
 export const AUTO_TYPE_LIMIT = 20_000
 const MAX_CATEGORIES = 7
-/** How many plotted entities to sample, on a large world, to see which types most of them have. */
-const COMMON_SAMPLE = MAX_SAMPLES
 export const OTHER_CATEGORY = 'Other'
 
 export type TypeMap = { labels: Map<string, string>; legend: { label: string; count: number }[] }
 
 /**
  * Reads which of the app's own components each entity has. Each type gets its own query that
- * returns only the entities with it. One query asking every entity about every type sent
- * mostly `false`, and took three times as long, stalling the app as long, at 50,000 entities.
+ * returns only entity IDs. One query asking every entity about every type sent mostly
+ * `false`, and took three times as long, stalling the app as long, at 50,000 entities.
  *
- * On a large world, a sample of the plotted entities shows which types most of them have.
- * For those it asks for the entities without the type instead, and takes the rest, which
- * gives the same answer from far fewer IDs. At 50,000 entities in the fixture, that sent
- * 5MB instead of 17MB.
+ * `readEach` asks, for a type most entities have, for those without it instead, and paces
+ * the queries by how many IDs each should return. At 50,000 entities in the fixture, asking
+ * for those without sent 5MB instead of 17MB.
  */
 export async function listEntityTypes(
   client: BrpClient,
   registry: Registry,
   component: string,
   filter = NO_FILTER,
-  /** Roughly how many entities are plotted, to pace the queries so the app doesn't stall. */
-  entities = 0,
+  /** About how many entities the type queries match, so a sample from an earlier load can be retaken. */
+  entities?: number,
   /**
    * The entities the view plotted, when it has them. Saves reading them again, which took
    * 300ms at 250,000 entities, and labels only what is shown.
@@ -472,57 +462,18 @@ export async function listEntityTypes(
   known?: EntityId[],
 ) {
   const own = ownComponents(registry)
-  const plottedQuery = { data: {}, ...queryFilter(filter, [component]) }
-  const holdersQuery = (typePath: string) => ({ data: {}, ...queryFilter(filter, [component, typePath]) })
-  const inFlight = queriesInFlight(entities)
-
-  let plotted: EntityId[]
-  let matches: CallResult<QueryRow[]>[]
-  const common = new Set<string>()
-  if (entities <= SPLIT_ROWS) {
-    const results = await client.callAll<QueryRow[]>(
-      'world.query',
-      [...(known ? [] : [plottedQuery]), ...own.map(holdersQuery)],
-      undefined,
-      inFlight,
-    )
-    if (known) {
-      plotted = known
-      matches = results
-    } else {
-      const [all, ...rest] = results
-      if (!all.ok) throw all.error
-      plotted = all.value.map(({ entity }) => entity)
-      matches = rest
-    }
-  } else {
-    plotted = known ?? (await client.call<QueryRow[]>('world.query', plottedQuery)).map(({ entity }) => entity)
-    const samples = await sampleComponents(client, plotted, COMMON_SAMPLE)
-    for (const typePath of own) {
-      const holding = samples.filter((components) => components.includes(typePath)).length
-      if (holding > samples.length / 2) common.add(typePath)
-    }
-    const lacking = (typePath: string) => ({
-      data: {},
-      filter: { with: [component, ...filter.with], without: [...filter.without, typePath] },
-    })
-    matches = await client.callAll<QueryRow[]>(
-      'world.query',
-      own.map((typePath) => (common.has(typePath) ? lacking(typePath) : holdersQuery(typePath))),
-      undefined,
-      inFlight,
-    )
-  }
+  const params = { data: {}, filter: { with: [component, ...filter.with], without: filter.without } }
+  const plotted = known ?? (await client.call<QueryRow[]>('world.query', params)).map(({ entity }) => entity)
+  const results = await readEach(client, registry, params, own, { total: entities ?? (known ? undefined : plotted.length) })
 
   const holders = new Map<string, EntityId[]>()
-  matches.forEach((result, i) => {
+  results.forEach((result, i) => {
     if (!result.ok) return
-    const ids = result.value.map(({ entity }) => entity)
-    if (common.has(own[i])) {
-      const without = new Set(ids)
+    if (result.lacking) {
+      const without = new Set(result.ids)
       holders.set(own[i], plotted.filter((entity) => !without.has(entity)))
     } else {
-      holders.set(own[i], ids)
+      holders.set(own[i], result.ids)
     }
   })
   // Works on the IDs as BRP sent them, and turns into keys only the plotted ones at the end,
