@@ -248,7 +248,7 @@ Above that size, **Only yours** is on by default: Spatial and Globe plot only en
 
 The Globe animates its pulse only while something pulses: the selected point, or every point when there are 1,500 or fewer. MapLibre redraws the whole globe for each frame of it, which held a 50,000-point globe at about 6 frames a second even with nothing moving. Grouping, merging and parent links are only worked out while they're shown. The heat map is drawn from the merged points, each weighed by how many it holds, which looks the same and made a 250,000-point heat map smooth to move instead of taking over a second a frame. A second full copy of the points is only kept for the pulse, when 1,500 or fewer pulse. MapLibre cuts each source into tiles again at every zoom, and an unused copy of 250,000 points held up drawing after zooming in by about 2 seconds. Merging is what keeps a large world smooth to move: zoomed out, the fixture's 250,000 points draw as about 70 markers, and in the benchmark a 30-step drag took 2.6s instead of 21s.
 
-Above 15,000 entities, Spatial looks for other position sources only when you open the **Position from** picker, since that reads every entity's ID and a sample of entities. The Globe first looks only in your components whose name, or a field's name, suggests coordinates, such as `GeoPosition` or `Site.location`: it counts each one's entities and reads one value. It does the full search when you open **Coordinates from**, or when none of those holds a position. At 250,000 entities in the fixture, that brought the Globe's load from 4.9s to 4.3s. Crowded maps draw their points and parent links straight into pixels. Points that would cover each other are merged into one ringed marker, in the colour most of them have, as on the Globe; hover it for how many it holds, and click it to zoom in. Parent links are drawn once between any two small areas of the map. With all 250,000 of the fixture's points at a 2x pixel ratio, a drag's longest frame went from about 150ms to 60ms, or from about 230ms to 80ms with links on. With tens of thousands of links, each redraw while dragging still takes about 65ms at a 2x pixel ratio, which is why **Parent links** starts off.
+Above 15,000 entities, Spatial looks for other position sources only when you open the **Position from** picker, since that reads every entity's ID and a sample of entities. The Globe first looks only in your components whose name, or a field's name, suggests coordinates, such as `GeoPosition` or `Site.location`: it counts each one's entities and reads one value. It does the full search when you open **Coordinates from**, or when none of those holds a position. At 250,000 entities in the fixture, that took about 0.6s off the Globe's load. The IDs read for the component it picks are reused when its positions are read, rather than read again, which saves about another 0.25s. Crowded maps draw their points and parent links straight into pixels. Points that would cover each other are merged into one ringed marker, in the colour most of them have, as on the Globe; hover it for how many it holds, and click it to zoom in. Parent links are drawn once between any two small areas of the map. With all 250,000 of the fixture's points at a 2x pixel ratio, a drag's longest frame went from about 150ms to 60ms, or from about 230ms to 80ms with links on. With tens of thousands of links, each redraw while dragging still takes about 65ms at a 2x pixel ratio, which is why **Parent links** starts off.
 
 These figures are from the fixture in Chromium on a production build, including the frame that draws the view. "Longest frame" is the app's longest frame while the view loaded. The Spatial legend is timed from asking for it, once Spatial has finished loading. An idle frame is about 16ms at 50,000 entities and 70ms at 250,000.
 
@@ -261,9 +261,9 @@ These figures are from the fixture in Chromium on a production build, including 
 | Home | 250ms for the totals, 610ms for every count | 26ms | 470ms for the totals, 2.1s for every count | 118ms |
 | Spatial | 360ms for the first points, 670ms for all | 33ms | 840ms for the first points, 1.35s for the first 50,000 | 120ms |
 | Spatial legend | 350ms | 19ms | 1.2s | 78ms |
-| Globe | 3.0s | 68ms | 4.3s for the first 50,000 | 137ms |
+| Globe | 1.4s | 48ms | 1.85s for the first 50,000 | 119ms |
 
-The benchmark's Chromium draws WebGL without a GPU, so the Globe's times there are slower than you'll see.
+The Globe's figures are from `trace.ts --gpu`, which draws WebGL on the GPU, here an RTX 2060. Headless Chromium without it draws WebGL on the CPU and took about twice as long.
 
 `web/bench/` has the scripts that measure these, described under [Development](#development).
 
@@ -312,7 +312,7 @@ bun bench/trace.ts     # one view in Chromium: its requests over time and the br
 
 `loaders.ts` and `views.ts` take world sizes (`1000 10000 50000` by default), `--runs`, `--only` with view names separated by commas, and `--out` to save the results as JSON. `views.ts` is closer to what people see, because the browser sends only about six requests to one server at a time. Run it against `bun run preview` after a build rather than the dev server: in development React runs each load twice, which doubles the requests.
 
-`trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open.
+`trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open. `views.ts` and `trace.ts` take `--gpu` to draw WebGL on the machine's GPU. Without it, headless Chromium draws WebGL on the CPU, so the Globe is much slower than in a normal browser. `trace.ts` prints which renderer it got.
 
 ## License
 
