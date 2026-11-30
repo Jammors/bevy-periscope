@@ -6,10 +6,10 @@
 // Needs Periscope served at http://localhost:5173, since the fixture only allows that origin:
 // `bun run preview` after a build for production timings.
 //
-// From web/: bun bench/trace.ts [size] [--view '#/entities'] [--legend] [--runs 2] [--profile out.cpuprofile]
+// From web/: bun bench/trace.ts [size] [--view '#/entities'] [--legend] [--runs 2] [--profile out.cpuprofile] [--gpu]
 
 import { chromium } from '@playwright/test'
-import { longestFrame, resetLongestFrame, startFixture } from './fixture'
+import { launchOptions, longestFrame, resetLongestFrame, startFixture, webglRenderer } from './fixture'
 import { waitUntilShown } from './ready'
 
 const args = Bun.argv.slice(2)
@@ -56,7 +56,7 @@ function requestKey(body: string) {
 }
 
 const fixture = await startFixture(size)
-const browser = await chromium.launch()
+const browser = await chromium.launch(launchOptions(args))
 try {
   // The first runs warm the browser's cache and the app's query caches; only the last is shown.
   for (let run = 0; run < runs; run++) {
@@ -119,6 +119,7 @@ try {
         groups.set(key, group)
       }
       console.log(`${size} entities, ${hash}${legend ? ' (legend)' : ''}`)
+      console.log(`Drawn by ${await webglRenderer(page)}`)
       console.log('\nRequests: start → end, count, response size')
       for (const [key, group] of [...groups].toSorted((a, b) => a[1].first - b[1].first)) {
         const span = `${Math.round(group.first)}→${Math.round(group.last)}`.padStart(11)

@@ -1,4 +1,5 @@
 import { spawn, type Subprocess } from 'bun'
+import type { Page } from '@playwright/test'
 import { createBrpClient, type BrpClient } from '@/brp/client'
 
 const BINARY = new URL('../../fixture/target/debug/periscope_fixture', import.meta.url).pathname
@@ -77,4 +78,23 @@ export function parseArgs(args: string[], defaults: { sizes: number[]; runs: num
     out: option('out'),
     only: option('only')?.split(','),
   }
+}
+
+/**
+ * Chromium's launch options. Headless Chromium draws WebGL on the CPU, which makes the Globe
+ * far slower than in a browser people use. With `--gpu` among `args`, it draws on this
+ * machine's GPU through OpenGL ES instead.
+ */
+export function launchOptions(args: string[]) {
+  return args.includes('--gpu') ? { args: ['--enable-gpu', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] } : {}
+}
+
+/** The WebGL renderer a page gets, so a run says whether it drew on the GPU. */
+export function webglRenderer(page: Page) {
+  return page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    if (!gl) return 'no WebGL 2'
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+  })
 }

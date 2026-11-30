@@ -312,7 +312,7 @@ bun bench/trace.ts     # one view in Chromium: its requests over time and the br
 
 `loaders.ts` and `views.ts` take world sizes (`1000 10000 50000` by default), `--runs`, `--only` with view names separated by commas, and `--out` to save the results as JSON. `views.ts` is closer to what people see, because the browser sends only about six requests to one server at a time. Run it against `bun run preview` after a build rather than the dev server: in development React runs each load twice, which doubles the requests.
 
-`trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open.
+`trace.ts` takes one world size, `--view` with a hash such as `'#/entities'`, `--legend` to time the Spatial legend, and `--profile file.cpuprofile` to save a CPU profile that Chrome DevTools can open. `views.ts` and `trace.ts` take `--gpu` to draw WebGL on the machine's GPU. Without it, headless Chromium draws WebGL on the CPU, so the Globe is much slower than in a normal browser. `trace.ts` prints which renderer it got.
 
 ## License
 

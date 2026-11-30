@@ -6,10 +6,10 @@
 // Needs Periscope served at http://localhost:5173 (`bun run dev`, or `bun run preview` after a
 // build for production timings), since the fixture only allows that origin.
 //
-// From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json]
+// From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json] [--gpu]
 
 import { chromium, type Page } from '@playwright/test'
-import { type Fixture, longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
+import { type Fixture, launchOptions, longestFrame, median, parseArgs, resetLongestFrame, startFixture } from './fixture'
 import { type Shown, waitUntilShown } from './ready'
 
 /** A view that takes longer than this is reported as timed out. */
@@ -75,7 +75,7 @@ try {
   process.exit(1)
 }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(launchOptions(Bun.argv.slice(2)))
 const results: Result[] = []
 
 /** Opens a view from a link and times it, from navigation to its content showing. */
