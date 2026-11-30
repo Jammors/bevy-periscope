@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { EntityId, EntitySummary } from '@/brp/world'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,6 +22,17 @@ export function EntityField({ label, entities, value, onChange }: EntityFieldPro
   const [draft, setDraft] = useState<string>()
   const text = draft ?? describeEntity(entities, value)
   const unmatched = draft !== undefined && draft.trim() !== '' && resolveEntity(entities, draft) === undefined
+  // A name typed before the entities have loaded can't be matched yet. Remember it, and
+  // match it once they arrive, or the value would keep whatever it held before.
+  const waiting = useRef(false)
+  useEffect(() => {
+    if (!waiting.current || draft === undefined) return
+    const picked = resolveEntity(entities, draft)
+    if (picked !== undefined) {
+      waiting.current = false
+      onChange(picked)
+    }
+  }, [entities, draft, onChange])
 
   return (
     <div className="flex flex-col gap-1">
@@ -42,6 +53,7 @@ export function EntityField({ label, entities, value, onChange }: EntityFieldPro
         onChange={(event) => {
           setDraft(event.target.value)
           const picked = resolveEntity(entities, event.target.value)
+          waiting.current = picked === undefined
           if (picked !== undefined) onChange(picked)
         }}
       />
