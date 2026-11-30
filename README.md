@@ -164,6 +164,21 @@ Click a message to write one for your systems to read on their next run. Perisco
 
 BRP can't stream messages, so there's no live log as there is for events, and it can't see a system read one. Instead, after you write a message, Periscope checks the resources its readers write and tells you which changed, which is a good sign the message was read. It shows each of those resources' value below, and clicking a resource's name opens it on the Resources tab to edit.
 
+### Types
+
+The Types tab lists every component, resource, event and message type, by crate, with Bevy's own crates folded. **Show every type** adds the rest of the registry, such as the structs that fields hold. Messages come from the schedules, since the registry doesn't say which types are messages.
+
+Each type has a page showing:
+
+- What it is, and the crate it comes from.
+- Its fields, an enum's variants, or what a list or map holds. Each links to that type's own page.
+- For a component, how many entities have it and the first few of them, with links to list them in Query or show them on Spatial.
+- For a resource, its current value.
+- For an event or message, a link to watch it or write one.
+- The systems that write and read it, in each schedule, with links to the Systems tab.
+
+The shapes button beside a component or resource in the inspector, on Resources and on Home opens its page. So do a type's name on Archetypes, **About this type** on Systems, and **About** followed by its name in the search (`Ctrl K`).
+
 ### Search and links
 
 `Ctrl K` (`⌘K` on macOS) opens one search across entities, resources, components, saved queries, views and commands.
@@ -178,7 +193,7 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | --- | --- |
 | `Ctrl K` / `⌘K` | Search everything and run commands |
 | `0` | Home |
-| `1` – `7` | Entities, Resources, Systems, Query, Visualize, Events, Messages |
+| `1` – `8` | Entities, Resources, Systems, Query, Visualize, Events, Messages, Types |
 | `/` | Search the current page |
 | `r` | Refresh Home, Entities or Resources |
 | `w` | Show or hide the Watch sidebar |

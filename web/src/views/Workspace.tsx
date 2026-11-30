@@ -24,6 +24,7 @@ import { Resources } from '@/views/Resources'
 import { SystemsView } from '@/views/SystemsView'
 import { EventsView } from '@/views/EventsView'
 import { MessagesView } from '@/views/MessagesView'
+import { TypesView } from '@/views/TypesView'
 
 type WorkspaceProps = {
   connection: Connection
@@ -43,6 +44,7 @@ const VIEWS: { value: Tab; label: string; title: string }[] = [
   { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
   { value: 'events', label: 'Events', title: 'What happens, as it happens.' },
   { value: 'messages', label: 'Messages', title: 'What your systems send each other.' },
+  { value: 'types', label: 'Types', title: 'What each type is, and who uses it.' },
 ]
 
 /** The views and everything they share, with what's open kept in the URL. */
@@ -100,7 +102,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     {
       '?': () => setShowShortcuts(true),
       a: () => setShowAsk((shown) => !shown),
-      // Home is 0, then the rest 1 to 7 in the order they're shown.
+      // Home is 0, then the rest 1 to 8 in the order they're shown.
       ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
     },
     true,
@@ -231,6 +233,9 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
           </TabsContent>
           <TabsContent value="messages" keepMounted={keep('messages')}>
             <MessagesView connection={connection} active={isActive('messages')} />
+          </TabsContent>
+          <TabsContent value="types" keepMounted={keep('types')}>
+            <TypesView connection={connection} active={isActive('types')} />
           </TabsContent>
         </main>
         <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />

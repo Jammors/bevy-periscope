@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useRouteParam } from '@/lib/route'
+import { useRoute, useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
 import { listSchedules, loadFlow, messageLabel, messageOf, systemLabel, withoutEngine } from '@/map/dataflow'
@@ -63,6 +63,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
   const loadSchedules = useCallback(() => listSchedules(client), [client])
   const schedules = useLoad(loadSchedules)
   // In the URL, so a reload or a link opens the same schedule, view and selection.
+  const { go } = useRoute()
   const [chosen, setChosen] = useRouteParam('systems', 'schedule')
   const [viewParam, setView] = useRouteParam('systems', 'view')
   const [selectedParam, setSelectedParam] = useRouteParam('systems', 'selected')
@@ -222,6 +223,15 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
             <>
               <p className="font-semibold break-all">{typeLabel(selectedType.name)}</p>
               <p className="font-mono text-xs break-all text-text-tertiary">{selectedType.name}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                // A message's page is the message's, not its queue's.
+                onClick={() => go('types', { type: messageOf(selectedType.name) ?? selectedType.name })}
+              >
+                About this type
+              </Button>
               <AccessList title="Written by" items={selectedType.writers.map(systemLabel)} />
               <AccessList title="Read by" items={selectedType.readers.map(systemLabel)} />
               {(conflicts.get(selectedType.name) ?? 0) > 0 && (

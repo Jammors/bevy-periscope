@@ -13,6 +13,7 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Pill, Tag } from '@/components/Console'
 import { CopyButton } from '@/components/CopyButton'
+import { TypeButton } from '@/components/TypeButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { NameSortHead } from '@/components/EntityTable'
 import { Highlight } from '@/components/Highlight'
@@ -146,6 +147,7 @@ function ResourcePanel(props: ResourcePanelProps) {
                 onClick={() => props.onEditingChange(!props.editing)}
               />
             )}
+            <TypeButton typePath={resource.typePath} name={name} />
             {readable && <CopyButton name={name} onCopy={props.onCopy} />}
             {readable && <WatchButton item={item} />}
           </div>

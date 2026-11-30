@@ -23,6 +23,7 @@ import {
   Puzzle,
   Radio,
   Search,
+  Shapes,
   Sparkles,
   Sun,
   Workflow,
@@ -47,9 +48,10 @@ import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
 import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, componentTypes, shortName } from '@/schema/registry'
+import { ROLE_LABELS, typeRows } from '@/schema/typeInfo'
 import { MODES } from '@/views/map/VisualizeView'
 
-const GROUPS = ['Saved queries', 'Go to', 'Actions', 'Entities', 'Resources', 'Components'] as const
+const GROUPS = ['Saved queries', 'Go to', 'Actions', 'Entities', 'Resources', 'Components', 'Types'] as const
 
 type Group = (typeof GROUPS)[number]
 
@@ -132,6 +134,7 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: LucideIcon }[] = [
   { tab: 'visualize', label: 'Visualize', icon: MapIcon },
   { tab: 'events', label: 'Events', icon: Radio },
   { tab: 'messages', label: 'Messages', icon: Mail },
+  { tab: 'types', label: 'Types', icon: Shapes },
 ]
 
 const MODE_ICONS: Record<string, LucideIcon> = {
@@ -197,6 +200,8 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
   }, [client, registry])
 
   const components = useMemo(() => componentTypes(registry), [registry])
+  // Messages need the schedules, which the palette doesn't read, so those are found on the tab.
+  const types = useMemo(() => typeRows(registry, new Set()), [registry])
 
   const items = useMemo((): Item[] => {
     const list: Item[] = []
@@ -328,8 +333,19 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
         run: () => go('query', { q: encodeQuery(query) }),
       })
     }
+    for (const { typePath, name, roles } of types) {
+      list.push({
+        id: `type:${typePath}`,
+        group: 'Types',
+        // Not the bare name, which the resource or component entries above already use.
+        label: `About ${name}`,
+        detail: `${roles.map((role) => ROLE_LABELS[role]).join(', ')} · ${typePath}`,
+        icon: Shapes,
+        run: () => go('types', { type: typePath }),
+      })
+    }
     return list
-  }, [saved.items, methods, connection, client, registry, entities, resources, components, theme, entityParams, go, notifyChange, toast, onShowShortcuts, onAsk, onDisconnect])
+  }, [saved.items, methods, connection, client, registry, entities, resources, components, types, theme, entityParams, go, notifyChange, toast, onShowShortcuts, onAsk, onDisconnect])
 
   const groups = useMemo(() => groupResults(items, search), [items, search])
   const flat = groups.flatMap((group) => group.items)

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback } from 'react'
 import { Bookmark, ChevronRight, Database, Search } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
+import { TypeButton } from '@/components/TypeButton'
 import { Button } from '@/components/ui/button'
 import { FEATURE_METHODS, loadOverview, type Overview } from '@/lib/overview'
 import { useRoute } from '@/lib/route'
@@ -113,7 +114,8 @@ export function Home({ connection, active, onSearch }: HomeProps) {
           ) : (
             <ul className="flex flex-col p-2">
               {data.components.map(({ typePath, name, crate, count }) => (
-                <li key={typePath}>
+                // The type button sits beside the row's own, since a button can't hold another.
+                <li key={typePath} className="flex items-center gap-1">
                   <button
                     type="button"
                     title={`Query the entities with ${name}`}
@@ -135,6 +137,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
                     </span>
                     <ChevronRight aria-hidden className="relative size-4 shrink-0 text-text-tertiary opacity-0 group-hover:opacity-100" />
                   </button>
+                  <TypeButton typePath={typePath} name={name} />
                 </li>
               ))}
             </ul>
@@ -183,7 +186,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
             ) : (
               <ul className="flex flex-col p-2">
                 {data.resources.map((typePath) => (
-                  <li key={typePath}>
+                  <li key={typePath} className="flex items-center gap-1">
                     <button
                       type="button"
                       title={typePath}
@@ -194,6 +197,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{shortName(registry, typePath)}</span>
                       {!canSerialize(registry, typePath) && <Tag alert>OPAQUE</Tag>}
                     </button>
+                    <TypeButton typePath={typePath} name={shortName(registry, typePath)} />
                   </li>
                 ))}
               </ul>
