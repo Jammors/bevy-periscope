@@ -240,6 +240,7 @@ function WriteForm({ connection, messages, canFind, selected }: WriteFormProps) 
         dropdown={canFind ? { placeholder: 'Choose a message', other: 'Another type…' } : undefined}
         entityFields={(typePath) => entityFields(registry, typePath)}
         entities={entities}
+        entitiesLoading={entityList.status === 'loading'}
         // A message no system uses isn't listed, but can still be typed.
         resolve={(text) => resolveType(found, text) ?? resolveType(candidates, text)}
         template={template}
