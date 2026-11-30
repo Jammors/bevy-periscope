@@ -1,0 +1,11 @@
+# Opens a PR when a new Bevy version comes out, so CI shows whether Periscope
+# still works with it. Only `bevy` is watched: the fixture's other crates don't
+# affect BRP.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /fixture
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: bevy
