@@ -15,8 +15,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  web:
+  # A change that only touches files no job reads, such as docs, skips the other
+  # jobs. They skip rather than not run, so they still report a result and can
+  # be required checks. paths-ignore on the triggers would leave those waiting.
+  changes:
     if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is checked out as a merge into its base, so the first
+          # parent is the base. A push to main compares with the commit before it.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=HEAD^1
+          else
+            base=$BEFORE
+            git fetch --quiet --depth=1 origin "$base" 2>/dev/null || base=
+          fi
+          if [ -z "$base" ]; then
+            echo "No base to compare with, so running everything"
+            echo code=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=$(git diff --name-only "$base" HEAD |
+            grep -Ev '\.md$|^LICENSE-|^\.github/dependabot\.yml$' || true)
+          echo "Changed files that jobs read:"
+          echo "${code:-(none)}"
+          echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     container: oven/bun:1.3
     defaults:
@@ -31,7 +67,8 @@ jobs:
 
   # e2e needs this job, so it's skipped with it.
   fixture:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     container: rust:1.99
     env:
