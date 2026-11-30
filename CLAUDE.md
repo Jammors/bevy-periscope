@@ -52,4 +52,5 @@ The dev server's port is fixed (`strictPort`), because Bevy apps allow that exac
 ## Git and CI
 - Remotes: `origin` is GitHub (Jammors/bevy-periscope), where PRs go.
 - Work on feature branches and open **draft** PRs on GitHub. Commit subjects are plain imperative sentences (for example "Add an Events tab to watch events live"), not conventional commits.
-- CI (`.github/workflows/ci.yml`) **skips draft PRs**. It runs on push to main and on non-draft PRs, so a draft PR shows no checks. It runs lint, unit tests, build and e2e against `vite preview` and a prebuilt fixture.
+- CI (`.github/workflows/ci.yml`) **skips draft PRs**. It runs on push to main and on non-draft PRs, so a draft PR shows no checks. It runs lint, unit tests, build and e2e against `vite preview` and a prebuilt fixture. A first `changes` job skips the rest when only Markdown, the licences or `.github/dependabot.yml` changed. The jobs skip rather than the workflow not running, so they can be required checks.
+- Dependabot (`.github/dependabot.yml`) opens weekly PRs: one grouped PR per ecosystem for minor and patch bumps, a PR per major version, Bevy on its own, and all CI action bumps together. Releases wait a 7-day cooldown.
