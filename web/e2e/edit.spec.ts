@@ -282,6 +282,7 @@ test('explains why a resource the app never used cannot be added', async ({ page
 
   await page.getByRole('button', { name: 'New resource' }).click()
   await page.getByLabel('Add resource', { exact: true }).fill('Season')
+  await page.keyboard.press('Tab')
   await page.getByRole('button', { name: 'Add resource' }).click()
 
   await expect(page.getByRole('alert').filter({ visible: true })).toContainText('never used')

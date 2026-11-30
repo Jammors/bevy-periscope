@@ -171,7 +171,9 @@ test('suggests field names for a filter', async ({ page }) => {
   await page.getByRole('button', { name: 'Filter on a field…' }).click()
 
   await expect(page.getByLabel('Filter field')).toBeFocused()
-  await expect(page.locator('datalist option[value="current"]')).toHaveCount(1)
+  await page.getByLabel('Filter field').fill('cur')
+  await page.getByRole('option', { name: 'current' }).click()
+  await expect(page.getByLabel('Filter field')).toHaveValue('current')
 })
 
 test('adds a filter with Enter, and shows it as a chip', async ({ page }) => {

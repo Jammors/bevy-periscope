@@ -92,6 +92,8 @@ test('triggers an event an observer sees', async ({ page }) => {
 test('picks an entity event’s target by name', async ({ page }) => {
   await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
   await page.getByRole('button', { name: 'Trigger event' }).click()
 
@@ -110,6 +112,8 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
 
   await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   release()
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
 })
@@ -117,6 +121,8 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
 test('bubbles an entity event up from a child picked by name', async ({ page }) => {
   await choose(page.getByLabel('Trigger event', { exact: true }), 'Bubble')
   await page.getByLabel('entity', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"entity": \d+/)
   await page.getByRole('button', { name: 'Trigger event' }).click()
 

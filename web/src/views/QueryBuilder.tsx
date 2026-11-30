@@ -2,6 +2,7 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } f
 import type { Connection } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
 import { QueryChips } from '@/components/QueryChips'
+import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -55,7 +56,6 @@ type QueryBuilderProps = {
 export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) {
   const { registry } = connection
   const inputId = useId()
-  const fieldsId = useId()
   const [draft, setDraft] = useState<Query>(initial ?? EMPTY_QUERY)
   const [text, setText] = useState('')
   const [unknown, setUnknown] = useState<string>()
@@ -141,14 +141,14 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
     const name = shortName(registry, picked)
     const readable = canSerialize(registry, picked)
     const fieldInput = (label: string) => (
-      <Input
+      <Suggest
         autoFocus
         aria-label={`${label} field`}
         className="w-48"
-        list={fieldsId}
         placeholder="Field, like current"
         value={path}
-        onChange={(event) => setPath(event.target.value)}
+        onValueChange={setPath}
+        suggestions={fieldNames(registry, picked)}
       />
     )
     const cancel = (
@@ -158,11 +158,6 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
     )
     panel = (
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
-        <datalist id={fieldsId}>
-          {fieldNames(registry, picked).map((field) => (
-            <option key={field} value={field} />
-          ))}
-        </datalist>
         {step === 'choose' && (
           <div className="flex flex-col gap-2" onKeyDown={panelKeys()}>
             <p className="text-sm">

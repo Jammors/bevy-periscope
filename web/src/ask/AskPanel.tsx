@@ -20,6 +20,7 @@ import { afterStop, ask, type Step, systemPrompt, type Tool, type ToolStep } fro
 import { type ChatMessage, contextSize, type LlmSettings, listModels, type Usage } from '@/ask/llm'
 import { entitiesIn, Markdown } from '@/ask/Markdown'
 import { hasSettings, loadSettings, saveSettings } from '@/ask/settings'
+import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -247,12 +248,14 @@ function SettingsForm({ settings, onSave, onCancel }: SettingsFormProps) {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ask-model">Model</Label>
-        <Input id="ask-model" list="ask-models" className="font-mono text-xs" placeholder="The server's default" {...field('model')} />
-        <datalist id="ask-models">
-          {models.map((model) => (
-            <option key={model} value={model} />
-          ))}
-        </datalist>
+        <Suggest
+          id="ask-model"
+          className="font-mono text-xs"
+          placeholder="The server's default"
+          value={draft.model}
+          onValueChange={(model) => field('model').onChange({ target: { value: model } })}
+          suggestions={models}
+        />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ask-key">API key</Label>

@@ -3,8 +3,8 @@ import { parseJson, stringifyJson } from '@/brp/json'
 import type { EntitySummary } from '@/brp/world'
 import { Dropdown } from '@/components/Dropdown'
 import { EntityField } from '@/components/EntityField'
+import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { type EntityField as EntityFieldAt, getAt, setAt } from '@/schema/edit'
@@ -110,22 +110,17 @@ export function AddValueForm(props: AddValueFormProps) {
             ...(dropdown.other ? [{ value: OTHER, label: dropdown.other }] : []),
           ]}
         />
-      ) : (
-        <datalist id={`${id}-types`}>
-          {options.map((option) => (
-            <option key={option.typePath} value={option.shortPath} label={option.detail ?? option.typePath} />
-          ))}
-        </datalist>
-      )}
+      ) : null}
       {(!dropdown || typing) && (
-        <Input
+        <Suggest
           id={dropdown ? undefined : id}
           aria-label={dropdown ? `${label} type name` : undefined}
-          list={dropdown ? undefined : `${id}-types`}
           placeholder="Type a name"
           autoFocus={typing}
           value={text}
-          onChange={(event) => choose(event.target.value)}
+          onValueChange={choose}
+          // Picking from the dropdown already lists these, so typing past it suggests nothing.
+          suggestions={dropdown ? [] : options.map((option) => ({ value: option.shortPath, detail: option.detail }))}
         />
       )}
       {typePath && (
