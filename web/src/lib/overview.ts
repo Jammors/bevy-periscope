@@ -77,6 +77,7 @@ export async function loadOverview(
       report()
     }),
   ])
+  const total = (overview.yours ?? 0) + (overview.bevys ?? 0)
   await Promise.all([
     // Counted from IDs alone, and for a component most entities have, as every entity but
     // those without it: at 250,000 entities, counting each component's holders took 3s.
@@ -85,11 +86,13 @@ export async function loadOverview(
       registry,
       { data: {} },
       own.map(({ typePath }) => typePath),
-      (result, i) => {
-        const total = (overview.yours ?? 0) + (overview.bevys ?? 0)
-        const count = !result.ok ? 0 : result.lacking ? Math.max(0, total - result.ids.length) : result.ids.length
-        overview.components = overview.components.with(i, { ...overview.components[i], count })
-        report()
+      {
+        total,
+        onEach: (result, i) => {
+          const count = !result.ok ? 0 : result.lacking ? Math.max(0, total - result.ids.length) : result.ids.length
+          overview.components = overview.components.with(i, { ...overview.components[i], count })
+          report()
+        },
       },
     ),
     Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(

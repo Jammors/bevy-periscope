@@ -148,19 +148,6 @@ export function spaced<T>(take: (part: T) => () => void, every = REPORT_EVERY_MS
 export const REPORT_EVERY_MS = 500
 
 /**
- * How many queries that each return up to every entity to send at once. BRP answers all the
- * waiting ones in one frame, and each costs about as much as the entities it returns. At
- * 50,000 entities, Home's 30 counts sent at once paused the app for 240ms, and three at a
- * time for 100ms, in the same time overall. A small world sends them all at once, since
- * waiting a frame for each few would only be slower. Past 150,000 entities they go one at a
- * time: at 250,000, three at once paused the app for 266ms.
- */
-export function queriesInFlight(entities: number) {
-  const fit = Math.floor(150_000 / Math.max(entities, 1))
-  return entities > 150_000 ? Math.max(1, fit) : Math.max(3, fit)
-}
-
-/**
  * Counts every entity, and those that are Bevy's own, which `listEntities` marks with
  * `engine`. It reads only IDs, so at 50,000 entities it takes a quarter of the time.
  */

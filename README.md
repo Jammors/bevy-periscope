@@ -238,7 +238,7 @@ Filtering on which components an entity has is cheap. Filtering or sorting on va
 
 Spatial and Globe read every position on each update, so they work the same way. Live updates start at once per second for up to 20,000 entities, and are off by default above that.
 
-Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count. On a large world, the Spatial legend's queries go a few at a time, and one at a time past 150,000 entities, so the app answers them over several short frames instead of one long one. Home counts each component from entity IDs alone, and for a component most entities have, it counts the entities without it instead. Its queries go in rounds of about 100,000 expected IDs, so the many rare components share a frame and common ones go alone.
+Each tab reads the world the first time you open it, not when Periscope connects, so opening one tab doesn't pause your app for all of them. Views that need many requests show what they have as it arrives: Archetypes draws its blocks as its sample comes in, and Home shows its totals before each component's count. Home's component counts and the Spatial legend read only entity IDs, one query per component, and for a component most entities have, they ask for the entities without it instead. The queries go in rounds of about 20,000 expected IDs, so the app answers them over several short frames instead of one long one: the many rare components share a frame, and common ones go alone.
 
 A read that returns more than 15,000 entities, as Entities, Hierarchy, Spatial and Globe make on a large world, is sent in parts of about 12,500, one after another, and at most 10 parts. Periscope picks the parts from the components of up to 30 sampled entities, as those with a component and those without it, so they never overlap. Entities that all have the same components can't be split this way, so a part is never smaller than the largest group of those. The first load reads the matching IDs and that sample, which costs about 150ms at 50,000 entities; later loads reuse the parts. An entity that gains or loses one of those components between two parts can be missing until the next load.
 
@@ -258,9 +258,9 @@ These figures are from the fixture in Chromium on a production build, including 
 | Resources | 180ms | 20ms | | |
 | Hierarchy | 450ms for the first trees, 770ms for all | 40ms | 1.0s for the first trees, 3.3s for all | 170ms |
 | Archetypes | 270ms for the first blocks, 1s for the whole sample | 24ms | | |
-| Home | 260ms for the totals, 550ms for every count | 53ms | 480ms for the totals, 1.9s for every count | 116ms |
+| Home | 250ms for the totals, 610ms for every count | 26ms | 470ms for the totals, 2.1s for every count | 118ms |
 | Spatial | 360ms for the first points, 670ms for all | 33ms | 840ms for the first points, 1.35s for the first 50,000 | 120ms |
-| Spatial legend | 1.2s | 57ms | 4.2s | 130ms |
+| Spatial legend | 1.0s | 44ms | 2.5s | 119ms |
 | Globe | 4.6s | 84ms | 6.1s for the first 50,000 | 180ms |
 
 The benchmark's Chromium draws WebGL without a GPU, so the Globe's times there are slower than you'll see.

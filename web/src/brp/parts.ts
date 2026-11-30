@@ -1,4 +1,4 @@
-import type { BrpClient } from '@/brp/client'
+import type { BrpClient, CallResult } from '@/brp/client'
 import type { EntityId, QueryRow } from '@/brp/world'
 import type { Registry } from '@/schema/registry'
 
@@ -194,27 +194,52 @@ async function survey(client: BrpClient, registry: Registry, params: QueryParams
 
 /**
  * About how many entity IDs to ask the app for in one frame. At 50,000 entities, a query
- * returning every ID paused the app for about 22ms.
+ * returning every ID paused the app for about 22ms. Larger rounds load a little faster, but
+ * share a frame badly with other reads: with rounds of 50,000, the Spatial legend, loaded
+ * while Spatial still read names, made an 82ms frame, against 44ms with these.
  */
-export const IDS_PER_ROUND = 100_000
+export const IDS_PER_ROUND = 20_000
 
 /** Which entities have a component: those listed, or, when `lacking`, all but those listed. */
 export type EachResult = { ok: true; ids: EntityId[]; lacking: boolean } | { ok: false }
+
+export type EachOptions = {
+  /** Hears each component's result as it arrives, by its index in `components`. */
+  onEach?: (result: EachResult, index: number) => void
+  /**
+   * How many entities the query matches now, when the caller knows. A survey from an
+   * earlier load is taken again if this differs from it by more than `RESURVEY_CHANGE`.
+   */
+  total?: number
+}
+
+/** How far a world's size can drift from its survey before `readEach` samples it again. */
+export const RESURVEY_CHANGE = 0.25
+
+/** Whether a survey no longer describes a world that now has `total` matching entities. */
+function outdated(survey: Survey, total: number) {
+  const sampled = survey.total > SPLIT_ROWS
+  return sampled !== total > SPLIT_ROWS || Math.abs(total - survey.total) > RESURVEY_CHANGE * survey.total
+}
 
 /**
  * Finds, for each of `components`, which of the entities `params` matches have it, reading
  * only IDs. For a component the survey's sample says most of them have, it asks for those
  * without it instead, so no reply holds more than about half of them. The queries go in
  * rounds of about `IDS_PER_ROUND` expected IDs, smallest first, so the many components few
- * entities have share a frame and large ones go alone. `onEach` hears each as it arrives.
+ * entities have share a frame and large ones go alone.
  */
 export async function readEach(
   client: BrpClient,
   registry: Registry,
   params: QueryParams,
   components: string[],
-  onEach?: (result: EachResult, index: number) => void,
+  { onEach, total: now }: EachOptions = {},
 ): Promise<EachResult[]> {
+  const cached = cacheFor(surveys, client).get(matchKey(params))
+  if (cached && now !== undefined && outdated(cached, now)) {
+    cacheFor(surveys, client).delete(matchKey(params))
+  }
   const { total, samples } = await survey(client, registry, params)
   const base = { with: required(params), without: params.filter?.without ?? [] }
   const plan = components.map((component) => {
@@ -245,18 +270,17 @@ export async function readEach(
       end++
     }
     const round = order.slice(start, end)
-    await client.callAll<QueryRow[]>(
-      'world.query',
-      round.map((i) => queries[i]),
-      (reply, k) => {
-        const i = round[k]
-        results[i] = reply.ok
-          ? { ok: true, ids: reply.value.map(({ entity }) => entity), lacking: plan[i].lacking }
-          : { ok: false }
-        onEach?.(results[i], i)
-      },
-      round.length,
-    )
+    const take = (reply: CallResult<QueryRow[]>, k: number) => {
+      const i = round[k]
+      if (results[i]) return
+      results[i] = reply.ok
+        ? { ok: true, ids: reply.value.map(({ entity }) => entity), lacking: plan[i].lacking }
+        : { ok: false }
+      onEach?.(results[i], i)
+    }
+    const replies = await client.callAll<QueryRow[]>('world.query', round.map((i) => queries[i]), take, round.length)
+    // In case a reply wasn't reported as it arrived.
+    replies.forEach(take)
     start = end
   }
   return results

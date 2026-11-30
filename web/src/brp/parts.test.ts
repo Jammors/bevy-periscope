@@ -246,11 +246,23 @@ describe('readEach', () => {
       { ...(registry as object), 'game::C': { shortPath: 'C' } } as never,
       { data: {} },
       ['game::A', 'game::B', 'game::C', 'game::P'],
-      (_, index) => heard.push(index),
+      { onEach: (_, index) => heard.push(index) },
     )
     expect(rounds).toEqual([['game::C', '!game::P'], ['game::A'], ['game::B']])
     expect(heard).toEqual([2, 3, 0, 1])
     expect(counts(results, count)).toEqual([0.4 * count - 1, 0.4 * count, 1, count])
+  })
+
+  test('samples the world again once it has grown or shrunk a lot', async () => {
+    const { client, queries } = fakeWorld(SPLIT_ROWS * 2)
+    const params = { data: {} }
+    const idReads = () => queries.filter((filter) => filter.with?.length === 0 && filter.without?.length === 0).length
+    await readEach(client, registry, params, ['game::A'])
+    expect(idReads()).toBe(1)
+    await readEach(client, registry, params, ['game::A'], { total: SPLIT_ROWS * 2.2 })
+    expect(idReads()).toBe(1)
+    await readEach(client, registry, params, ['game::A'], { total: SPLIT_ROWS * 3 })
+    expect(idReads()).toBe(2)
   })
 
   test('reports a query that fails, and still answers the rest', async () => {
