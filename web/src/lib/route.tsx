@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-export const TABS = ['home', 'entities', 'resources', 'systems', 'query', 'visualize', 'events', 'messages', 'types'] as const
+/** In the order the header shows them, which the number keys follow: Home is 0, then 1 to 8. */
+export const TABS = ['home', 'entities', 'resources', 'query', 'types', 'systems', 'events', 'messages', 'visualize'] as const
 
 export type Tab = (typeof TABS)[number]
 

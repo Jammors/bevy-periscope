@@ -194,7 +194,8 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
 
   return (
     // Holds the sidebar's place in the page, so the page narrows to fit it on wide screens.
-    <div className={cn('shrink-0', shown ? 'w-12 lg:w-80' : 'w-12')}>
+    // Marked while open, so the header can centre its tabs on the page beside it instead of the window.
+    <div data-watch-shown={shown || undefined} className={cn('shrink-0', shown ? 'w-12 lg:w-80' : 'w-12')}>
       <section
         aria-label="Watching"
         className={cn(

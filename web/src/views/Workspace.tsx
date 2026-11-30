@@ -10,11 +10,13 @@ import { WatchPanel } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RouteProvider, type Tab, TABS, useRoute } from '@/lib/route'
+import { VIEW_GROUPS } from '@/lib/viewGroups'
 import { SavedQueriesProvider } from '@/lib/savedQueries'
 import { PALETTE_KEY, useShortcuts } from '@/lib/shortcuts'
 import { ToastProvider } from '@/lib/toast'
 import { useHeartbeat } from '@/lib/useHeartbeat'
 import { WatchListProvider } from '@/lib/watchList'
+import { cn } from '@/lib/utils'
 import { WorldChangesProvider } from '@/lib/worldChanges'
 import { Entities } from '@/views/Entities'
 import { Home } from '@/views/Home'
@@ -39,12 +41,12 @@ const VIEWS: { value: Tab; label: string; title: string }[] = [
   { value: 'home', label: 'Home', title: 'Your app at a glance.' },
   { value: 'entities', label: 'Entities', title: 'Every entity, as it runs.' },
   { value: 'resources', label: 'Resources', title: 'The state your systems share.' },
-  { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'query', label: 'Query', title: 'Ask the world a question.' },
-  { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
+  { value: 'types', label: 'Types', title: 'What each type is, and who uses it.' },
+  { value: 'systems', label: 'Systems', title: 'What your systems read and write.' },
   { value: 'events', label: 'Events', title: 'What happens, as it happens.' },
   { value: 'messages', label: 'Messages', title: 'What your systems send each other.' },
-  { value: 'types', label: 'Types', title: 'What each type is, and who uses it.' },
+  { value: 'visualize', label: 'Visualize', title: 'How your world fits together.' },
 ]
 
 /** The views and everything they share, with what's open kept in the URL. */
@@ -102,15 +104,15 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
     {
       '?': () => setShowShortcuts(true),
       a: () => setShowAsk((shown) => !shown),
-      // Home is 0, then the rest 1 to 8 in the order they're shown.
-      ...Object.fromEntries(VIEWS.map(({ value }, i) => [String(i), () => setTab(value)])),
+      // Home is 0, then the rest 1 to 8 in the order the header shows them.
+      ...Object.fromEntries(TABS.map((value, i) => [String(i), () => go(value)])),
     },
     true,
   )
 
   return (
     // The Watch sidebar on the left, then the page, which narrows when the sidebar opens.
-    <div className="flex min-h-svh">
+    <div className="group/page flex min-h-svh">
       <WatchPanel connection={connection} active={!lost} />
       <Tabs value={tab} onValueChange={setTab} className="min-h-svh min-w-0 flex-1 gap-0">
         <header className="border-b">
@@ -132,21 +134,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
                 Bevy Periscope
               </a>
             </h1>
-            <TabsList
-              variant="line"
-              className="order-last h-auto! w-full justify-start gap-1 p-0 md:order-none md:w-auto md:flex-1 md:justify-center"
-            >
-              {VIEWS.map(({ value, label }) => (
-                <TabsTrigger
-                  key={value}
-                  value={value}
-                  className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:bg-surface-hover hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
-                >
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <div className="ml-auto flex items-center gap-3 md:ml-0">
+            <div className="ml-auto flex items-center gap-3">
               {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
               <Button
                 variant="outline"
@@ -188,6 +176,36 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
                 Disconnect
               </Button>
             </div>
+          </div>
+          {/* Every view, gathered under what it's about, so each is one click away and nine read as three groups. */}
+          <div className="overflow-x-auto border-t">
+            <TabsList
+              variant="line"
+              // Centred on the window, not the page beside the Watch rail: half the rail's 48px to the
+              // left. With the sidebar open on a wide screen it pushes the page over, so there the
+              // tabs centre on the page.
+              className="flex! h-auto! w-full justify-start gap-0 px-4 pt-1.5 pb-2 md:-translate-x-6 md:justify-center md:px-8 lg:group-has-[[data-watch-shown]]/page:translate-x-0"
+            >
+              {VIEW_GROUPS.map(({ label, views }, index) => (
+                <div key={views[0]} className={cn('flex shrink-0 flex-col', index > 0 && 'ml-2 border-l pl-2')}>
+                  {/* Only a heading to look at: the tabs say what they are. */}
+                  <span aria-hidden className="h-4 px-3 font-mono text-[10px] tracking-[0.12em] text-text-tertiary uppercase">
+                    {label}
+                  </span>
+                  <div className="flex gap-1">
+                    {views.map((value) => (
+                      <TabsTrigger
+                        key={value}
+                        value={value}
+                        className="h-9 flex-none rounded-md px-3 text-[15px] text-text-secondary after:hidden hover:bg-surface-hover hover:text-foreground data-active:text-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-accent!"
+                      >
+                        {VIEWS.find((view) => view.value === value)?.label}
+                      </TabsTrigger>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </TabsList>
           </div>
         </header>
 
