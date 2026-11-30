@@ -5,8 +5,8 @@ const COUNT_MS = 450
 const MAX_DECIMALS = 6
 
 /**
- * How many times `text` has changed since the component mounted. Used as a React key,
- * it restarts the change animation, and the first render, at 0, doesn't flash.
+ * How many times `text` has changed since the component mounted. `changeClass` turns it into
+ * the class that lights the value up, and the first render, at 0, doesn't flash.
  */
 export function useChangeCount(text: string) {
   const previous = useRef(text)
@@ -18,6 +18,16 @@ export function useChangeCount(text: string) {
     }
   }, [text])
   return changes
+}
+
+/**
+ * The class that lights up a value after `changes` changes. It alternates between two names
+ * for the same animation, since switching names restarts it. Restarting it with a new React
+ * key would replace the element, and a click pressed on the old one and released on the new
+ * one never fires.
+ */
+export function changeClass(changes: number) {
+  return changes === 0 ? undefined : changes % 2 === 1 ? 'ps-changed' : 'ps-changed-again'
 }
 
 function decimals(value: number) {

@@ -17,7 +17,7 @@ import { ChevronDown, ChevronRight, Pencil, Plus, X } from 'lucide-react'
 import type { BrpClient } from '@/brp/client'
 import { replaceValue, writeValue, type WriteTarget } from '@/brp/world'
 import { Button } from '@/components/ui/button'
-import { useChangeCount, useCountUp } from '@/lib/useValueChange'
+import { changeClass, useChangeCount, useCountUp } from '@/lib/useValueChange'
 import { cn } from '@/lib/utils'
 import {
   encodeVariant,
@@ -184,13 +184,11 @@ function Shown({ node, text }: { node: TreeNode; text: string }) {
   const shown = node.kind === 'number' ? counted : text
   return (
     <span
-      // A new key restarts the animation on each change.
-      key={changes}
       className={cn(
         'block w-fit max-w-full whitespace-pre-wrap wrap-anywhere',
         VALUE_TEXT,
         dataColor(node),
-        changes > 0 && 'ps-changed',
+        changeClass(changes),
       )}
     >
       {shown}
