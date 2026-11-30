@@ -50,7 +50,7 @@ jobs:
       # The browser tests use few entities, so skip the dependency optimization.
       - run: cargo build --locked --config 'profile.dev.package."*".opt-level=0'
         working-directory: fixture
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fixture
           path: fixture/target/debug/periscope_fixture
@@ -87,7 +87,7 @@ jobs:
           echo "Servers ready after ${SECONDS}s"
           bun run test:e2e
         shell: bash
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: test-results
