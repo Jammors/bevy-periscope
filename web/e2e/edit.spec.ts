@@ -73,27 +73,79 @@ test('holds a value the app changes every frame still while it is edited', async
   await expect.poll(async () => Number(await shown.innerText())).toBeGreaterThanOrEqual(target)
 })
 
-test('shows a saved value straight away, before the app reads it back', async ({ page }) => {
-  // Holds the live watch throughout, and the reads after the write, so only what was saved
-  // can put the new value on screen.
+/**
+ * Holds back the live watch, and once `hold` is called, the reads after it too, so only what
+ * was saved can put a new value on screen.
+ */
+async function holdReads(page: Page) {
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  let holdReads = false
+  let holding = false
   await page.route('http://127.0.0.1:15702/**', async (route) => {
     const method: string = route.request().postDataJSON()?.method ?? ''
-    if (method.endsWith('+watch') || (holdReads && method.startsWith('world.get'))) await held
+    if (method.endsWith('+watch') || (holding && method.startsWith('world.get'))) await held
     await route.fallback()
   })
+  return { hold: () => (holding = true), release }
+}
+
+test('shows a saved value straight away, before the app reads it back', async ({ page }) => {
+  const reads = await holdReads(page)
   const max = 200 + (Date.now() % 700)
   await inspect(page, 'Health')
   const health = card(page, 'Health')
 
   await (await field(health, 'max')).fill(String(max))
-  holdReads = true
+  reads.hold()
   await page.keyboard.press('Enter')
 
   await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
-  release()
+  reads.release()
+})
+
+test('shows a saved checkbox straight away, before the app reads it back', async ({ page }) => {
+  const reads = await holdReads(page)
+  await inspect(page, 'Inventory')
+  const locked = card(page, 'Inventory').getByRole('checkbox', { name: 'locked' })
+  const wasChecked = await locked.isChecked()
+
+  reads.hold()
+  await locked.click()
+
+  await expect(locked).toBeChecked({ checked: !wasChecked })
+  reads.release()
+})
+
+test('shows a saved enum variant straight away, before the app reads it back', async ({ page }) => {
+  const reads = await holdReads(page)
+  await inspect(page, 'Faction')
+  const faction = card(page, 'Faction')
+  const variant = faction.getByRole('button', { name: 'Variant', exact: true })
+  // Whichever isn't current, since other tests change it too.
+  const next = (await variant.innerText()).includes('Neutral') ? 'Allies' : 'Neutral'
+
+  reads.hold()
+  await pickVariant(faction, next)
+
+  await expect(variant).toContainText(next)
+  reads.release()
+})
+
+test('shows an added list item straight away, before the app reads it back', async ({ page }) => {
+  const reads = await holdReads(page)
+  await inspect(page, 'Inventory')
+  const inventory = card(page, 'Inventory')
+  await expect(inventory.getByRole('button', { name: 'Add to items' })).toBeVisible()
+  const added = `items.${await inventory.getByRole('button', { name: /^items\.\d+$/ }).count()}`
+
+  reads.hold()
+  await inventory.getByRole('button', { name: 'Add to items' }).click()
+
+  await expect(inventory.getByRole('button', { name: added, exact: true })).toBeVisible()
+  reads.release()
+  // Leaves the shared fixture as it was.
+  await inventory.getByRole('button', { name: `Remove ${added}`, exact: true }).click()
+  await expect(inventory.getByRole('button', { name: added, exact: true })).toHaveCount(0)
 })
 
 test('rejects text in a number field without writing', async ({ page }) => {
