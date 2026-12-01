@@ -272,6 +272,15 @@ function Leaf({ node }: { node: TreeNode }) {
   // Unset until typed into, so the input follows live updates.
   const [draft, setDraft] = useState<string>()
   const [open, setOpen] = useState(false)
+  // What was just saved, shown until the app's next read rebuilds the tree, and so this node.
+  // Until then the node still holds the value from before the save.
+  const [saved, setSaved] = useState<{ before: TreeNode; after: TreeNode }>()
+  const resting = saved?.before === node ? saved.after : node
+  // The node as it is when a save finishes, since a live update can rebuild it during the save.
+  const latest = useRef(node)
+  useLayoutEffect(() => {
+    latest.current = node
+  })
   // Escape blurs the input, and that blur mustn't save what Escape threw away.
   const reverting = useRef(false)
   const live = draftOf(node)
@@ -295,7 +304,7 @@ function Leaf({ node }: { node: TreeNode }) {
   if (!active) {
     return (
       <Field ref={fieldRef} label={node.label || 'Value'} onClick={() => setOpen(true)}>
-        <Shown node={node} text={readText(node)} />
+        <Shown node={resting} text={readText(resting)} />
         {node.kind === 'json' && <JsonTag />}
       </Field>
     )
@@ -317,6 +326,7 @@ function Leaf({ node }: { node: TreeNode }) {
     }
     const result = await write.save(node, parsed.value)
     if (result.ok) {
+      setSaved({ before: latest.current, after: { ...node, value: parsed.value } as TreeNode })
       setDraft(undefined)
       setOpen(false)
     }

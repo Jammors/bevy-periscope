@@ -50,6 +50,29 @@ test('edits a number field, saving on Enter', async ({ page }) => {
   await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
 })
 
+test('shows a saved value straight away, before the app reads it back', async ({ page }) => {
+  // Holds the live watch throughout, and the reads after the write, so only what was saved
+  // can put the new value on screen.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let holdReads = false
+  await page.route('http://127.0.0.1:15702/**', async (route) => {
+    const method: string = route.request().postDataJSON()?.method ?? ''
+    if (method.endsWith('+watch') || (holdReads && method.startsWith('world.get'))) await held
+    await route.fallback()
+  })
+  const max = 200 + (Date.now() % 700)
+  await inspect(page, 'Health')
+  const health = card(page, 'Health')
+
+  await (await field(health, 'max')).fill(String(max))
+  holdReads = true
+  await page.keyboard.press('Enter')
+
+  await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
+  release()
+})
+
 test('rejects text in a number field without writing', async ({ page }) => {
   await inspect(page, 'Health')
   const health = card(page, 'Health')
