@@ -40,7 +40,7 @@ Build a query one component at a time, with `with`, `without` and value filters.
 
 ## Editing
 
-- Every value you can change sits in a box. Click it, or anywhere on its row, to change it where it stands. Enter or clicking away saves it, and Escape puts it back. Each value saves on its own.
+- Every value you can change sits in a box. Click it, or anywhere on its row, to change it where it stands. Enter or clicking away saves it, and Escape puts it back. Each value saves on its own. While you edit a value, it holds still even if your app keeps changing it, and if you save without changing anything, nothing is written.
 - ↑ and ↓ move between values, and Enter edits the one you're on.
 - The pencil, or `e`, adds controls to add, remove and rename items in lists, sets and maps.
 - Booleans are checkboxes, which save as soon as you click them.

@@ -5,7 +5,6 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
-  type SyntheticEvent,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -269,33 +268,44 @@ function multiline(node: TreeNode) {
 function Leaf({ node }: { node: TreeNode }) {
   const { readOnly } = useContext(TreeContext)
   const write = useWrite()
-  // Unset until typed into, so the input follows live updates.
+  // Unset until typed into.
   const [draft, setDraft] = useState<string>()
+  // The value when editing began. The input holds it while the app keeps changing the value,
+  // which would otherwise move under the caret and make a value that changes every frame
+  // impossible to edit.
+  const [frozen, setFrozen] = useState<string>()
   const [open, setOpen] = useState(false)
+  // What was just saved, shown until the app's next read rebuilds the tree, and so this node.
+  // Until then the node still holds the value from before the save.
+  const [saved, setSaved] = useState<{ before: TreeNode; after: TreeNode }>()
+  const resting = saved?.before === node ? saved.after : node
+  // The node as it is when a save finishes, since a live update can rebuild it during the save.
+  const latest = useRef(node)
+  useLayoutEffect(() => {
+    latest.current = node
+  })
   // Escape blurs the input, and that blur mustn't save what Escape threw away.
   const reverting = useRef(false)
   const live = draftOf(node)
-  const text = draft ?? live
+  const text = draft ?? frozen ?? live
   const active = !readOnly && (open || draft !== undefined || write.pending !== undefined)
   const [fieldRef, returnFocus] = useReturnFocus(active)
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
-  // A live update replaces the value under the caret, which drops the selection. With the
-  // whole value selected, typing would then add to the new value instead of replacing it.
-  const wholeSelected = useRef(false)
-  useLayoutEffect(() => {
-    const element = input.current
-    if (draft === undefined && wholeSelected.current && element && document.activeElement === element) {
-      element.select()
-    }
-  }, [live, draft])
 
   if (readOnly) {
     return <Shown node={node} text={readText(node)} />
   }
   if (!active) {
     return (
-      <Field ref={fieldRef} label={node.label || 'Value'} onClick={() => setOpen(true)}>
-        <Shown node={node} text={readText(node)} />
+      <Field
+        ref={fieldRef}
+        label={node.label || 'Value'}
+        onClick={() => {
+          setFrozen(draftOf(resting))
+          setOpen(true)
+        }}
+      >
+        <Shown node={resting} text={readText(resting)} />
         {node.kind === 'json' && <JsonTag />}
       </Field>
     )
@@ -305,9 +315,9 @@ function Leaf({ node }: { node: TreeNode }) {
     if (reverting.current) {
       return
     }
-    if (draft === undefined || draft === live) {
-      setDraft(undefined)
-      setOpen(false)
+    // Unchanged from where editing began: nothing to write, even if the app has moved on since.
+    if (draft === undefined || draft === (frozen ?? live)) {
+      close()
       return
     }
     const parsed = parseDraft(node, draft)
@@ -317,14 +327,19 @@ function Leaf({ node }: { node: TreeNode }) {
     }
     const result = await write.save(node, parsed.value)
     if (result.ok) {
-      setDraft(undefined)
-      setOpen(false)
+      setSaved({ before: latest.current, after: { ...node, value: parsed.value } as TreeNode })
+      close()
     }
   }
 
-  function revert() {
+  function close() {
     setDraft(undefined)
+    setFrozen(undefined)
     setOpen(false)
+  }
+
+  function revert() {
+    close()
     write.clear()
   }
 
@@ -352,10 +367,6 @@ function Leaf({ node }: { node: TreeNode }) {
     disabled: write.saving,
     value: text,
     ref: input,
-    onSelect: (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const { selectionStart, selectionEnd, value } = event.currentTarget
-      wholeSelected.current = value !== '' && selectionStart === 0 && selectionEnd === value.length
-    },
     onKeyDown: handleKeyDown,
     onBlur: () => void commit(),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {

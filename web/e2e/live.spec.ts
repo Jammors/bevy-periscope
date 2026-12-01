@@ -50,12 +50,13 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
   await page.getByRole('button', { name: 'y', exact: true }).filter({ visible: true }).click()
   const draft = page.getByRole('textbox', { name: 'y', exact: true }).filter({ visible: true })
 
-  // Starts out following the app, until the user types.
+  // Holds the value from when editing began, though live updates keep arriving.
   const before = await draft.inputValue()
-  await expect(draft).not.toHaveValue(before)
+  await page.waitForTimeout(1500)
+  await expect(draft).toHaveValue(before)
 
-  // Selected and typed over as a person would. fill selects and inserts in one go, so a live
-  // update landing between the two, before the browser reports the selection, appends to it.
+  // Selected and typed over as a person would, rather than with fill, which selects and
+  // inserts in one go.
   await draft.press('ControlOrMeta+A')
   await page.keyboard.type('1.5')
   await page.waitForTimeout(400)
@@ -69,8 +70,9 @@ test('typing over a selected value replaces it, even after a live update', async
   const draft = page.getByRole('textbox', { name: 'y', exact: true }).filter({ visible: true })
 
   await page.keyboard.press('ControlOrMeta+A')
-  const before = await draft.inputValue()
-  await expect(draft).not.toHaveValue(before)
+  // Long enough for live updates to arrive, which used to replace the value and drop the
+  // selection, so typing added to the new value.
+  await page.waitForTimeout(1500)
   await page.keyboard.type('1.5')
 
   await expect(draft).toHaveValue('1.5')

@@ -50,6 +50,52 @@ test('edits a number field, saving on Enter', async ({ page }) => {
   await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
 })
 
+test('holds a value the app changes every frame still while it is edited', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('row', { name: /^GameClock/ }).click()
+  const clock = card(page, 'GameClock')
+
+  const tick = await field(clock, 'tick')
+  const started = await tick.inputValue()
+  // Long enough for live updates to arrive, which used to replace the value under the caret.
+  await page.waitForTimeout(1500)
+  await expect(tick).toHaveValue(started)
+
+  const target = 1_000_000_000 + (Date.now() % 1_000_000)
+  await tick.fill(String(target))
+  await page.waitForTimeout(1500)
+  await expect(tick).toHaveValue(String(target))
+  await page.keyboard.press('Enter')
+
+  // The app carries on counting from the saved value.
+  const shown = clock.getByRole('button', { name: 'tick', exact: true })
+  await expect(clock.getByRole('textbox', { name: 'tick' })).toHaveCount(0)
+  await expect.poll(async () => Number(await shown.innerText())).toBeGreaterThanOrEqual(target)
+})
+
+test('shows a saved value straight away, before the app reads it back', async ({ page }) => {
+  // Holds the live watch throughout, and the reads after the write, so only what was saved
+  // can put the new value on screen.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let holdReads = false
+  await page.route('http://127.0.0.1:15702/**', async (route) => {
+    const method: string = route.request().postDataJSON()?.method ?? ''
+    if (method.endsWith('+watch') || (holdReads && method.startsWith('world.get'))) await held
+    await route.fallback()
+  })
+  const max = 200 + (Date.now() % 700)
+  await inspect(page, 'Health')
+  const health = card(page, 'Health')
+
+  await (await field(health, 'max')).fill(String(max))
+  holdReads = true
+  await page.keyboard.press('Enter')
+
+  await expect(health.getByRole('button', { name: 'max', exact: true })).toContainText(String(max))
+  release()
+})
+
 test('rejects text in a number field without writing', async ({ page }) => {
   await inspect(page, 'Health')
   const health = card(page, 'Health')
