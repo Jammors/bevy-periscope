@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -118,7 +119,7 @@ test('plots entities by position', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
 
   await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
-  await expect(page.getByLabel('Plane')).toHaveValue('xy')
+  await expect(page.getByLabel('Plane')).toHaveText('XY plane')
   await expect(page.getByRole('img', { name: /Top-down map/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Fit' }).click()
@@ -139,7 +140,7 @@ test('shows which systems read and write a resource', async ({ page }) => {
 
 test('shows Bevy systems from other schedules on request', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await page.getByLabel('Schedule').selectOption('PostUpdate')
+  await choose(page.getByLabel('Schedule'), 'PostUpdate')
   await expect(page.getByText('No systems to show in PostUpdate')).toBeVisible()
 
   await page.getByRole('checkbox', { name: 'Hide Bevy systems' }).click()
@@ -157,7 +158,7 @@ test('names message queues by their message', async ({ page }) => {
 
 test('folds a busy schedule into modules, and opens one', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await page.getByLabel('Schedule').selectOption('Simulation')
+  await choose(page.getByLabel('Schedule'), 'Simulation')
   await expect(page.getByRole('button', { name: 'Unfold combat writers' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'fire', exact: true })).toHaveCount(0)
 
@@ -173,7 +174,7 @@ test('folds a busy schedule into modules, and opens one', async ({ page }) => {
 
 test('narrows the systems to a search, conflicts or a selection', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await page.getByLabel('Schedule').selectOption('Simulation')
+  await choose(page.getByLabel('Schedule'), 'Simulation')
   const search = page.getByRole('searchbox', { name: 'Search systems and types' })
 
   await search.fill('ammo')
@@ -191,7 +192,7 @@ test('narrows the systems to a search, conflicts or a selection', async ({ page 
 
 test('switches between the flow and matrix views, keeping the view in the URL', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await page.getByLabel('Schedule').selectOption('Simulation')
+  await choose(page.getByLabel('Schedule'), 'Simulation')
 
   await page.getByRole('button', { name: 'Matrix' }).click()
   await expect(page.getByTitle('fire writes Ammo')).toBeVisible()
@@ -199,7 +200,7 @@ test('switches between the flow and matrix views, keeping the view in the URL', 
 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Matrix' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByLabel('Schedule')).toHaveValue('Simulation')
+  await expect(page.getByLabel('Schedule')).toHaveText('Simulation')
 
   await page.getByRole('button', { name: 'Flow' }).click()
   await expect(page.getByText('Read by', { exact: true })).toBeVisible()
@@ -373,7 +374,7 @@ test('uses a different colour for every type in the legend', async ({ page }) =>
 
 /** Adds a component to the map's With or Without filter. */
 async function filterBy(page: Page, list: 'with' | 'without', name: string) {
-  await page.getByLabel('Filter by').filter({ visible: true }).selectOption(list)
+  await choose(page.getByLabel('Filter by').filter({ visible: true }), list === 'with' ? 'With' : 'Without')
   await page.getByRole('combobox', { name: 'Filter component' }).filter({ visible: true }).fill(name)
   await page.getByRole('option', { name, exact: true }).click()
 }
@@ -493,39 +494,37 @@ test('leaves the map alone when an unrelated value changes', async ({ page }) =>
 
 test('finds position components automatically', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
-  const source = page.getByLabel('Position from')
+  await page.getByLabel('Position from').click()
 
-  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
-  await expect(source.getByRole('option', { name: 'GeoCoord', exact: true })).toBeAttached()
-  await expect(source.getByRole('option', { name: 'Site.location' })).toBeAttached()
-  await expect(source.getByRole('option', { name: 'Transform.translation' })).toBeAttached()
-  await expect(source.getByRole('option', { name: 'Transform.scale' })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
+  await expect(page.getByRole('option', { name: 'GeoCoord', exact: true })).toBeAttached()
+  await expect(page.getByRole('option', { name: 'Site.location' })).toBeAttached()
+  await expect(page.getByRole('option', { name: 'Transform.translation' })).toBeAttached()
+  await expect(page.getByRole('option', { name: 'Transform.scale' })).toHaveCount(0)
 })
 
 test('plots a geo Point from another crate', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
   const source = page.getByLabel('Position from')
-  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
 
-  await source.selectOption({ label: 'GeoPosition' })
+  await choose(source, 'GeoPosition')
 
   await expect(page.getByText('104 entities plotted')).toBeVisible()
-  await expect(page.getByLabel('Plane')).toHaveValue('xy')
+  await expect(page.getByLabel('Plane')).toHaveText('XY plane')
 })
 
 test('plots a nested custom position', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
   const source = page.getByLabel('Position from')
-  await expect(source.getByRole('option', { name: 'Site.location' })).toBeAttached()
 
-  await source.selectOption({ label: 'Site.location' })
+  await choose(source, 'Site.location')
 
   await expect(page.getByText('25 entities plotted')).toBeVisible()
 })
 
 test('uses a custom position by hand', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
-  await page.getByLabel('Position from').selectOption({ label: 'Custom…' })
+  await choose(page.getByLabel('Position from'), 'Custom…')
 
   await page.getByLabel('Position component').fill('Site')
   await page.getByLabel('Position field').fill('location')
@@ -536,7 +535,7 @@ test('uses a custom position by hand', async ({ page }) => {
 
 test('explains a source with no positions', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
-  await page.getByLabel('Position from').selectOption({ label: 'Custom…' })
+  await choose(page.getByLabel('Position from'), 'Custom…')
 
   await page.getByLabel('Position component').fill('Health')
   await page.getByRole('button', { name: 'Use position' }).click()
@@ -547,8 +546,7 @@ test('explains a source with no positions', async ({ page }) => {
 test('remembers the position source', async ({ page }) => {
   await page.getByRole('button', { name: 'Spatial' }).click()
   const source = page.getByLabel('Position from')
-  await expect(source.getByRole('option', { name: 'GeoPosition', exact: true })).toBeAttached()
-  await source.selectOption({ label: 'GeoPosition' })
+  await choose(source, 'GeoPosition')
   await expect(page.getByText('104 entities plotted')).toBeVisible()
 
   // Reloading reconnects by itself, because Periscope remembers the connection.

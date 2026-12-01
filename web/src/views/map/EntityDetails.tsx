@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import {
   type Connection,
@@ -11,8 +12,10 @@ import { DetailsSidebar } from '@/components/DetailsSidebar'
 import { PreviewLines } from '@/components/ValuePreview'
 import { WatchButton } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { isOwnType } from '@/lib/overview'
 import { useRoute } from '@/lib/route'
+import { cn } from '@/lib/utils'
 import { useEntityWatch } from '@/lib/useEntityWatch'
 import { useLoad } from '@/lib/useLoad'
 import { useRefreshOnChange } from '@/lib/worldChanges'
@@ -126,16 +129,20 @@ export function EntityDetails({ connection, entity, active, showBevy, onShowBevy
         ))}
       </ul>
       {engine.length > 0 && (
-        <details open={showBevy} onToggle={(event) => onShowBevyChange(event.currentTarget.open)}>
-          <summary className="cursor-pointer px-4 pt-3 pb-1.5 font-mono text-[11px] tracking-[0.08em] text-text-tertiary uppercase select-none hover:text-text-secondary">
+        <Collapsible open={showBevy} onOpenChange={onShowBevyChange}>
+          <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-4 pt-3 pb-1.5 text-left font-mono text-[11px] tracking-[0.08em] text-text-tertiary uppercase select-none hover:text-text-secondary">
+            <ChevronRight aria-hidden className={cn('size-3 shrink-0', showBevy && 'rotate-90')} />
             Bevy · {engine.length}
-          </summary>
-          <ul aria-label="Bevy components" className="flex flex-col">
-            {engine.map((row) => (
-              <ComponentLine key={row.typePath} registry={registry} {...row} />
-            ))}
-          </ul>
-        </details>
+          </CollapsibleTrigger>
+          {/* Kept in the page while closed, so find in page still reaches it and opens it, as with <details>. */}
+          <CollapsibleContent hiddenUntilFound>
+            <ul aria-label="Bevy components" className="flex flex-col">
+              {engine.map((row) => (
+                <ComponentLine key={row.typePath} registry={registry} {...row} />
+              ))}
+            </ul>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   )

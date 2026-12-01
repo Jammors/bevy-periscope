@@ -16,6 +16,7 @@ import {
 import { ChevronDown, ChevronRight, Pencil, Plus, X } from 'lucide-react'
 import type { BrpClient } from '@/brp/client'
 import { replaceValue, writeValue, type WriteTarget } from '@/brp/world'
+import { Dropdown } from '@/components/Dropdown'
 import { Button } from '@/components/ui/button'
 import { changeClass, useChangeCount, useCountUp } from '@/lib/useValueChange'
 import { cn } from '@/lib/utils'
@@ -476,41 +477,26 @@ function EnumValue({ node }: { node: TreeNode & { kind: 'enum' } }) {
   } else {
     value = (
       <span className={editorBox(node, write.error !== undefined, false)}>
-        <select
+        <Dropdown
           aria-label={node.label || 'Variant'}
-          autoFocus
           disabled={write.saving}
           value={listed ? node.current : ''}
-          className={cn(BARE_INPUT, 'cursor-pointer')}
+          placeholder={node.current}
+          className="h-auto! w-full border-0! bg-transparent! p-0! ring-0! dark:bg-transparent!"
           // Opens the list straight away, since the click that got here meant to.
-          ref={(select) => {
-            if (select && open && !renamed) {
-              try {
-                select.showPicker()
-              } catch {
-                // Not every browser can open it from script, and focus is enough.
-              }
-            }
-          }}
-          onChange={(event) => void select(event.target.value)}
-          onBlur={() => setOpen(false)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation()
+          defaultOpen={open && !renamed}
+          onValueChange={(name) => void select(name)}
+          onOpenChange={(opened, { reason }) => {
+            if (opened) return
+            setOpen(false)
+            if (reason === 'escape-key') {
               returnFocus()
               setRenamed(undefined)
               write.clear()
-              setOpen(false)
             }
           }}
-        >
-          {!listed && <option value="">{node.current}</option>}
-          {variants.map(({ name }) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+          options={variants.map(({ name }) => ({ value: name, label: name }))}
+        />
       </span>
     )
   }

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -29,7 +30,7 @@ async function addFilter(page: Page, component: string, path: string, operator: 
   await pick(page, component)
   await page.getByRole('button', { name: 'Filter on a field…' }).click()
   await page.getByLabel('Filter field').fill(path)
-  await page.getByLabel('Filter operator').selectOption(operator)
+  await choose(page.getByLabel('Filter operator'), operator)
   await page.getByLabel('Filter value').fill(value)
   await page.getByRole('button', { name: 'Add filter' }).click()
 }
@@ -75,7 +76,7 @@ test('sorts on a value', async ({ page }) => {
   await pick(page, 'Health')
   await page.getByRole('button', { name: 'Sort by a field…' }).click()
   await page.getByLabel('Sort field').fill('current')
-  await page.getByLabel('Sort direction').selectOption('descending')
+  await choose(page.getByLabel('Sort direction'), 'Descending')
   await page.getByRole('button', { name: 'Sort by this' }).click()
   await run(page)
 
@@ -170,14 +171,16 @@ test('suggests field names for a filter', async ({ page }) => {
   await page.getByRole('button', { name: 'Filter on a field…' }).click()
 
   await expect(page.getByLabel('Filter field')).toBeFocused()
-  await expect(page.locator('datalist option[value="current"]')).toHaveCount(1)
+  await page.getByLabel('Filter field').fill('cur')
+  await page.getByRole('option', { name: 'current' }).click()
+  await expect(page.getByLabel('Filter field')).toHaveValue('current')
 })
 
 test('adds a filter with Enter, and shows it as a chip', async ({ page }) => {
   await pick(page, 'Health')
   await page.getByRole('button', { name: 'Filter on a field…' }).click()
   await page.getByLabel('Filter field').fill('current')
-  await page.getByLabel('Filter operator').selectOption('<')
+  await choose(page.getByLabel('Filter operator'), '<')
   await page.getByLabel('Filter value').fill('10')
   await page.getByLabel('Filter value').press('Enter')
 

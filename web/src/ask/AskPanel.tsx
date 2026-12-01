@@ -20,8 +20,10 @@ import { afterStop, ask, type Step, systemPrompt, type Tool, type ToolStep } fro
 import { type ChatMessage, contextSize, type LlmSettings, listModels, type Usage } from '@/ask/llm'
 import { entitiesIn, Markdown } from '@/ask/Markdown'
 import { hasSettings, loadSettings, saveSettings } from '@/ask/settings'
+import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -158,17 +160,19 @@ function Answer({ step, known, onEntity, onCopy, onRetry }: AnswerProps) {
   return (
     <div className="group flex flex-col gap-1.5">
       {step.reasoning !== '' && (
-        <details className="text-xs text-text-tertiary">
-          <summary className="flex cursor-pointer items-center gap-1.5 select-none hover:text-text-secondary">
+        <Collapsible className="text-xs text-text-tertiary">
+          <CollapsibleTrigger className="flex cursor-pointer items-center gap-1.5 select-none hover:text-text-secondary">
             {thinking && <Loader2 aria-hidden className="size-3 animate-spin" />}
             {thinking ? (
               <ThinkingFor since={step.startedAt} />
             ) : (
               `Thought for ${Math.max(1, Math.round((step.thoughtMs ?? 0) / 1000))}s`
             )}
-          </summary>
-          <p className="mt-1.5 max-h-64 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap">{step.reasoning}</p>
-        </details>
+          </CollapsibleTrigger>
+          <CollapsibleContent hiddenUntilFound>
+            <p className="mt-1.5 max-h-64 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap">{step.reasoning}</p>
+          </CollapsibleContent>
+        </Collapsible>
       )}
       {step.text ? (
         <Markdown text={step.text} known={known} onEntity={onEntity} />
@@ -247,12 +251,14 @@ function SettingsForm({ settings, onSave, onCancel }: SettingsFormProps) {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ask-model">Model</Label>
-        <Input id="ask-model" list="ask-models" className="font-mono text-xs" placeholder="The server's default" {...field('model')} />
-        <datalist id="ask-models">
-          {models.map((model) => (
-            <option key={model} value={model} />
-          ))}
-        </datalist>
+        <Suggest
+          id="ask-model"
+          className="font-mono text-xs"
+          placeholder="The server's default"
+          value={draft.model}
+          onValueChange={(model) => field('model').onChange({ target: { value: model } })}
+          suggestions={models}
+        />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ask-key">API key</Label>

@@ -175,6 +175,9 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* The browser's own scrollbars are wide and grey in both themes. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--ps-border-strong) transparent;
   }
   html {
     @apply font-sans;

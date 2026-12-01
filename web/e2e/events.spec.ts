@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { choose } from './choose'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -43,7 +44,7 @@ test('watches at most three types at once', async ({ page }) => {
 
 test('triggers an event, and sees it arrive', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Heartbeat' }).click()
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Heartbeat' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Heartbeat')
   await page.getByRole('textbox', { name: 'Trigger event value' }).fill('{ "tick": 424242 }')
   await page.getByRole('button', { name: 'Trigger event' }).click()
 
@@ -79,7 +80,7 @@ async function signalLog(page: Page) {
 }
 
 test('triggers an event an observer sees', async ({ page }) => {
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Alarm' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Alarm')
   await page.getByRole('textbox', { name: 'Trigger event value' }).fill(
     '{ "level": "High", "zone": "e2e zone", "units": [1, 2], "note": null }',
   )
@@ -89,8 +90,10 @@ test('triggers an event an observer sees', async ({ page }) => {
 })
 
 test('picks an entity event’s target by name', async ({ page }) => {
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
   await page.getByRole('button', { name: 'Trigger event' }).click()
 
@@ -107,8 +110,10 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
   })
   await page.reload()
 
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(page.getByText('Loading entities to find that name…')).toBeVisible()
   await page.getByRole('button', { name: 'Trigger event' }).click()
   await expect(page.getByRole('alert')).toHaveText(/^Still loading entities to find the name typed for victim\./)
@@ -118,8 +123,10 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
 })
 
 test('bubbles an entity event up from a child picked by name', async ({ page }) => {
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Bubble' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Bubble')
   await page.getByLabel('entity', { exact: true }).fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"entity": \d+/)
   await page.getByRole('button', { name: 'Trigger event' }).click()
 
@@ -127,7 +134,7 @@ test('bubbles an entity event up from a child picked by name', async ({ page }) 
 })
 
 test('says when no entity has the name typed', async ({ page }) => {
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   await page.getByLabel('victim', { exact: true }).fill('Nobody at all')
 
   await expect(page.getByText('No entity has that name.')).toBeVisible()
@@ -137,15 +144,18 @@ test('says when no entity has the name typed', async ({ page }) => {
 })
 
 test('takes a target set in the JSON over a name that matched nothing', async ({ page }) => {
-  await page.getByLabel('Trigger event', { exact: true }).selectOption({ label: 'Damaged' })
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
   const field = page.getByLabel('victim', { exact: true })
   const json = page.getByRole('textbox', { name: 'Trigger event value' })
   await field.fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
   await expect(json).toHaveValue(/"victim": \d+/)
   const picked = await json.inputValue()
 
   await json.fill('{ "amount": 7, "victim": null }')
   await field.fill('Nobody at all')
+  await page.keyboard.press('Tab')
   await json.fill(picked.replace(/"amount": \d+/, '"amount": 7'))
   await expect(field).toHaveValue(/^Mess Hall · \d+v\d+$/)
   await page.getByRole('button', { name: 'Trigger event' }).click()

@@ -2,10 +2,11 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } f
 import type { Connection } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
 import { QueryChips } from '@/components/QueryChips'
+import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Dropdown } from '@/components/Dropdown'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query } from '@/query/model'
 import { canSerialize, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
@@ -55,7 +56,6 @@ type QueryBuilderProps = {
 export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) {
   const { registry } = connection
   const inputId = useId()
-  const fieldsId = useId()
   const [draft, setDraft] = useState<Query>(initial ?? EMPTY_QUERY)
   const [text, setText] = useState('')
   const [unknown, setUnknown] = useState<string>()
@@ -141,14 +141,14 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
     const name = shortName(registry, picked)
     const readable = canSerialize(registry, picked)
     const fieldInput = (label: string) => (
-      <Input
+      <Suggest
         autoFocus
         aria-label={`${label} field`}
         className="w-48"
-        list={fieldsId}
         placeholder="Field, like current"
         value={path}
-        onChange={(event) => setPath(event.target.value)}
+        onValueChange={setPath}
+        suggestions={fieldNames(registry, picked)}
       />
     )
     const cancel = (
@@ -158,11 +158,6 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
     )
     panel = (
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
-        <datalist id={fieldsId}>
-          {fieldNames(registry, picked).map((field) => (
-            <option key={field} value={field} />
-          ))}
-        </datalist>
         {step === 'choose' && (
           <div className="flex flex-col gap-2" onKeyDown={panelKeys()}>
             <p className="text-sm">
@@ -209,17 +204,13 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
             <span className="font-mono text-sm font-medium">{name}</span>
             <span className="text-text-tertiary">.</span>
             {fieldInput('Filter')}
-            <NativeSelect
+            <Dropdown
               aria-label="Filter operator"
+              className="min-w-16"
               value={operator}
-              onChange={(event) => setOperator(event.target.value as Operator)}
-            >
-              {OPERATORS.map((option) => (
-                <NativeSelectOption key={option} value={option}>
-                  {option}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={(next) => setOperator(next as Operator)}
+              options={OPERATORS.map((option) => ({ value: option, label: option }))}
+            />
             <Input
               aria-label="Filter value"
               className="w-32"
@@ -238,14 +229,15 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
             <span className="font-mono text-sm font-medium">{name}</span>
             <span className="text-text-tertiary">.</span>
             {fieldInput('Sort')}
-            <NativeSelect
+            <Dropdown
               aria-label="Sort direction"
               value={descending ? 'descending' : 'ascending'}
-              onChange={(event) => setDescending(event.target.value === 'descending')}
-            >
-              <NativeSelectOption value="ascending">Ascending</NativeSelectOption>
-              <NativeSelectOption value="descending">Descending</NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(next) => setDescending(next === 'descending')}
+              options={[
+                { value: 'ascending', label: 'Ascending' },
+                { value: 'descending', label: 'Descending' },
+              ]}
+            />
             <Button type="button" size="sm" onClick={() => setSort(picked)}>
               Sort by this
             </Button>
