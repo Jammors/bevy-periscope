@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { DetailsSidebar } from '@/components/DetailsSidebar'
+import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import { useRoute } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
@@ -51,14 +52,15 @@ function ArchetypeDetails({ archetype, exact, registry, onQuery, onOpenType }: A
           {types.map((type) => (
             <li key={type} className="max-w-full">
               {/* Opens the type's page, for its fields and the systems that use it. */}
-              <button
-                type="button"
-                title={`${type}: open its page`}
-                className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px] hover:bg-surface-hover hover:text-primary"
-                onClick={() => onOpenType(type)}
-              >
-                {shortName(registry, type)}
-              </button>
+              <Hint text={`${type}: open its page`}>
+                <button
+                  type="button"
+                  className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px] hover:bg-surface-hover hover:text-primary"
+                  onClick={() => onOpenType(type)}
+                >
+                  {shortName(registry, type)}
+                </button>
+              </Hint>
             </li>
           ))}
         </ul>
@@ -76,9 +78,11 @@ function ArchetypeDetails({ archetype, exact, registry, onQuery, onOpenType }: A
         </p>
         {/* Entities with more components match too, since a query can't say "nothing else". */}
         <div>
-          <Button variant="outline" size="xs" title="Entities with more components match too" onClick={onQuery}>
-            Query these
-          </Button>
+          <Hint text="Entities with more components match too">
+            <Button variant="outline" size="xs" onClick={onQuery}>
+              Query these
+            </Button>
+          </Hint>
         </div>
       </div>
       {list(own, 'Yours')}

@@ -4,6 +4,7 @@ import type { Connection } from '@/brp/world'
 import { AskPanel } from '@/ask/AskPanel'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Eyebrow, Pill } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchPanel } from '@/components/WatchPanel'
@@ -119,58 +120,62 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
           <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-8 ${PAGE_WIDTH}`}>
             <h1 className="text-lg font-semibold tracking-tight">
               {/* A real link, so it can open in a new tab, but handled here to keep every tab's place. */}
-              <a
-                href="#/home"
-                title="Home (0)"
-                className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
-                onClick={(event) => {
-                  if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
-                    event.preventDefault()
-                    go('home')
-                  }
-                }}
-              >
-                <img src="/logo.png" alt="" className="size-7" />
-                Bevy Periscope
-              </a>
+              <Hint text="Home (0)">
+                <a
+                  href="#/home"
+                  className="-m-1 flex items-center gap-2 rounded-md p-1 hover:bg-surface-hover"
+                  onClick={(event) => {
+                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+                      event.preventDefault()
+                      go('home')
+                    }
+                  }}
+                >
+                  <img src="/logo.png" alt="" className="size-7" />
+                  Bevy Periscope
+                </a>
+              </Hint>
             </h1>
             <div className="ml-auto flex items-center gap-3">
               {lost ? <Pill>RECONNECTING</Pill> : <Pill live>CONNECTED</Pill>}
-              <Button
-                variant="outline"
-                size="lg"
-                aria-label="Search and commands"
-                title={`Search and commands (${PALETTE_KEY})`}
-                className="gap-2 px-2.5 text-text-secondary lg:pr-1.5"
-                onClick={() => setShowPalette(true)}
-              >
-                <Search />
-                <span className="hidden lg:inline">Search…</span>
-                <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
-                  {PALETTE_KEY}
-                </kbd>
-              </Button>
-              <Button
-                variant="outline"
-                size="lg"
-                aria-label="Ask about your game"
-                aria-pressed={showAsk}
-                title="Ask about your game (a)"
-                className="gap-2 px-2.5 text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
-                onClick={() => setShowAsk(!showAsk)}
-              >
-                <Sparkles />
-                <span className="hidden lg:inline">Ask</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-lg"
-                aria-label="Keyboard shortcuts"
-                title="Keyboard shortcuts (?)"
-                onClick={() => setShowShortcuts(true)}
-              >
-                <Keyboard />
-              </Button>
+              <Hint text={`Search and commands (${PALETTE_KEY})`}>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  aria-label="Search and commands"
+                  className="gap-2 px-2.5 text-text-secondary lg:pr-1.5"
+                  onClick={() => setShowPalette(true)}
+                >
+                  <Search />
+                  <span className="hidden lg:inline">Search…</span>
+                  <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
+                    {PALETTE_KEY}
+                  </kbd>
+                </Button>
+              </Hint>
+              <Hint text="Ask about your game (a)">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  aria-label="Ask about your game"
+                  aria-pressed={showAsk}
+                  className="gap-2 px-2.5 text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
+                  onClick={() => setShowAsk(!showAsk)}
+                >
+                  <Sparkles />
+                  <span className="hidden lg:inline">Ask</span>
+                </Button>
+              </Hint>
+              <Hint text="Keyboard shortcuts (?)">
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  aria-label="Keyboard shortcuts"
+                  onClick={() => setShowShortcuts(true)}
+                >
+                  <Keyboard />
+                </Button>
+              </Hint>
               <ThemeToggle />
               <Button variant="outline" onClick={onDisconnect}>
                 Disconnect

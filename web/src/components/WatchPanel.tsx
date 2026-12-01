@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, ChevronsLeft, Pin, X } from 'lucide-react'
 import { type Connection, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue, EditButton } from '@/components/EditableValue'
+import { Hint } from '@/components/Hint'
 import { PreviewLine } from '@/components/ValuePreview'
 import { Button } from '@/components/ui/button'
 import { useShortcuts } from '@/lib/shortcuts'
@@ -214,29 +215,31 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
                 Clear all
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-expanded
-              aria-label="Hide watched values"
-              title="Hide watched values (w)"
-              onClick={toggleShown}
-            >
-              <ChevronsLeft />
-            </Button>
+            <Hint text="Hide watched values (w)">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-expanded
+                aria-label="Hide watched values"
+                onClick={toggleShown}
+              >
+                <ChevronsLeft />
+              </Button>
+            </Hint>
           </div>
         ) : (
-          <button
-            type="button"
-            aria-expanded={false}
-            aria-label="Show watched values"
-            title="Show watched values (w)"
-            className="flex flex-col items-center gap-1.5 py-3 hover:bg-surface-hover"
-            onClick={toggleShown}
-          >
-            <Pin aria-hidden className="size-4 text-primary" />
-            {count}
-          </button>
+          <Hint text="Show watched values (w)">
+            <button
+              type="button"
+              aria-expanded={false}
+              aria-label="Show watched values"
+              className="flex flex-col items-center gap-1.5 py-3 hover:bg-surface-hover"
+              onClick={toggleShown}
+            >
+              <Pin aria-hidden className="size-4 text-primary" />
+              {count}
+            </button>
+          </Hint>
         )}
         {shown && (
           <>
@@ -339,16 +342,17 @@ export function WatchButton({ item }: { item: WatchItem }) {
   const { isWatched, toggle } = useWatchList()
   const watching = isWatched(item)
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`Watch ${item.label}`}
-      aria-pressed={watching}
-      title={watching ? 'Stop watching' : 'Keep this live in the Watch panel'}
-      className={cn('shrink-0', watching ? 'text-primary' : 'text-text-tertiary')}
-      onClick={() => toggle(item)}
-    >
-      <Pin className={cn(watching && 'fill-current')} />
-    </Button>
+    <Hint text={watching ? 'Stop watching' : 'Keep this live in the Watch panel'}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Watch ${item.label}`}
+        aria-pressed={watching}
+        className={cn('shrink-0', watching ? 'text-primary' : 'text-text-tertiary')}
+        onClick={() => toggle(item)}
+      >
+        <Pin className={cn(watching && 'fill-current')} />
+      </Button>
+    </Hint>
   )
 }

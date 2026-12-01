@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Connection, EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -143,17 +144,17 @@ function Segmented<T extends string>({ label, value, options, onChange }: Segmen
   return (
     <div role="group" aria-label={label} className="flex rounded-md border bg-card/95 p-0.5 shadow-xs">
       {options.map((option) => (
-        <Button
-          key={option.value}
-          variant="ghost"
-          size="xs"
-          aria-pressed={option.value === value}
-          title={option.title}
-          className="text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </Button>
+        <Hint key={option.value} text={option.title}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-pressed={option.value === value}
+            className="text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </Button>
+        </Hint>
       ))}
     </div>
   )
@@ -833,30 +834,32 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             onChange={(next) => chooseDetailed(next === 'detailed')}
           />
           <div className="flex gap-1.5">
-            <Button
-              variant="outline"
-              size="xs"
-              aria-pressed={following}
-              disabled={selected === undefined}
-              title="Keep the selected entity in view as it moves. Turn on Live to see it move"
-              className={cn('bg-card/95 shadow-xs', following && 'border-primary text-primary')}
-              onClick={() => setFollowing(!following)}
-            >
-              Follow
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              aria-pressed={measuring}
-              title="Click two places or entities to measure the distance between them"
-              className={cn('bg-card/95 shadow-xs', measuring && 'border-primary text-primary')}
-              onClick={() => {
-                setMeasuring(!measuring)
-                setMeasured([])
-              }}
-            >
-              Measure
-            </Button>
+            <Hint text="Keep the selected entity in view as it moves. Turn on Live to see it move">
+              <Button
+                variant="outline"
+                size="xs"
+                aria-pressed={following}
+                disabled={selected === undefined}
+                className={cn('bg-card/95 shadow-xs', following && 'border-primary text-primary')}
+                onClick={() => setFollowing(!following)}
+              >
+                Follow
+              </Button>
+            </Hint>
+            <Hint text="Click two places or entities to measure the distance between them">
+              <Button
+                variant="outline"
+                size="xs"
+                aria-pressed={measuring}
+                className={cn('bg-card/95 shadow-xs', measuring && 'border-primary text-primary')}
+                onClick={() => {
+                  setMeasuring(!measuring)
+                  setMeasured([])
+                }}
+              >
+                Measure
+              </Button>
+            </Hint>
           </div>
         </div>
         {detailError && (

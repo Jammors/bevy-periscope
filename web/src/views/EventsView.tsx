@@ -16,6 +16,7 @@ import {
 import { type Connection, listEntities } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Pill, Tag } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { SearchBar } from '@/components/SearchBar'
 import { ValuePreview } from '@/components/ValuePreview'
 import { ValueTree } from '@/components/ValueTree'
@@ -188,9 +189,11 @@ function EventRow({ registry, event, open, onToggle }: EventRowProps) {
           <span className="flex items-center gap-2">
             <span className="truncate">{shortName(registry, event.typePath)}</span>
             {event.kept && (
-              <span title={KEPT_TITLE}>
-                <Tag>KEPT</Tag>
-              </span>
+              <Hint text={KEPT_TITLE}>
+                <span>
+                  <Tag>KEPT</Tag>
+                </span>
+              </Hint>
             )}
           </span>
         </TableCell>

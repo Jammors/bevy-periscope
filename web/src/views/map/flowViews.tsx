@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
 import { Tag } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import type { Flow, FlowSystem, FlowType } from '@/map/dataflow'
 import { systemLabel } from '@/map/dataflow'
 import {
@@ -182,12 +183,13 @@ function TypeNode({
       <Tag>{type.message ? 'MSG' : type.resource ? 'RES' : 'COMP'}</Tag>
       <span className="truncate">{typeLabel(type.name)}</span>
       {contended > 0 && (
-        <span
-          title={`${contended} pairs of systems contend for this, so they can't run in parallel`}
-          className="flex shrink-0 items-center text-warning"
-        >
-          <TriangleAlert className="size-3" />
-        </span>
+        <Hint text={`${contended} pairs of systems contend for this, so they can't run in parallel`}>
+          <span
+            className="flex shrink-0 items-center text-warning"
+          >
+            <TriangleAlert className="size-3" />
+          </span>
+        </Hint>
       )}
       <Counts item={type} />
     </button>

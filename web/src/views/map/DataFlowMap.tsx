@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -164,17 +165,17 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </p>
           <div role="group" aria-label="View" className="flex rounded-md border p-0.5">
             {VIEWS.map(({ id, label, title }) => (
-              <Button
-                key={id}
-                variant="ghost"
-                size="xs"
-                title={title}
-                aria-pressed={view === id}
-                className={cn(view === id && 'bg-accent text-foreground')}
-                onClick={() => setView(id === 'flow' ? undefined : id)}
-              >
-                {label}
-              </Button>
+              <Hint key={id} text={title}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-pressed={view === id}
+                  className={cn(view === id && 'bg-accent text-foreground')}
+                  onClick={() => setView(id === 'flow' ? undefined : id)}
+                >
+                  {label}
+                </Button>
+              </Hint>
             ))}
           </div>
           <div className="flex items-center gap-2">

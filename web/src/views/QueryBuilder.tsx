@@ -1,6 +1,7 @@
 import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
+import { Hint } from '@/components/Hint'
 import { QueryChips } from '@/components/QueryChips'
 import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
@@ -165,17 +166,17 @@ export function QueryBuilder({ connection, initial, onRun }: QueryBuilderProps) 
             </p>
             <div className="flex flex-wrap gap-2">
               {LIST_ACTIONS.map(({ key, label, hint }, index) => (
-                <Button
-                  key={key}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  autoFocus={index === 0}
-                  title={hint}
-                  onClick={() => addTo(key, picked)}
-                >
-                  {label}
-                </Button>
+                <Hint key={key} text={hint}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    autoFocus={index === 0}
+                    onClick={() => addTo(key, picked)}
+                  >
+                    {label}
+                  </Button>
+                </Hint>
               ))}
               {readable && (
                 <>

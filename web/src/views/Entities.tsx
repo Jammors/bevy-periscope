@@ -15,6 +15,7 @@ import {
 } from '@/brp/world'
 import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Tag } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
@@ -352,9 +353,11 @@ export function Entities({ connection, active }: { connection: Connection; activ
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>
               <TableCell className="truncate" title={name}>
                 {engine && (
-                  <span className="mr-2 inline-flex" title={ENGINE_TAGS[engine].title}>
-                    <Tag>{ENGINE_TAGS[engine].label}</Tag>
-                  </span>
+                  <Hint text={ENGINE_TAGS[engine].title}>
+                    <span className="mr-2 inline-flex">
+                      <Tag>{ENGINE_TAGS[engine].label}</Tag>
+                    </span>
+                  </Hint>
                 )}
                 <NameCellContent name={name} search={search} />
               </TableCell>
