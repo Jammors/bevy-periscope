@@ -46,6 +46,8 @@ The dev server's port is fixed (`strictPort`), because Bevy apps allow that exac
 ## Conventions
 - Keep dependencies minimal. topojson-client was replaced with ~100 lines of our own code, which is the bar to meet.
 - Features must work for any type, from the registry or BRP in general. No per-type widgets or previews.
+- Build UI from shadcn components (`src/components/ui/`, added with `bunx shadcn@latest add <name>`) wherever one does what the feature needs, rather than writing our own or using the browser's native control. Leave the generated files as they are unless one has a real bug, and say in the PR when one is changed.
+- If the shadcn component is missing something the feature needs, or does it wrongly for this case, don't work around it quietly. Stop and tell the user what's missing or wrong and why it matters, along with the options (accept it, wrap or extend the component, or build our own) and what each costs, and let them choose.
 - The only network access at runtime is BRP, the OpenFreeMap tiles for the map, and the local model server for Ask (localhost:8080 by default). Don't add other outbound requests.
 - The README is reference documentation: plain, factual, human-sounding. Its Known limitations section lists what BRP can't do; keep it current when behaviour changes.
 
