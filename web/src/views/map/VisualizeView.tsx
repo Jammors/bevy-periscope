@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Connection } from '@/brp/world'
-import { Button } from '@/components/ui/button'
+import { Segmented } from '@/components/Segmented'
 import { useRouteParam } from '@/lib/route'
 import { ArchetypeMapView } from '@/views/map/ArchetypeMapView'
 import { HierarchyMap } from '@/views/map/HierarchyMap'
@@ -35,26 +35,20 @@ export function VisualizeView({ connection, active }: VisualizeViewProps) {
   }
 
   const switcher = (
-    <div role="group" aria-label="Visualize as" className="flex flex-wrap gap-1">
-      {MODES.map(({ id, label }) => (
-        <Button
-          key={id}
-          size="sm"
-          variant="ghost"
-          aria-pressed={id === mode}
-          // Selected like the active tab above, so it stands apart from a hover.
-          className="aria-pressed:bg-accent aria-pressed:text-foreground"
-          onClick={() => setMode(id)}
-        >
-          {label}
-        </Button>
-      ))}
-    </div>
+    <Segmented
+      label="Visualize as"
+      size="sm"
+      value={mode}
+      options={MODES.map(({ id, label }) => ({ value: id, label }))}
+      onChange={setMode}
+      // Unframed, since it heads the view like a second row of tabs.
+      className="flex-wrap gap-1 border-0 p-0"
+    />
   )
 
   return MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
     <div key={id} hidden={id !== mode}>
-      <Suspense fallback={<LoadingPanel className="h-180 rounded-2xl border bg-card" />}>
+      <Suspense fallback={<LoadingPanel className="h-180 rounded-2xl bg-card ring-1 ring-foreground/10" />}>
         <View connection={connection} switcher={switcher} active={active && id === mode} />
       </Suspense>
     </div>

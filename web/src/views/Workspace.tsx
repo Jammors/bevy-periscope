@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Search, Sparkles } from 'lucide-react'
+import { Keyboard, Search, Sparkles, WifiOff } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { AskPanel } from '@/ask/AskPanel'
 import { CommandPalette } from '@/components/CommandPalette'
@@ -8,6 +8,7 @@ import { Hint } from '@/components/Hint'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchPanel } from '@/components/WatchPanel'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -214,13 +215,17 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
         </header>
 
         {lost && (
-          <p
+          // A status, not an alert: it says what the page is doing, and clears by itself.
+          <Alert
             role="status"
-            className="border-b bg-warning-subtle px-4 py-2 text-center text-sm text-warning md:px-8"
+            className="justify-center rounded-none border-0 border-b bg-warning-subtle px-4 py-2 text-warning has-[>svg]:grid-cols-[auto_auto] md:px-8"
           >
-            Lost contact with the app. This page shows its last known state, and will reload when
-            the app comes back.
-          </p>
+            <WifiOff />
+            <AlertDescription className="text-warning">
+              Lost contact with the app. This page shows its last known state, and will reload when
+              the app comes back.
+            </AlertDescription>
+          </Alert>
         )}
 
         <main className={`min-w-0 flex-1 px-4 py-8 md:px-8 ${PAGE_WIDTH}`}>

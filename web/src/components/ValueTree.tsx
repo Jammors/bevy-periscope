@@ -19,6 +19,7 @@ import { replaceValue, writeValue, type WriteTarget } from '@/brp/world'
 import { Dropdown } from '@/components/Dropdown'
 import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { changeClass, useChangeCount, useCountUp } from '@/lib/useValueChange'
 import { cn } from '@/lib/utils'
 import {
@@ -198,12 +199,12 @@ function Shown({ node, text }: { node: TreeNode; text: string }) {
   )
 }
 
-type FieldProps = ComponentProps<'button'> & { label: string; hint?: string }
+type FieldProps = ComponentProps<'button'> & { label: string }
 
 /** An editable value at rest: a box a click, or Enter, turns into its editor. */
-function Field({ label, hint = 'Click or press Enter to edit', className, children, ...props }: FieldProps) {
+function Field({ label, className, children, ...props }: FieldProps) {
   return (
-    <Hint text={hint}>
+    <Hint text="Click or press Enter to edit">
       <button
         type="button"
         data-value-field
@@ -394,7 +395,7 @@ function Leaf({ node }: { node: TreeNode }) {
   )
 }
 
-/** A bool, shown as a switch that one click flips. */
+/** A bool, shown as a checkbox that one click flips. */
 function BooleanLeaf({ node }: { node: TreeNode }) {
   const { readOnly } = useContext(TreeContext)
   const write = useWrite()
@@ -404,31 +405,19 @@ function BooleanLeaf({ node }: { node: TreeNode }) {
   }
   return (
     <div className="flex flex-col gap-1">
-      <Field
-        role="checkbox"
-        aria-checked={checked}
-        label={node.label || 'Value'}
-        hint="Click or press Enter to switch"
-        disabled={write.saving}
-        className="cursor-pointer items-center"
-        onClick={() => void write.save(node, !checked)}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'relative h-3 w-5 shrink-0 rounded-full transition-colors',
-            checked ? 'bg-primary' : 'bg-border',
-          )}
-        >
-          <span
-            className={cn(
-              'absolute top-0.5 left-0.5 size-2 rounded-full bg-background transition-transform',
-              checked && 'translate-x-2',
-            )}
+      <span className="flex items-center gap-2">
+        <Hint text="Click or press Enter to switch">
+          {/* A value field itself, so arrow keys reach it like the tree's other fields. */}
+          <Checkbox
+            data-value-field
+            aria-label={node.label || 'Value'}
+            checked={checked}
+            disabled={write.saving}
+            onCheckedChange={(next) => void write.save(node, next)}
           />
-        </span>
+        </Hint>
         <span className={cn(VALUE_TEXT, dataColor(node))}>{String(checked)}</span>
-      </Field>
+      </span>
       <WriteStatus write={write} />
     </div>
   )
@@ -625,7 +614,9 @@ function isSingleValue(node: TreeNode) {
 
 /** A click anywhere on a row edits its value, so a short value isn't a small target. */
 function editRow(event: MouseEvent<HTMLDivElement>) {
-  if ((event.target as Element).closest('button, input, textarea, select')) {
+  // The value field included, since some, like the checkbox, aren't buttons, and a second
+  // click would undo the first.
+  if ((event.target as Element).closest('button, input, textarea, select, [data-value-field]')) {
     return
   }
   event.currentTarget.querySelector<HTMLElement>('[data-value-field]')?.click()

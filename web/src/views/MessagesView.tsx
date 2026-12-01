@@ -353,13 +353,13 @@ function EffectSummary({ registry, message, changed, checking }: EffectReportPro
   const verb = message.readers.length === 1 ? 'writes' : 'write'
   const link = (resource: string) => (
     <Hint key={resource} text="Open on the Resources tab">
-      <button
-        type="button"
-        className="font-mono font-medium text-foreground underline underline-offset-2 hover:text-primary"
+      <Button
+        variant="link"
+        className="h-auto p-0 align-baseline text-[length:inherit] font-mono"
         onClick={() => go('resources', { resource })}
       >
         {shortName(registry, resource)}
-      </button>
+      </Button>
     </Hint>
   )
 

@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Workflow } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
-import { Hint } from '@/components/Hint'
+import { Segmented } from '@/components/Segmented'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -165,21 +165,12 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
                   `${types.length} of ${whole?.types.length} types`
                 : `${systems.length} systems, ${types.length} types`}
           </p>
-          <div role="group" aria-label="View" className="flex rounded-md border p-0.5">
-            {VIEWS.map(({ id, label, title }) => (
-              <Hint key={id} text={title}>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  aria-pressed={view === id}
-                  className={cn(view === id && 'bg-accent text-foreground')}
-                  onClick={() => setView(id === 'flow' ? undefined : id)}
-                >
-                  {label}
-                </Button>
-              </Hint>
-            ))}
-          </div>
+          <Segmented
+            label="View"
+            value={view}
+            options={VIEWS.map(({ id, label, title }) => ({ value: id, label, title }))}
+            onChange={(id) => setView(id === 'flow' ? undefined : id)}
+          />
           <div className="flex items-center gap-2">
             <Checkbox
               id="hide-engine"

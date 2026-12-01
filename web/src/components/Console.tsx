@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 export type Stat = { label: string; value: ReactNode; note?: string; alert?: boolean }
@@ -37,11 +38,11 @@ type ConsoleProps = {
 export function Console(props: ConsoleProps) {
   const { header, aside, stats, overflowVisible, wideAside, listWidth, children } = props
   return (
-    <section
+    <Card
       className={cn(
-        'rounded-2xl border bg-card',
+        'gap-0 rounded-2xl py-0',
         // Clip rather than hide, since hidden would stop the inspector below from sticking.
-        overflowVisible ? 'relative z-20' : 'overflow-clip',
+        overflowVisible ? 'relative z-20 overflow-visible' : 'overflow-clip',
       )}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
@@ -82,7 +83,7 @@ export function Console(props: ConsoleProps) {
           ))}
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 

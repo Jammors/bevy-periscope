@@ -613,9 +613,9 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
                     </span>
                   )}
                   {contextTokens && usage.total_tokens / contextTokens > 0.8 && (
-                    <button type="button" className="text-warning hover:underline" onClick={restart}>
+                    <Button variant="link" className="h-auto p-0 align-baseline text-[length:inherit] text-warning" onClick={restart}>
                       Start a new conversation
-                    </button>
+                    </Button>
                   )}
                 </div>
               </Hint>
