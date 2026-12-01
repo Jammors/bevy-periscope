@@ -23,6 +23,7 @@ import { hasSettings, loadSettings, saveSettings } from '@/ask/settings'
 import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -159,17 +160,19 @@ function Answer({ step, known, onEntity, onCopy, onRetry }: AnswerProps) {
   return (
     <div className="group flex flex-col gap-1.5">
       {step.reasoning !== '' && (
-        <details className="text-xs text-text-tertiary">
-          <summary className="flex cursor-pointer items-center gap-1.5 select-none hover:text-text-secondary">
+        <Collapsible className="text-xs text-text-tertiary">
+          <CollapsibleTrigger className="flex cursor-pointer items-center gap-1.5 select-none hover:text-text-secondary">
             {thinking && <Loader2 aria-hidden className="size-3 animate-spin" />}
             {thinking ? (
               <ThinkingFor since={step.startedAt} />
             ) : (
               `Thought for ${Math.max(1, Math.round((step.thoughtMs ?? 0) / 1000))}s`
             )}
-          </summary>
-          <p className="mt-1.5 max-h-64 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap">{step.reasoning}</p>
-        </details>
+          </CollapsibleTrigger>
+          <CollapsibleContent hiddenUntilFound>
+            <p className="mt-1.5 max-h-64 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap">{step.reasoning}</p>
+          </CollapsibleContent>
+        </Collapsible>
       )}
       {step.text ? (
         <Markdown text={step.text} known={known} onEntity={onEntity} />
