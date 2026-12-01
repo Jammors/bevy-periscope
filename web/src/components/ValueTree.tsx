@@ -275,15 +275,6 @@ function Leaf({ node }: { node: TreeNode }) {
   // impossible to edit.
   const [frozen, setFrozen] = useState<string>()
   const [open, setOpen] = useState(false)
-  // What was just saved, shown until the app's next read rebuilds the tree, and so this node.
-  // Until then the node still holds the value from before the save.
-  const [saved, setSaved] = useState<{ before: TreeNode; after: TreeNode }>()
-  const resting = saved?.before === node ? saved.after : node
-  // The node as it is when a save finishes, since a live update can rebuild it during the save.
-  const latest = useRef(node)
-  useLayoutEffect(() => {
-    latest.current = node
-  })
   // Escape blurs the input, and that blur mustn't save what Escape threw away.
   const reverting = useRef(false)
   const live = draftOf(node)
@@ -301,11 +292,11 @@ function Leaf({ node }: { node: TreeNode }) {
         ref={fieldRef}
         label={node.label || 'Value'}
         onClick={() => {
-          setFrozen(draftOf(resting))
+          setFrozen(live)
           setOpen(true)
         }}
       >
-        <Shown node={resting} text={readText(resting)} />
+        <Shown node={node} text={readText(node)} />
         {node.kind === 'json' && <JsonTag />}
       </Field>
     )
@@ -327,7 +318,6 @@ function Leaf({ node }: { node: TreeNode }) {
     }
     const result = await write.save(node, parsed.value)
     if (result.ok) {
-      setSaved({ before: latest.current, after: { ...node, value: parsed.value } as TreeNode })
       close()
     }
   }
@@ -536,15 +526,23 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
   const write = useWrite()
   const key = node.children[index].key
   const [draft, setDraft] = useState<string>()
-  const text = keyText(node, key)
+  // The key when the input took focus, held while the app changes it, as values are.
+  const [frozen, setFrozen] = useState<string>()
+  const live = keyText(node, key)
+  const text = draft ?? frozen ?? live
 
   if (!editing || node.keyKind === 'other') {
-    return <span className="text-data-key">{text}</span>
+    return <span className="text-data-key">{live}</span>
+  }
+
+  function close() {
+    setDraft(undefined)
+    setFrozen(undefined)
   }
 
   async function commit() {
-    if (draft === undefined || draft === text) {
-      setDraft(undefined)
+    if (draft === undefined || draft === (frozen ?? live)) {
+      close()
       return
     }
     const parsed = parseKey(node, draft)
@@ -560,7 +558,7 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
     const entries = Object.entries(node.value as object).map(([k, v]) => [k === key ? next : k, v])
     const result = await write.save(node, Object.fromEntries(entries))
     if (result.ok) {
-      setDraft(undefined)
+      close()
     }
   }
 
@@ -569,8 +567,8 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
       <input
         aria-label={`${itemName(node, node.children[index], index)} key`}
         aria-invalid={write.error !== undefined}
-        value={draft ?? text}
-        style={{ width: `${Math.min(Math.max((draft ?? text).length, 2), 40) + 1}ch` }}
+        value={text}
+        style={{ width: `${Math.min(Math.max(text.length, 2), 40) + 1}ch` }}
         className={cn(
           FIELD,
           VALUE_TEXT,
@@ -581,6 +579,7 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
           setDraft(event.target.value)
           write.clear()
         }}
+        onFocus={() => setFrozen(live)}
         onBlur={() => void commit()}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -588,7 +587,7 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
             void commit()
           } else if (event.key === 'Escape') {
             event.stopPropagation()
-            setDraft(undefined)
+            close()
             write.clear()
           }
         }}
@@ -847,9 +846,18 @@ type ValueTreeProps = {
  * box that a click, or Enter, turns into an input where it stands. Each change saves on its own.
  */
 export function ValueTree(props: ValueTreeProps) {
-  const { registry, typePath, value, client, target, onSaved = () => {} } = props
+  const { registry, typePath, client, target, onSaved = () => {} } = props
   const readOnly = props.readOnly || !client || !target
   const editing = !readOnly && (props.editing ?? false)
+  // What was just written, shown until the app's next read brings a new value. Until then
+  // `props.value` is still the one from before the write, and every field would show it.
+  const [saved, setSaved] = useState<{ before: unknown; after: unknown }>()
+  const value = saved && saved.before === props.value ? saved.after : props.value
+  // As they are when a write finishes, since a live update can bring a new value during it.
+  const latest = useRef({ read: props.value, shown: value })
+  useLayoutEffect(() => {
+    latest.current = { read: props.value, shown: value }
+  })
   const tree = useMemo(() => buildTree(registry, typePath, value), [registry, typePath, value])
   const immutable = registry[typePath]?.componentInfo?.mutable === false
 
@@ -858,6 +866,17 @@ export function ValueTree(props: ValueTreeProps) {
       if (!client || !target) {
         return { resets: false, run: async () => {} }
       }
+      const plan = planWrite(client, target, node, next)
+      return {
+        resets: plan.resets,
+        run: async () => {
+          await plan.run()
+          const { read, shown } = latest.current
+          setSaved({ before: read, after: setAt(shown, node.keys, next) })
+        },
+      }
+    }
+    function planWrite(client: BrpClient, target: WriteTarget, node: TreeNode, next: unknown): WritePlan {
       const before = getAt(value, node.write.keys)
       const sent = setAt(before, node.keys.slice(node.write.keys.length), next)
       const whole = setAt(value, node.write.keys, sent)
