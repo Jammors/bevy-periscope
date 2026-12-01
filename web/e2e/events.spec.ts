@@ -114,8 +114,12 @@ test('matches a target typed before the entities have loaded', async ({ page }) 
   await page.getByLabel('victim', { exact: true }).fill('Mess Hall')
   // Moves on, which closes the suggestions, as a person would.
   await page.keyboard.press('Tab')
+  await expect(page.getByText('Loading entities to find that name…')).toBeVisible()
+  await page.getByRole('button', { name: 'Trigger event' }).click()
+  await expect(page.getByRole('alert')).toHaveText(/^Still loading entities to find the name typed for victim\./)
   release()
   await expect(page.getByRole('textbox', { name: 'Trigger event value' })).toHaveValue(/"victim": \d+/)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('bubbles an entity event up from a child picked by name', async ({ page }) => {
@@ -134,5 +138,28 @@ test('says when no entity has the name typed', async ({ page }) => {
   await page.getByLabel('victim', { exact: true }).fill('Nobody at all')
 
   await expect(page.getByText('No entity has that name.')).toBeVisible()
+  // Sending would quietly use whatever the value held before.
+  await page.getByRole('button', { name: 'Trigger event' }).click()
+  await expect(page.getByRole('alert')).toHaveText(/^No entity has the name typed for victim\./)
+})
+
+test('takes a target set in the JSON over a name that matched nothing', async ({ page }) => {
+  await choose(page.getByLabel('Trigger event', { exact: true }), 'Damaged')
+  const field = page.getByLabel('victim', { exact: true })
+  const json = page.getByRole('textbox', { name: 'Trigger event value' })
+  await field.fill('Mess Hall')
+  // Moves on, which closes the suggestions, as a person would.
+  await page.keyboard.press('Tab')
+  await expect(json).toHaveValue(/"victim": \d+/)
+  const picked = await json.inputValue()
+
+  await json.fill('{ "amount": 7, "victim": null }')
+  await field.fill('Nobody at all')
+  await page.keyboard.press('Tab')
+  await json.fill(picked.replace(/"amount": \d+/, '"amount": 7'))
+  await expect(field).toHaveValue(/^Mess Hall · \d+v\d+$/)
+  await page.getByRole('button', { name: 'Trigger event' }).click()
+
+  await expect.poll(() => signalLog(page)).toMatch(/on_damaged saw Damaged: \d+v\d+ hit for 7/)
 })
 
