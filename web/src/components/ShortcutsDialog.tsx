@@ -1,7 +1,6 @@
 import { Fragment } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
 
 type Shortcut = { keys: string[]; does: string }
 
@@ -72,40 +71,32 @@ type ShortcutsDialogProps = { open: boolean; onOpenChange: (open: boolean) => vo
 /** Every keyboard shortcut, opened with ? or the keyboard button in the header. */
 export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl bg-popover p-5 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-          <div className="flex items-center justify-between gap-3">
-            <Dialog.Title className="text-base font-semibold">Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
-              <X />
-            </Dialog.Close>
-          </div>
-          {GROUPS.map(({ title, shortcuts }) => (
-            <section key={title} className="flex flex-col gap-1.5">
-              <h3 className="text-xs font-medium text-text-tertiary">{title}</h3>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 text-sm">
-                {shortcuts.map(({ keys, does }) => (
-                  <Fragment key={does}>
-                    <dt className="flex items-center gap-1 text-xs text-text-tertiary">
-                      {keys.map((key, i) => (
-                        <Fragment key={key}>
-                          {i > 0 && <span>or</span>}
-                          <kbd className="min-w-6 rounded-sm border bg-muted px-1.5 py-0.5 text-center font-mono text-xs text-foreground">
-                            {key}
-                          </kbd>
-                        </Fragment>
-                      ))}
-                    </dt>
-                    <dd>{does}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85svh] flex-col overflow-y-auto p-5 sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+        </DialogHeader>
+        {GROUPS.map(({ title, shortcuts }) => (
+          <section key={title} className="flex flex-col gap-1.5">
+            <h3 className="text-xs font-medium text-text-tertiary">{title}</h3>
+            <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 text-sm">
+              {shortcuts.map(({ keys, does }) => (
+                <Fragment key={does}>
+                  <dt className="flex items-center gap-1 text-xs text-text-tertiary">
+                    {keys.map((key, i) => (
+                      <Fragment key={key}>
+                        {i > 0 && <span>or</span>}
+                        <Kbd>{key}</Kbd>
+                      </Fragment>
+                    ))}
+                  </dt>
+                  <dd>{does}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </DialogContent>
+    </Dialog>
   )
 }

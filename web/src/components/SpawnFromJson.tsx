@@ -11,6 +11,7 @@ import {
 } from '@/brp/world'
 import { Tag } from '@/components/Console'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -103,7 +104,7 @@ export function SpawnFromJson({ connection, onSpawned, onCancel }: SpawnFromJson
         </div>
       </div>
       <p className="text-[13px] text-text-secondary">
-        Components keyed by type path, as copying an entity with <kbd className="font-mono">y</kbd> writes them.
+        Components keyed by type path, as copying an entity with <Kbd>y</Kbd> writes them.
       </p>
       <Textarea
         autoFocus

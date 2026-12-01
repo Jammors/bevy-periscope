@@ -11,6 +11,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 
 export type ConfirmProps = {
   /** The button's label, which also names the action in the dialog. */
@@ -31,9 +32,10 @@ type ConfirmDialogProps = ConfirmProps & {
 /** A key hint on a button, left out of its accessible name. */
 function Hint({ children }: { children: string }) {
   return (
-    <kbd aria-hidden className="rounded-sm border border-current/25 px-1 font-mono text-[11px] opacity-70">
+    // In the button's own colour, since it sits on the action's fill.
+    <Kbd aria-hidden className="bg-current/15 text-current">
       {children}
-    </kbd>
+    </Kbd>
   )
 }
 

@@ -9,6 +9,7 @@ import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchPanel } from '@/components/WatchPanel'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RouteProvider, type Tab, TABS, useRoute } from '@/lib/route'
 import { VIEW_GROUPS } from '@/lib/viewGroups'
@@ -148,9 +149,7 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
                 >
                   <Search />
                   <span className="hidden lg:inline">Search…</span>
-                  <kbd className="ml-3 hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary lg:inline">
-                    {PALETTE_KEY}
-                  </kbd>
+                  <Kbd className="ml-3 hidden lg:inline-flex">{PALETTE_KEY}</Kbd>
                 </Button>
               </Hint>
               <Hint text="Ask about your game (a)">

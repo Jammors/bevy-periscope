@@ -5,6 +5,7 @@ import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { TypeButton } from '@/components/TypeButton'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { FEATURE_METHODS, loadOverview, type Overview } from '@/lib/overview'
 import { useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
@@ -67,7 +68,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
       >
         <Search aria-hidden className="size-5 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-base">Search entities, resources, components and commands…</span>
-        <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px]">{PALETTE_KEY}</kbd>
+        <Kbd>{PALETTE_KEY}</Kbd>
       </button>
 
       {overview.status === 'failed' && (

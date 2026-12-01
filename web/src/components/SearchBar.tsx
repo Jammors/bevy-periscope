@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react'
 import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { Input } from '@/components/ui/input'
 import { useShortcuts } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
@@ -71,12 +72,7 @@ export function SearchBar(props: SearchBarProps) {
           </Button>
         ) : (
           shortcut && (
-            <kbd
-              aria-hidden
-              className="rounded-md border border-border-strong px-2 py-0.5 font-mono text-xs text-text-tertiary"
-            >
-              /
-            </kbd>
+            <Kbd aria-hidden>/</Kbd>
           )
         )}
       </div>

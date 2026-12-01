@@ -1,5 +1,4 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
 import {
   Bookmark,
   Box,
@@ -39,6 +38,8 @@ import {
   spawnEntity,
 } from '@/brp/world'
 import { spawnedMessage } from '@/components/SpawnFromJson'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
 import { type FuzzyMatch, fuzzyMatch } from '@/lib/fuzzy'
 import { type Tab, TABS, useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
@@ -156,16 +157,17 @@ type PaletteProps = {
 /** One search for every place, entity, resource, component and command, on Ctrl+K. */
 export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 isolate z-50 bg-black/20 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-        <Dialog.Popup className="fixed top-[12svh] left-1/2 z-50 flex max-h-[76svh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.97] data-open:slide-in-from-top-2 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.97]">
-          <Dialog.Title className="sr-only">Search and commands</Dialog.Title>
-          {/* Inside the popup, which unmounts on close, so each opening starts fresh. */}
-          <PaletteBody {...props} close={() => onOpenChange(false)} />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Near the top rather than centred, so the results grow downwards as they come in. */}
+      <DialogContent
+        showCloseButton={false}
+        className="top-[12svh] flex max-h-[76svh] translate-y-0 flex-col gap-0 overflow-hidden p-0 shadow-2xl sm:max-w-xl"
+      >
+        <DialogTitle className="sr-only">Search and commands</DialogTitle>
+        {/* Inside the popup, which unmounts on close, so each opening starts fresh. */}
+        <PaletteBody {...props} close={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -399,7 +401,7 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
           }}
           onKeyDown={handleKeyDown}
         />
-        <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-text-tertiary">Esc</kbd>
+        <Kbd>Esc</Kbd>
       </div>
 
       <div id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -443,9 +445,7 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
                       </span>
                     )}
                     {item.shortcut && (
-                      <kbd className="min-w-5 rounded-sm border bg-muted px-1 text-center font-mono text-[11px] text-text-tertiary">
-                        {item.shortcut}
-                      </kbd>
+                      <Kbd>{item.shortcut}</Kbd>
                     )}
                     <span aria-hidden className={cn('w-4 text-text-tertiary', !selected && 'invisible')}>
                       ↵
@@ -465,10 +465,10 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
 
       <div className="flex items-center gap-4 border-t px-4 py-2.5 text-xs text-text-tertiary">
         <span className="flex items-center gap-1.5">
-          <kbd className="rounded-sm border bg-muted px-1 font-mono">↑↓</kbd> Move
+          <Kbd>↑↓</Kbd> Move
         </span>
         <span className="flex items-center gap-1.5">
-          <kbd className="rounded-sm border bg-muted px-1 font-mono">↵</kbd> Open
+          <Kbd>↵</Kbd> Open
         </span>
         <span className="ml-auto">
           {loading
