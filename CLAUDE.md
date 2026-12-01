@@ -50,7 +50,7 @@ The dev server's port is fixed (`strictPort`), because Bevy apps allow that exac
 - Reuse our wrappers around shadcn before writing new ones: `Hint` (Tooltip, for controls; text that's only cut short keeps the browser's `title`), `Dropdown` (Select), `Segmented` (ToggleGroup, one choice from a few) and `Suggest` (Base UI's Autocomplete, since shadcn has none that takes free text).
 - If the shadcn component is missing something the feature needs, or does it wrongly for this case, don't work around it quietly. Stop and tell the user what's missing or wrong and why it matters, along with the options (accept it, wrap or extend the component, or build our own) and what each costs, and let them choose.
 - The only network access at runtime is BRP, the OpenFreeMap tiles for the map, and the local model server for Ask (localhost:8080 by default). Don't add other outbound requests.
-- The README is reference documentation: plain, factual, human-sounding. Its Known limitations section lists what BRP can't do; keep it current when behaviour changes.
+- Docs are plain, factual and human-sounding. The README is a short overview: what Periscope is, a feature list, getting started and links. The detail lives elsewhere: `docs/GUIDE.md` (each tab, editing, shortcuts, Ask, and Known limitations, which lists what BRP can't do; keep it current when behaviour changes), `docs/PERFORMANCE.md`, `CONTRIBUTING.md` and `SECURITY.md`. Markdown files have capital names.
 
 ## Git and CI
 - Remotes: `origin` is GitHub (Jammors/bevy-periscope), where PRs go.
