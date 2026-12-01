@@ -17,6 +17,7 @@ import { ChevronDown, ChevronRight, Pencil, Plus, X } from 'lucide-react'
 import type { BrpClient } from '@/brp/client'
 import { replaceValue, writeValue, type WriteTarget } from '@/brp/world'
 import { Dropdown } from '@/components/Dropdown'
+import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import { changeClass, useChangeCount, useCountUp } from '@/lib/useValueChange'
 import { cn } from '@/lib/utils'
@@ -197,21 +198,22 @@ function Shown({ node, text }: { node: TreeNode; text: string }) {
   )
 }
 
-type FieldProps = ComponentProps<'button'> & { label: string }
+type FieldProps = ComponentProps<'button'> & { label: string; hint?: string }
 
 /** An editable value at rest: a box a click, or Enter, turns into its editor. */
-function Field({ label, className, children, ...props }: FieldProps) {
+function Field({ label, hint = 'Click or press Enter to edit', className, children, ...props }: FieldProps) {
   return (
-    <button
-      type="button"
-      data-value-field
-      aria-label={label}
-      title="Click or press Enter to edit"
-      className={cn(FIELD, 'cursor-text', className)}
-      {...props}
-    >
-      {children}
-    </button>
+    <Hint text={hint}>
+      <button
+        type="button"
+        data-value-field
+        aria-label={label}
+        className={cn(FIELD, 'cursor-text', className)}
+        {...props}
+      >
+        {children}
+      </button>
+    </Hint>
   )
 }
 
@@ -366,12 +368,13 @@ function Leaf({ node }: { node: TreeNode }) {
     <div className="flex min-w-0 flex-col gap-1">
       <span className={editorBox(node, write.error !== undefined, area)}>
         {area ? (
-          <textarea
-            {...common}
-            rows={Math.min(text.split('\n').length, 20)}
-            title="Ctrl+Enter or click away to save, Escape to undo"
-            className={cn(BARE_INPUT, 'block w-full resize-y')}
-          />
+          <Hint text="Ctrl+Enter or click away to save, Escape to undo">
+            <textarea
+              {...common}
+              rows={Math.min(text.split('\n').length, 20)}
+              className={cn(BARE_INPUT, 'block w-full resize-y')}
+            />
+          </Hint>
         ) : (
           <span className="flex max-w-full items-baseline">
             {node.kind === 'string' && '"'}
@@ -405,7 +408,7 @@ function BooleanLeaf({ node }: { node: TreeNode }) {
         role="checkbox"
         aria-checked={checked}
         label={node.label || 'Value'}
-        title="Click or press Enter to switch"
+        hint="Click or press Enter to switch"
         disabled={write.saving}
         className="cursor-pointer items-center"
         onClick={() => void write.save(node, !checked)}
@@ -598,19 +601,20 @@ function MapKey({ node, index }: { node: CollectionNode & { kind: 'map' }; index
 /** The structure controls on a collection's items, shown in edit mode. */
 function RemoveButton({ node, index, write }: { node: CollectionNode; index: number; write: Write }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={`Remove ${itemName(node, node.children[index], index)}`}
-      title="Remove"
-      // Row height, so edit mode doesn't space the rows out.
-      className="size-[18px] shrink-0 text-text-tertiary hover:text-destructive"
-      disabled={write.saving}
-      onClick={() => void write.save(node, without(node, index))}
-    >
-      <X />
-    </Button>
+    <Hint text="Remove">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${itemName(node, node.children[index], index)}`}
+        // Row height, so edit mode doesn't space the rows out.
+        className="size-[18px] shrink-0 text-text-tertiary hover:text-destructive"
+        disabled={write.saving}
+        onClick={() => void write.save(node, without(node, index))}
+      >
+        <X />
+      </Button>
+    </Hint>
   )
 }
 
@@ -729,22 +733,23 @@ function ClearButton({ node }: { node: TreeNode }) {
   const write = useWrite()
   return (
     <span className="flex flex-col">
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        aria-label={`Clear ${node.label || 'Value'}`}
-        title="Set to null"
-        className="h-[18px] shrink-0 px-1 text-text-tertiary"
-        disabled={write.saving}
-        onClick={() => {
-          // Written at the Option itself, not through its value.
-          const option = { ...node, keys: node.clear!.keys, write: node.clear! }
-          void write.save(option, null)
-        }}
-      >
-        Clear
-      </Button>
+      <Hint text="Set to null">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-label={`Clear ${node.label || 'Value'}`}
+          className="h-[18px] shrink-0 px-1 text-text-tertiary"
+          disabled={write.saving}
+          onClick={() => {
+            // Written at the Option itself, not through its value.
+            const option = { ...node, keys: node.clear!.keys, write: node.clear! }
+            void write.save(option, null)
+          }}
+        >
+          Clear
+        </Button>
+      </Hint>
       <WriteStatus write={write} />
     </span>
   )

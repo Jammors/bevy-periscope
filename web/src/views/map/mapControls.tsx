@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { type Connection, entityLabel, type EntityId } from '@/brp/world'
 import { ComponentPicker } from '@/components/ComponentPicker'
 import { Highlight } from '@/components/Highlight'
+import { Hint } from '@/components/Hint'
 import { QueryChips } from '@/components/QueryChips'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
@@ -43,13 +44,14 @@ export function BudgetBanner({ shown, total, onLoadAll }: { shown: number; total
 /** Plots only entities with one of the app's own components. */
 export function OnlyYoursToggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div
-      className="flex items-center gap-2"
-      title="Plot only entities with at least one of your app's own components, leaving out Bevy's, such as a model's meshes"
-    >
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
-      <Label htmlFor={id}>Only yours</Label>
-    </div>
+    <Hint text="Plot only entities with at least one of your app's own components, leaving out Bevy's, such as a model's meshes">
+      <div
+        className="flex items-center gap-2"
+      >
+        <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+        <Label htmlFor={id}>Only yours</Label>
+      </div>
+    </Hint>
   )
 }
 const TOOLTIP_OFFSET = { x: 12, y: -30 }
@@ -292,23 +294,23 @@ export function TypeLegend({ types, error, count, onLoad, hidden, onToggle }: Ty
     <div className="absolute top-3 right-3 flex max-w-56 flex-col gap-0.5 rounded-md bg-card/90 p-1.5">
       {types ? (
         types.legend.map(({ label, count: total }) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={!hidden.includes(label)}
-            title={hidden.includes(label) ? `Show ${label}` : `Hide ${label}`}
-            className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-left text-xs hover:bg-accent aria-[pressed=false]:opacity-45"
-            onClick={() => onToggle(label)}
-          >
-            <span
-              aria-hidden
-              data-testid="legend-swatch"
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ background: `var(${categoryColor(types.legend, label)})` }}
-            />
-            <span className="truncate">{label}</span>
-            <span className="ml-auto font-mono text-[11px] text-text-tertiary">{total}</span>
-          </button>
+          <Hint key={label} text={hidden.includes(label) ? `Show ${label}` : `Hide ${label}`}>
+            <button
+              type="button"
+              aria-pressed={!hidden.includes(label)}
+              className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-left text-xs hover:bg-accent aria-[pressed=false]:opacity-45"
+              onClick={() => onToggle(label)}
+            >
+              <span
+                aria-hidden
+                data-testid="legend-swatch"
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ background: `var(${categoryColor(types.legend, label)})` }}
+              />
+              <span className="truncate">{label}</span>
+              <span className="ml-auto font-mono text-[11px] text-text-tertiary">{total}</span>
+            </button>
+          </Hint>
         ))
       ) : count > AUTO_TYPE_LIMIT ? (
         <>

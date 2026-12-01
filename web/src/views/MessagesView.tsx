@@ -4,6 +4,7 @@ import { describeSendError, messageCandidates, resolveType, WRITE_MESSAGE, write
 import { type Connection, listEntities } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Tag } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { LoadingText, Spinner } from '@/components/Loading'
 import { SearchBar } from '@/components/SearchBar'
 import { ValueTree } from '@/components/ValueTree'
@@ -146,18 +147,19 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
                 <SystemsCell systems={message.writers} none="No system writes it" />
                 <SystemsCell systems={message.readers} none="No system reads it" />
                 <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      go('systems', { schedule: scheduleFor(message), selected: `type:${message.queue}` })
-                    }}
-                  >
-                    <Workflow />
-                    Systems
-                  </Button>
+                  <Hint text={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        go('systems', { schedule: scheduleFor(message), selected: `type:${message.queue}` })
+                      }}
+                    >
+                      <Workflow />
+                      Systems
+                    </Button>
+                  </Hint>
                 </TableCell>
               </TableRow>
             ))}
@@ -350,15 +352,15 @@ function EffectSummary({ registry, message, changed, checking }: EffectReportPro
   const readers = message.readers.join(', ')
   const verb = message.readers.length === 1 ? 'writes' : 'write'
   const link = (resource: string) => (
-    <button
-      key={resource}
-      type="button"
-      title="Open on the Resources tab"
-      className="font-mono font-medium text-foreground underline underline-offset-2 hover:text-primary"
-      onClick={() => go('resources', { resource })}
-    >
-      {shortName(registry, resource)}
-    </button>
+    <Hint key={resource} text="Open on the Resources tab">
+      <button
+        type="button"
+        className="font-mono font-medium text-foreground underline underline-offset-2 hover:text-primary"
+        onClick={() => go('resources', { resource })}
+      >
+        {shortName(registry, resource)}
+      </button>
+    </Hint>
   )
 
   let tone: keyof typeof TONES

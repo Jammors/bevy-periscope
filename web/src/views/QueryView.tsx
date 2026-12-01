@@ -12,6 +12,7 @@ import {
 import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console } from '@/components/Console'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
+import { Hint } from '@/components/Hint'
 import { LiveToggle } from '@/components/LiveToggle'
 import { Pager } from '@/components/Pager'
 import { QueryChips } from '@/components/QueryChips'
@@ -284,24 +285,26 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   item.name === savedName ? 'border-primary bg-accent-subtle text-foreground' : 'hover:bg-surface-hover',
                 )}
               >
-                <button
-                  type="button"
-                  title="Run this query"
-                  className="flex items-center gap-1.5 py-1 pr-1 pl-2.5"
-                  onClick={() => openQuery(item.query)}
-                >
-                  <Bookmark className={cn('size-3.5', item.name === savedName && 'fill-current text-primary')} />
-                  {item.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Forget ${item.name}`}
-                  title="Forget this query"
-                  className="mr-1 rounded-full p-1 text-text-tertiary hover:bg-surface-hover hover:text-foreground"
-                  onClick={() => saved.remove(item.name)}
-                >
-                  <X className="size-3" />
-                </button>
+                <Hint text="Run this query">
+                  <button
+                    type="button"
+                    className="flex items-center gap-1.5 py-1 pr-1 pl-2.5"
+                    onClick={() => openQuery(item.query)}
+                  >
+                    <Bookmark className={cn('size-3.5', item.name === savedName && 'fill-current text-primary')} />
+                    {item.name}
+                  </button>
+                </Hint>
+                <Hint text="Forget this query">
+                  <button
+                    type="button"
+                    aria-label={`Forget ${item.name}`}
+                    className="mr-1 rounded-full p-1 text-text-tertiary hover:bg-surface-hover hover:text-foreground"
+                    onClick={() => saved.remove(item.name)}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </Hint>
               </span>
             ))}
           </div>
@@ -357,18 +360,18 @@ export function QueryView({ connection, active }: QueryViewProps) {
               <div role="group" aria-label="Export" className="flex items-center rounded-md border p-0.5">
                 <Download aria-hidden className="mx-1.5 size-3.5 text-text-tertiary" />
                 {(['json', 'csv'] as const).map((format) => (
-                  <Button
-                    key={format}
-                    variant="ghost"
-                    size="xs"
-                    disabled={exporting}
-                    aria-label={`Export as ${format.toUpperCase()}`}
-                    title={`Download all ${results.total} matches as ${format.toUpperCase()}`}
-                    className="font-mono text-[11px] text-text-secondary"
-                    onClick={() => exportResults(format)}
-                  >
-                    {format.toUpperCase()}
-                  </Button>
+                  <Hint key={format} text={`Download all ${results.total} matches as ${format.toUpperCase()}`}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={exporting}
+                      aria-label={`Export as ${format.toUpperCase()}`}
+                      className="font-mono text-[11px] text-text-secondary"
+                      onClick={() => exportResults(format)}
+                    >
+                      {format.toUpperCase()}
+                    </Button>
+                  </Hint>
                 ))}
               </div>
               <LiveToggle live={live} running={active} onChange={setLive} />

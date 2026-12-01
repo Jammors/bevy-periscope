@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { Connection } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
 import { Highlight } from '@/components/Highlight'
+import { Hint } from '@/components/Hint'
 import { LoadingText } from '@/components/Loading'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
@@ -117,16 +118,17 @@ export function TypesView({ connection, active }: { connection: Connection; acti
                 `${visible.length} of ${rows.length}`
               )}
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="ml-auto"
-              aria-pressed={everything}
-              title="Also list types that are only fields of others, such as Vec3"
-              onClick={() => setEverything(!everything)}
-            >
-              {everything ? 'Only components, resources, events and messages' : 'Show every type'}
-            </Button>
+            <Hint text="Also list types that are only fields of others, such as Vec3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                aria-pressed={everything}
+                onClick={() => setEverything(!everything)}
+              >
+                {everything ? 'Only components, resources, events and messages' : 'Show every type'}
+              </Button>
+            </Hint>
           </>
         }
         aside={

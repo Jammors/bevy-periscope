@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Hint } from '@/components/Hint'
 
 /** An entity written as Bevy prints it, like 37v0, which becomes a button that opens it. */
 const ENTITY = /^\d+v\d+$/
@@ -41,14 +42,15 @@ export function inline(text: string, onEntity: (label: string) => void, known: R
 
 function EntityButton({ label, onEntity }: { label: string; onEntity: (label: string) => void }) {
   return (
-    <button
-      type="button"
-      title={`Open ${label} in the inspector`}
-      className="rounded-sm bg-accent-subtle px-1 font-mono text-[0.85em] text-accent-text hover:underline"
-      onClick={() => onEntity(label)}
-    >
-      {label}
-    </button>
+    <Hint text={`Open ${label} in the inspector`}>
+      <button
+        type="button"
+        className="rounded-sm bg-accent-subtle px-1 font-mono text-[0.85em] text-accent-text hover:underline"
+        onClick={() => onEntity(label)}
+      >
+        {label}
+      </button>
+    </Hint>
   )
 }
 

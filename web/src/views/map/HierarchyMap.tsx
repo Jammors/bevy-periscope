@@ -10,6 +10,7 @@ import {
   type EntityId,
 } from '@/brp/world'
 import { Console } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import {
   buildForest,
@@ -70,20 +71,21 @@ function NodeCard({ node, x, y, width, selected, onPath, open, onSelect, onToggl
           border,
         )}
       >
-        <button
-          type="button"
-          aria-pressed={selected}
-          aria-label={full}
-          title={`Show ${full}'s details`}
-          className={cn(
-            'flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2 text-left',
-            'hover:bg-surface-hover',
-          )}
-          onClick={onSelect}
-        >
-          <span className={cn('truncate', !node.name && 'text-text-tertiary')}>{label}</span>
-          <span className="truncate font-mono text-[11px] text-text-tertiary">{metaText(node)}</span>
-        </button>
+        <Hint text={`Show ${full}'s details`}>
+          <button
+            type="button"
+            aria-pressed={selected}
+            aria-label={full}
+            className={cn(
+              'flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2 text-left',
+              'hover:bg-surface-hover',
+            )}
+            onClick={onSelect}
+          >
+            <span className={cn('truncate', !node.name && 'text-text-tertiary')}>{label}</span>
+            <span className="truncate font-mono text-[11px] text-text-tertiary">{metaText(node)}</span>
+          </button>
+        </Hint>
         {node.children.length > 0 && (
           <button
             type="button"

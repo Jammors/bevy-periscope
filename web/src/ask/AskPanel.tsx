@@ -20,6 +20,7 @@ import { afterStop, ask, type Step, systemPrompt, type Tool, type ToolStep } fro
 import { type ChatMessage, contextSize, type LlmSettings, listModels, type Usage } from '@/ask/llm'
 import { entitiesIn, Markdown } from '@/ask/Markdown'
 import { hasSettings, loadSettings, saveSettings } from '@/ask/settings'
+import { Hint } from '@/components/Hint'
 import { Suggest } from '@/components/Suggest'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -188,14 +189,18 @@ function Answer({ step, known, onEntity, onCopy, onRetry }: AnswerProps) {
         // Faint until hovered, like most chat tools, so they don't crowd the answer.
         <div className="-ml-1.5 flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           {onCopy && (
-            <Button variant="ghost" size="icon-xs" aria-label="Copy answer" title="Copy answer" onClick={onCopy}>
-              <Copy />
-            </Button>
+            <Hint text="Copy answer">
+              <Button variant="ghost" size="icon-xs" aria-label="Copy answer" onClick={onCopy}>
+                <Copy />
+              </Button>
+            </Hint>
           )}
           {onRetry && (
-            <Button variant="ghost" size="icon-xs" aria-label="Retry" title="Ask again" onClick={onRetry}>
-              <RotateCcw />
-            </Button>
+            <Hint text="Ask again">
+              <Button variant="ghost" size="icon-xs" aria-label="Retry" onClick={onRetry}>
+                <RotateCcw />
+              </Button>
+            </Hint>
           )}
         </div>
       )}
@@ -494,22 +499,27 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
             {settings.model || settings.baseUrl.replace(/^https?:\/\//, '')}
           </span>
           <span className="flex-1" />
-          <Button variant="ghost" size="icon-sm" aria-label="New conversation" title="New conversation" onClick={restart}>
-            <SquarePen />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Model settings"
-            aria-pressed={configuring}
-            title="Model settings"
-            onClick={() => setConfiguring(!configuring)}
-          >
-            <Settings2 />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Close Ask" title="Close (a)" onClick={onClose}>
-            <X />
-          </Button>
+          <Hint text="New conversation">
+            <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={restart}>
+              <SquarePen />
+            </Button>
+          </Hint>
+          <Hint text="Model settings">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Model settings"
+              aria-pressed={configuring}
+              onClick={() => setConfiguring(!configuring)}
+            >
+              <Settings2 />
+            </Button>
+          </Hint>
+          <Hint text="Close (a)">
+            <Button variant="ghost" size="icon-sm" aria-label="Close Ask" onClick={onClose}>
+              <X />
+            </Button>
+          </Hint>
         </div>
 
         {configuring ? (
@@ -585,31 +595,30 @@ export function AskPanel({ connection, open, onClose }: AskPanelProps) {
 
             {usage && (
               // How much of the context the conversation fills, since a small one runs out quickly.
-              <div
-                className="flex items-center gap-2 border-t px-3 pt-2 text-[11px] text-text-tertiary"
-                title={`${usage.prompt_tokens} tokens in, ${usage.completion_tokens} out at the last request`}
-              >
-                <span className="font-mono">
-                  {tokens(usage.total_tokens)}
-                  {contextTokens ? ` of ${tokens(contextTokens)}` : ''} tokens
-                </span>
-                {contextTokens && (
-                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                    <span
-                      className={cn(
-                        'block h-full rounded-full',
-                        usage.total_tokens / contextTokens > 0.8 ? 'bg-warning' : 'bg-primary/60',
-                      )}
-                      style={{ width: `${Math.min(100, (usage.total_tokens / contextTokens) * 100)}%` }}
-                    />
+              <Hint text={`${usage.prompt_tokens} tokens in, ${usage.completion_tokens} out at the last request`}>
+                <div className="flex items-center gap-2 border-t px-3 pt-2 text-[11px] text-text-tertiary">
+                  <span className="font-mono">
+                    {tokens(usage.total_tokens)}
+                    {contextTokens ? ` of ${tokens(contextTokens)}` : ''} tokens
                   </span>
-                )}
-                {contextTokens && usage.total_tokens / contextTokens > 0.8 && (
-                  <button type="button" className="text-warning hover:underline" onClick={restart}>
-                    Start a new conversation
-                  </button>
-                )}
-              </div>
+                  {contextTokens && (
+                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                      <span
+                        className={cn(
+                          'block h-full rounded-full',
+                          usage.total_tokens / contextTokens > 0.8 ? 'bg-warning' : 'bg-primary/60',
+                        )}
+                        style={{ width: `${Math.min(100, (usage.total_tokens / contextTokens) * 100)}%` }}
+                      />
+                    </span>
+                  )}
+                  {contextTokens && usage.total_tokens / contextTokens > 0.8 && (
+                    <button type="button" className="text-warning hover:underline" onClick={restart}>
+                      Start a new conversation
+                    </button>
+                  )}
+                </div>
+              </Hint>
             )}
             <form
               className={cn('flex items-end gap-2 p-3', !usage && 'border-t')}

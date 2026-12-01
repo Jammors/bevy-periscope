@@ -16,6 +16,7 @@ import { AddValueForm } from '@/components/AddValueForm'
 import { ConfirmButton, ConfirmDialog } from '@/components/ConfirmButton'
 import { Pill, Tag } from '@/components/Console'
 import { CopyButton } from '@/components/CopyButton'
+import { Hint } from '@/components/Hint'
 import { TypeButton } from '@/components/TypeButton'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { UnreadableValue } from '@/components/UnreadableValue'
@@ -358,16 +359,17 @@ export function Inspector(props: InspectorProps) {
               onCopy={() => void copy(entityName ?? entityLabel(entity), Object.fromEntries(entries))}
             />
             {methods.has('world.spawn_entity') && !holdsResource && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={duplicating}
-                title="Spawn a copy of this entity, without its children"
-                onClick={duplicate}
-              >
-                <CopyPlus />
-                Duplicate
-              </Button>
+              <Hint text="Spawn a copy of this entity, without its children">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={duplicating}
+                  onClick={duplicate}
+                >
+                  <CopyPlus />
+                  Duplicate
+                </Button>
+              </Hint>
             )}
             {methods.has('world.despawn_entity') && !holdsResource && (
               <ConfirmButton

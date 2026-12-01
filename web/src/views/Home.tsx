@@ -2,6 +2,7 @@ import { type ReactNode, useCallback } from 'react'
 import { Bookmark, ChevronRight, Database, Search } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { TypeButton } from '@/components/TypeButton'
 import { Button } from '@/components/ui/button'
 import { FEATURE_METHODS, loadOverview, type Overview } from '@/lib/overview'
@@ -116,27 +117,28 @@ export function Home({ connection, active, onSearch }: HomeProps) {
               {data.components.map(({ typePath, name, crate, count }) => (
                 // The type button sits beside the row's own, since a button can't hold another.
                 <li key={typePath} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    title={`Query the entities with ${name}`}
-                    className="group relative flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-left hover:bg-surface-hover"
-                    onClick={() => openQuery(encodeQuery(entitiesWith(typePath, canSerialize(registry, typePath))))}
-                  >
-                    {/* A bar for how many have it, against the most used, so outliers stand out. */}
-                    <span
-                      aria-hidden
-                      className="absolute inset-y-1 left-0 rounded-r-md bg-primary/10 transition-[width] duration-500"
-                      style={{ width: `${((count ?? 0) / most) * 100}%` }}
-                    />
-                    <span className="relative min-w-0 truncate text-sm font-medium">{name}</span>
-                    <span className="relative hidden truncate font-mono text-xs text-text-tertiary sm:inline">{crate}</span>
-                    <span
-                      className={`relative ml-auto font-mono text-sm tabular-nums ${count === 0 ? 'text-text-tertiary' : ''}`}
+                  <Hint text={`Query the entities with ${name}`}>
+                    <button
+                      type="button"
+                      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-left hover:bg-surface-hover"
+                      onClick={() => openQuery(encodeQuery(entitiesWith(typePath, canSerialize(registry, typePath))))}
                     >
-                      {count === undefined ? <Spinner className="inline" /> : count.toLocaleString()}
-                    </span>
-                    <ChevronRight aria-hidden className="relative size-4 shrink-0 text-text-tertiary opacity-0 group-hover:opacity-100" />
-                  </button>
+                      {/* A bar for how many have it, against the most used, so outliers stand out. */}
+                      <span
+                        aria-hidden
+                        className="absolute inset-y-1 left-0 rounded-r-md bg-primary/10 transition-[width] duration-500"
+                        style={{ width: `${((count ?? 0) / most) * 100}%` }}
+                      />
+                      <span className="relative min-w-0 truncate text-sm font-medium">{name}</span>
+                      <span className="relative hidden truncate font-mono text-xs text-text-tertiary sm:inline">{crate}</span>
+                      <span
+                        className={`relative ml-auto font-mono text-sm tabular-nums ${count === 0 ? 'text-text-tertiary' : ''}`}
+                      >
+                        {count === undefined ? <Spinner className="inline" /> : count.toLocaleString()}
+                      </span>
+                      <ChevronRight aria-hidden className="relative size-4 shrink-0 text-text-tertiary opacity-0 group-hover:opacity-100" />
+                    </button>
+                  </Hint>
                   <TypeButton typePath={typePath} name={name} />
                 </li>
               ))}

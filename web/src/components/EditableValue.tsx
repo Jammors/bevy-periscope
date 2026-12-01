@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { BrpClient } from '@/brp/client'
 import type { WriteTarget } from '@/brp/world'
 import { Pencil } from 'lucide-react'
+import { Hint } from '@/components/Hint'
 import { ValueTree } from '@/components/ValueTree'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -25,17 +26,18 @@ type EditButtonProps = { name: string; editing: boolean; onClick: () => void }
 /** The pencil beside a value's pin, in its row or panel header, which turns edit mode on and off. */
 export function EditButton({ name, editing, onClick }: EditButtonProps) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`Edit ${name}`}
-      aria-pressed={editing}
-      title={editing ? 'Stop editing' : `Edit ${name} (e)`}
-      className={cn('shrink-0', editing ? 'text-primary' : 'text-text-tertiary')}
-      onClick={onClick}
-    >
-      <Pencil />
-    </Button>
+    <Hint text={editing ? 'Stop editing' : `Edit ${name} (e)`}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Edit ${name}`}
+        aria-pressed={editing}
+        className={cn('shrink-0', editing ? 'text-primary' : 'text-text-tertiary')}
+        onClick={onClick}
+      >
+        <Pencil />
+      </Button>
+    </Hint>
   )
 }
 
