@@ -2,12 +2,14 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { type GeoJSONSource, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Globe } from 'lucide-react'
 import type { Connection, EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Label } from '@/components/ui/label'
 import { type Theme, useTheme } from '@/lib/theme'
 import { LIVE_MS, useLive } from '@/lib/useLive'
@@ -779,22 +781,33 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           />
         )}
         {mapError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-card p-6 text-center">
-            <p className="font-semibold">Can't show the globe</p>
-            <p role="alert" className="max-w-md text-sm text-text-secondary">
-              It needs WebGL, which this browser refused. The Spatial view still works.
-            </p>
-          </div>
+          <Empty className="absolute inset-0 bg-card">
+            <EmptyHeader className="max-w-md">
+              <EmptyMedia variant="icon">
+                <Globe />
+              </EmptyMedia>
+              <EmptyTitle>Can't show the globe</EmptyTitle>
+              <EmptyDescription role="alert">
+                It needs WebGL, which this browser refused. The Spatial view still works.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         {spatial.data && source && count === 0 && !mapError && (
           <div className="pointer-events-none absolute inset-x-0 top-18 flex justify-center px-6">
-            <div className="rounded-md bg-card/90 p-3 text-center">
-              <p className="font-semibold">{empty?.title ?? 'No coordinates found'}</p>
-              <p className="max-w-md text-sm text-text-secondary">
-                {empty?.body ??
-                  `Nothing in ${sourceLabel(registry, source)} is a valid longitude and latitude. Pick another source above, or swap lat and lng.`}
-              </p>
-            </div>
+            {/* A card over the map rather than in place of it, so the globe stays in view. */}
+            <Empty className="w-auto flex-none gap-0 bg-card/90 p-4">
+              <EmptyHeader className="max-w-md">
+                <EmptyMedia variant="icon">
+                  <Globe />
+                </EmptyMedia>
+                <EmptyTitle>{empty?.title ?? 'No coordinates found'}</EmptyTitle>
+                <EmptyDescription>
+                  {empty?.body ??
+                    `Nothing in ${sourceLabel(registry, source)} is a valid longitude and latitude. Pick another source above, or swap lat and lng.`}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </div>
         )}
         {/* Counts for groups, laid over their circles. */}

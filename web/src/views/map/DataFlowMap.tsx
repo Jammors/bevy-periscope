@@ -1,10 +1,12 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
+import { Workflow } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Label } from '@/components/ui/label'
 import { Dropdown } from '@/components/Dropdown'
 import { useRoute, useRouteParam } from '@/lib/route'
@@ -299,21 +301,24 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
       {!flow ? (
         <LoadingPanel label="Reading the schedule…" className="h-180" />
       ) : systems.length === 0 ? (
-        <div className="flex h-96 flex-col items-center justify-center gap-1 p-6 text-center">
-          {filtered ? (
-            <>
-              <p className="font-semibold">Nothing matches these filters</p>
-              <p className="text-sm text-text-secondary">Clear the search, or turn a filter off.</p>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold">No systems to show in {schedule}</p>
-              <p className="text-sm text-text-secondary">
-                Turn off Hide Bevy systems, or pick another schedule.
-              </p>
-            </>
-          )}
-        </div>
+        <Empty className="h-96">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Workflow />
+            </EmptyMedia>
+            {filtered ? (
+              <>
+                <EmptyTitle>Nothing matches these filters</EmptyTitle>
+                <EmptyDescription>Clear the search, or turn a filter off.</EmptyDescription>
+              </>
+            ) : (
+              <>
+                <EmptyTitle>No systems to show in {schedule}</EmptyTitle>
+                <EmptyDescription>Turn off Hide Bevy systems, or pick another schedule.</EmptyDescription>
+              </>
+            )}
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="h-180 overflow-auto p-6">
           {view === 'flow' && (

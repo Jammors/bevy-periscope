@@ -39,6 +39,7 @@ import {
 } from '@/brp/world'
 import { spawnedMessage } from '@/components/SpawnFromJson'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
 import { Kbd } from '@/components/ui/kbd'
 import { type FuzzyMatch, fuzzyMatch } from '@/lib/fuzzy'
 import { type Tab, TABS, useRoute } from '@/lib/route'
@@ -457,9 +458,16 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
           </div>
         ))}
         {flat.length === 0 && (
-          <p className="px-3 py-10 text-center text-sm text-text-secondary">
-            {loading ? 'Reading the world…' : `Nothing matches “${search.trim()}”.`}
-          </p>
+          <Empty className="py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Search />
+              </EmptyMedia>
+              <EmptyDescription>
+                {loading ? 'Reading the world…' : `Nothing matches “${search.trim()}”.`}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
       </div>
 
