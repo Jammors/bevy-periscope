@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { Field, Query } from '@/query/model'
 import { type Registry, shortName } from '@/schema/registry'
 
@@ -73,14 +74,16 @@ export function QueryChips({ query, registry, onChange }: QueryChipsProps) {
             >
               {text}
               {onChange && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label={`Remove ${text} from ${label}`}
-                  className="-mr-1 rounded-sm p-0.5 text-text-secondary hover:bg-background hover:text-foreground"
+                  // Sized to the chip it sits in.
+                  className="-mr-1 size-4 rounded-sm text-text-secondary hover:bg-background"
                   onClick={() => onChange(remove())}
                 >
-                  <X className="size-3" />
-                </button>
+                  <X />
+                </Button>
               )}
             </dd>
           ))}

@@ -22,7 +22,8 @@ async function inspect(page: Page, component: string) {
 
 function card(page: Page, title: string) {
   const cardTitle = page.locator('[data-slot=card-title]', { hasText: new RegExp(`^${title}$`) })
-  return page.locator('[data-slot=card]').filter({ has: cardTitle }).filter({ visible: true })
+  // The innermost card, since the page's frame is a card too.
+  return page.locator('[data-slot=card]:not(:has([data-slot=card]))').filter({ has: cardTitle }).filter({ visible: true })
 }
 
 /** Opens a value's editor by clicking its box, and returns the input. */
@@ -100,6 +101,10 @@ test('edits a boolean field', async ({ page }) => {
 
   await locked.click()
 
+  await expect(page.getByRole('checkbox', { name: 'locked' })).toBeChecked({ checked: !wasChecked })
+  // Still so once the app's live update arrives, since a click that also reached the row once
+  // wrote the old value back straight after, and the checkbox showed the new one for a moment.
+  await page.waitForTimeout(1500)
   await expect(page.getByRole('checkbox', { name: 'locked' })).toBeChecked({ checked: !wasChecked })
 })
 

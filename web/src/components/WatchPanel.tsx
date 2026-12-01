@@ -4,7 +4,9 @@ import { type Connection, NAME_COMPONENT } from '@/brp/world'
 import { EditableValue, EditButton } from '@/components/EditableValue'
 import { Hint } from '@/components/Hint'
 import { PreviewLine } from '@/components/ValuePreview'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useShortcuts } from '@/lib/shortcuts'
 import { useWatchedValues } from '@/lib/useWatchedValues'
 import { cn } from '@/lib/utils'
@@ -185,12 +187,13 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
 
   // Keyed by the count, so it pops when a pin is added while the sidebar is closed.
   const count = (
-    <span
+    <Badge
       key={items.length}
-      className="rounded-full bg-accent-subtle px-2 font-mono text-xs text-accent-text animate-in zoom-in-50 duration-300"
+      variant="secondary"
+      className="bg-accent-subtle font-mono text-accent-text animate-in zoom-in-50 duration-300"
     >
       {items.length}
-    </span>
+    </Badge>
   )
 
   return (
@@ -249,9 +252,16 @@ export function WatchPanel({ connection, active }: WatchPanelProps) {
               </p>
             )}
             {items.length === 0 && (
-              <p className="p-4 text-sm text-text-secondary">
-                Nothing pinned yet. Use a pin button, or press p on a row, to keep a value live here.
-              </p>
+              // Near the top rather than centred, since the panel runs the full height of the page.
+              <Empty className="flex-none py-8">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Pin />
+                  </EmptyMedia>
+                  <EmptyTitle>Nothing pinned yet</EmptyTitle>
+                  <EmptyDescription>Use a pin button, or press p on a row, to keep a value live here.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             )}
             <ul className="min-h-0 flex-1 overflow-y-auto">
               {items.map((item) => {

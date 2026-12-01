@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 export type Stat = { label: string; value: ReactNode; note?: string; alert?: boolean }
@@ -36,11 +38,11 @@ type ConsoleProps = {
 export function Console(props: ConsoleProps) {
   const { header, aside, stats, overflowVisible, wideAside, listWidth, children } = props
   return (
-    <section
+    <Card
       className={cn(
-        'rounded-2xl border bg-card',
+        'gap-0 rounded-2xl py-0',
         // Clip rather than hide, since hidden would stop the inspector below from sticking.
-        overflowVisible ? 'relative z-20' : 'overflow-clip',
+        overflowVisible ? 'relative z-20 overflow-visible' : 'overflow-clip',
       )}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">{header}</div>
@@ -81,20 +83,20 @@ export function Console(props: ConsoleProps) {
           ))}
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 
 /** A small mono status pill, with a pulsing dot when it is live. */
 export function Pill({ children, live = false }: { children: ReactNode; live?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-subtle bg-accent-subtle px-2 py-0.5 font-mono text-xs text-accent-text">
+    <Badge variant="secondary" className="gap-1.5 bg-accent-subtle font-mono text-accent-text">
       <span className="relative size-1.5">
         {live && <span aria-hidden className="ps-pulse absolute inset-0 rounded-full border border-primary" />}
         <span aria-hidden className="absolute inset-0 rounded-full bg-primary" />
       </span>
       {children}
-    </span>
+    </Badge>
   )
 }
 
@@ -107,13 +109,14 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 /** A compact mono tag for a type's kind, like the severity tags in a detection feed. */
 export function Tag({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
   return (
-    <span
+    <Badge
+      variant="secondary"
       className={cn(
-        'min-w-10 shrink-0 rounded-sm px-1.5 py-0.5 text-center font-mono text-[11px] font-medium',
+        'min-w-10 rounded-sm px-1.5 font-mono text-[11px]',
         alert ? 'bg-warning-subtle text-warning' : 'bg-accent text-text-secondary',
       )}
     >
       {children}
-    </span>
+    </Badge>
   )
 }

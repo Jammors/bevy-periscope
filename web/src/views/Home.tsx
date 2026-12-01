@@ -5,6 +5,8 @@ import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { TypeButton } from '@/components/TypeButton'
 import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
+import { Kbd } from '@/components/ui/kbd'
 import { FEATURE_METHODS, loadOverview, type Overview } from '@/lib/overview'
 import { useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
@@ -18,13 +20,15 @@ import { LoadingPanel, LoadingText, Spinner } from '@/components/Loading'
 /** A section of the page: a heading with a count, then its list. */
 function Panel({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col rounded-2xl border bg-card">
-      <h3 className="flex items-baseline gap-2 border-b px-5 py-4 text-[15px] font-semibold">
-        {title}
-        {count !== undefined && <span className="font-mono text-xs font-normal text-text-tertiary">{count}</span>}
-      </h3>
+    <Card role="region" aria-label={title} className="gap-0 rounded-2xl py-0">
+      <CardHeader className="border-b px-5 py-4">
+        <CardTitle role="heading" aria-level={3} className="flex items-baseline gap-2 text-[15px] font-semibold">
+          {title}
+          {count !== undefined && <span className="font-mono text-xs font-normal text-text-tertiary">{count}</span>}
+        </CardTitle>
+      </CardHeader>
       {children}
-    </section>
+    </Card>
   )
 }
 
@@ -67,7 +71,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
       >
         <Search aria-hidden className="size-5 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-base">Search entities, resources, components and commands…</span>
-        <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px]">{PALETTE_KEY}</kbd>
+        <Kbd>{PALETTE_KEY}</Kbd>
       </button>
 
       {overview.status === 'failed' && (

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { Crosshair } from 'lucide-react'
 import {
   CHILD_OF_COMPONENT,
   NAME_COMPONENT,
@@ -18,6 +19,7 @@ import { Console } from '@/components/Console'
 import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Label } from '@/components/ui/label'
 import { Dropdown } from '@/components/Dropdown'
 import { useTheme } from '@/lib/theme'
@@ -428,13 +430,18 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
         {spatial.data && !arriving && entities.length === 0 && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
-            <p className="font-semibold">{empty?.title ?? 'No positions found'}</p>
-            <p className="max-w-md text-sm text-text-secondary">
-              {empty?.body ??
-                `Nothing readable as a position in ${sourceLabel(registry, source)}. Pick another source above, or restart the app if you added positions recently.`}
-            </p>
-          </div>
+          <Empty className="absolute inset-0">
+            <EmptyHeader className="max-w-md">
+              <EmptyMedia variant="icon">
+                <Crosshair />
+              </EmptyMedia>
+              <EmptyTitle>{empty?.title ?? 'No positions found'}</EmptyTitle>
+              <EmptyDescription>
+                {empty?.body ??
+                  `Nothing readable as a position in ${sourceLabel(registry, source)}. Pick another source above, or restart the app if you added positions recently.`}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         <div className="pointer-events-none absolute right-3 bottom-8 flex flex-col items-end gap-1">
           {coordinates && (

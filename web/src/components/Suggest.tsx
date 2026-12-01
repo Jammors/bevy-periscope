@@ -21,6 +21,9 @@ type SuggestProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'defaul
  * A text field that suggests what to type, in the app's style rather than the browser's.
  * Anything can still be typed: the list only helps, and Enter with nothing highlighted keeps
  * what was typed.
+ *
+ * Built on Base UI's Autocomplete directly, since shadcn has no autocomplete, and its
+ * Combobox only accepts a value from the list. Entity names, IDs and field paths need free text.
  */
 export function Suggest({ value, onValueChange, suggestions, limit = 50, ...inputProps }: SuggestProps) {
   const items = suggestions.map((item) => (typeof item === 'string' ? { value: item } : item))

@@ -93,7 +93,8 @@ test('scrolls a long component list without squashing rows', async ({ page }) =>
   expect(row?.height).toBe(40)
 
   const reason = page.getByText("Can't be read: this type has no serde support.").filter({ visible: true }).first()
-  const card = reason.locator('xpath=ancestor::*[@data-slot="card"]')
+  // The nearest card, since the page's frame is a card too.
+  const card = reason.locator('xpath=ancestor::*[@data-slot="card"][1]')
   const [reasonBox, cardBox] = [await reason.boundingBox(), await card.boundingBox()]
   expect(reasonBox!.y + reasonBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height)
 })

@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, ListTree } from 'lucide-react'
 import {
   CHILD_OF_COMPONENT,
   type HierarchyRow,
@@ -12,6 +12,7 @@ import {
 import { Console } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import {
   buildForest,
   displayName,
@@ -199,13 +200,18 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
       {loading && stats.entities === 0 ? (
         <LoadingPanel label="Reading parents and children…" className="min-w-0 flex-1" />
       ) : !loading && stats.entities === 0 ? (
-        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-          <p className="font-semibold">No parent and child entities yet</p>
-          <p className="text-sm text-text-secondary">
-            Entities joined with ChildOf appear here, so restart the app if you added them
-            recently. Everything else is on the Entities tab.
-          </p>
-        </div>
+        <Empty>
+          <EmptyHeader className="max-w-md">
+            <EmptyMedia variant="icon">
+              <ListTree />
+            </EmptyMedia>
+            <EmptyTitle>No parent and child entities yet</EmptyTitle>
+            <EmptyDescription>
+              Entities joined with ChildOf appear here, so restart the app if you added them
+              recently. Everything else is on the Entities tab.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="min-w-0 flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6">
           <div className="relative" style={{ width: layout.width, height: layout.height }}>

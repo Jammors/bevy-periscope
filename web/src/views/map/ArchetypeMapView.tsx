@@ -3,6 +3,7 @@ import type { Connection } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { DetailsSidebar } from '@/components/DetailsSidebar'
 import { Hint } from '@/components/Hint'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRoute } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
@@ -53,13 +54,13 @@ function ArchetypeDetails({ archetype, exact, registry, onQuery, onOpenType }: A
             <li key={type} className="max-w-full">
               {/* Opens the type's page, for its fields and the systems that use it. */}
               <Hint text={`${type}: open its page`}>
-                <button
-                  type="button"
-                  className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px] hover:bg-surface-hover hover:text-primary"
-                  onClick={() => onOpenType(type)}
+                <Badge
+                  variant="secondary"
+                  render={<button type="button" onClick={() => onOpenType(type)} />}
+                  className="max-w-full rounded-sm bg-accent px-1.5 font-mono text-[11px] text-foreground hover:bg-surface-hover hover:text-primary"
                 >
-                  {shortName(registry, type)}
-                </button>
+                  <span className="truncate">{shortName(registry, type)}</span>
+                </Badge>
               </Hint>
             </li>
           ))}
@@ -165,13 +166,9 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
               <span className="text-2xl font-semibold tabular-nums">{archetype.count}</span>
               <span className="flex max-w-full flex-wrap gap-1">
                 {list.slice(0, MAX_CHIPS).map((type) => (
-                  <span
-                    key={type}
-                    title={type}
-                    className="max-w-full truncate rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[11px]"
-                  >
-                    {shortName(registry, type)}
-                  </span>
+                  <Badge key={type} variant="secondary" title={type} className="max-w-full rounded-sm bg-accent px-1.5 font-mono text-[11px] text-foreground">
+                    <span className="truncate">{shortName(registry, type)}</span>
+                  </Badge>
                 ))}
                 {list.length > MAX_CHIPS && (
                   <span className="px-1 py-0.5 font-mono text-[11px] text-text-tertiary">

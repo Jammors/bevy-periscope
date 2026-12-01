@@ -16,6 +16,7 @@ import {
 import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
+import { Segmented } from '@/components/Segmented'
 import { LiveToggle } from '@/components/LiveToggle'
 import { EntityIdHead, NameCellContent, NameSortHead } from '@/components/EntityTable'
 import { Pager } from '@/components/Pager'
@@ -239,23 +240,22 @@ export function Entities({ connection, active }: { connection: Connection; activ
         <>
           <span className="text-[15px] font-semibold">World</span>
           {/* b switches between them too. */}
-          <div role="group" aria-label="Whose entities" className="flex rounded-md border p-0.5">
-            {(['yours', 'bevy'] as const).map((value) => (
-              <Button
-                key={value}
-                variant="ghost"
-                size="xs"
-                aria-pressed={owner === value}
-                className="aria-pressed:bg-accent aria-pressed:text-foreground text-text-secondary"
-                onClick={() => showOwner(value)}
-              >
-                {value === 'yours' ? 'Yours' : 'Bevy'}
-                <span className="font-mono text-[11px] text-text-tertiary">
-                  {value === 'yours' ? yours.length : all.length - yours.length}
-                </span>
-              </Button>
-            ))}
-          </div>
+          <Segmented
+            label="Whose entities"
+            value={owner}
+            options={(['yours', 'bevy'] as const).map((value) => ({
+              value,
+              label: (
+                <>
+                  {value === 'yours' ? 'Yours' : 'Bevy'}
+                  <span className="font-mono text-[11px] text-text-tertiary">
+                    {value === 'yours' ? yours.length : all.length - yours.length}
+                  </span>
+                </>
+              ),
+            }))}
+            onChange={showOwner}
+          />
           <p className="flex-1 text-[13px] text-text-secondary">
             {entities.data === undefined
               ? <LoadingText />

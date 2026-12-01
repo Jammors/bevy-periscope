@@ -296,14 +296,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   </button>
                 </Hint>
                 <Hint text="Forget this query">
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
                     aria-label={`Forget ${item.name}`}
-                    className="mr-1 rounded-full p-1 text-text-tertiary hover:bg-surface-hover hover:text-foreground"
+                    className="mr-1 size-5 rounded-full text-text-tertiary"
                     onClick={() => saved.remove(item.name)}
                   >
-                    <X className="size-3" />
-                  </button>
+                    <X />
+                  </Button>
                 </Hint>
               </span>
             ))}
@@ -327,7 +328,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
       )}
 
       {query && !results && !error && (
-        <LoadingPanel label="Running the query…" className="h-64 rounded-2xl border bg-card" />
+        <LoadingPanel label="Running the query…" className="h-64 rounded-2xl bg-card ring-1 ring-foreground/10" />
       )}
 
       {query && results && (

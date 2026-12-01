@@ -2,12 +2,16 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { type GeoJSONSource, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CircleAlert, Globe } from 'lucide-react'
 import type { Connection, EntityId } from '@/brp/world'
 import { Console } from '@/components/Console'
 import { Hint } from '@/components/Hint'
+import { Segmented } from '@/components/Segmented'
 import { LiveToggle } from '@/components/LiveToggle'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Label } from '@/components/ui/label'
 import { type Theme, useTheme } from '@/lib/theme'
 import { LIVE_MS, useLive } from '@/lib/useLive'
@@ -132,33 +136,8 @@ const DISPLAYS: { value: GlobeDisplay; label: string; title: string }[] = [
 /** A group of close entities, placed on screen, for its count label. */
 type Group = { id: number; count: number; x: number; y: number }
 
-type SegmentedProps<T extends string> = {
-  label: string
-  value: T
-  options: { value: T; label: string; title?: string }[]
-  onChange: (value: T) => void
-}
-
-/** A small set of buttons for one choice, like the Yours and Bevy switch on Entities. */
-function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
-  return (
-    <div role="group" aria-label={label} className="flex rounded-md border bg-card/95 p-0.5 shadow-xs">
-      {options.map((option) => (
-        <Hint key={option.value} text={option.title}>
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-pressed={option.value === value}
-            className="text-text-secondary aria-pressed:bg-accent aria-pressed:text-foreground"
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </Button>
-        </Hint>
-      ))}
-    </div>
-  )
-}
+// Backed, since these sit over the map.
+const OVER_MAP = 'bg-card/95 shadow-xs'
 
 setWorkerUrl(workerUrl)
 
@@ -779,22 +758,33 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           />
         )}
         {mapError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-card p-6 text-center">
-            <p className="font-semibold">Can't show the globe</p>
-            <p role="alert" className="max-w-md text-sm text-text-secondary">
-              It needs WebGL, which this browser refused. The Spatial view still works.
-            </p>
-          </div>
+          <Empty className="absolute inset-0 bg-card">
+            <EmptyHeader className="max-w-md">
+              <EmptyMedia variant="icon">
+                <Globe />
+              </EmptyMedia>
+              <EmptyTitle>Can't show the globe</EmptyTitle>
+              <EmptyDescription role="alert">
+                It needs WebGL, which this browser refused. The Spatial view still works.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         {spatial.data && source && count === 0 && !mapError && (
           <div className="pointer-events-none absolute inset-x-0 top-18 flex justify-center px-6">
-            <div className="rounded-md bg-card/90 p-3 text-center">
-              <p className="font-semibold">{empty?.title ?? 'No coordinates found'}</p>
-              <p className="max-w-md text-sm text-text-secondary">
-                {empty?.body ??
-                  `Nothing in ${sourceLabel(registry, source)} is a valid longitude and latitude. Pick another source above, or swap lat and lng.`}
-              </p>
-            </div>
+            {/* A card over the map rather than in place of it, so the globe stays in view. */}
+            <Empty className="w-auto flex-none gap-0 bg-card/90 p-4">
+              <EmptyHeader className="max-w-md">
+                <EmptyMedia variant="icon">
+                  <Globe />
+                </EmptyMedia>
+                <EmptyTitle>{empty?.title ?? 'No coordinates found'}</EmptyTitle>
+                <EmptyDescription>
+                  {empty?.body ??
+                    `Nothing in ${sourceLabel(registry, source)} is a valid longitude and latitude. Pick another source above, or swap lat and lng.`}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </div>
         )}
         {/* Counts for groups, laid over their circles. */}
@@ -811,6 +801,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
         ))}
         <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
           <Segmented
+            className={OVER_MAP}
             label="Projection"
             value={flat ? 'flat' : 'globe'}
             options={[
@@ -819,8 +810,9 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
             ]}
             onChange={(next) => chooseFlat(next === 'flat')}
           />
-          <Segmented label="Show as" value={display} options={DISPLAYS} onChange={chooseDisplay} />
+          <Segmented className={OVER_MAP} label="Show as" value={display} options={DISPLAYS} onChange={chooseDisplay} />
           <Segmented
+            className={OVER_MAP}
             label="Map"
             value={detailed ? 'detailed' : 'outlines'}
             options={[
@@ -863,9 +855,10 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
           </div>
         </div>
         {detailError && (
-          <p role="alert" className="absolute right-3 bottom-10 max-w-72 rounded-md border bg-card/95 px-3 py-1.5 text-[13px] shadow-xs">
-            {detailError}
-          </p>
+          <Alert variant="destructive" className="absolute right-3 bottom-10 w-auto max-w-72 bg-card/95 shadow-xs">
+            <CircleAlert />
+            <AlertDescription>{detailError}</AlertDescription>
+          </Alert>
         )}
         {measuring && (
           <div

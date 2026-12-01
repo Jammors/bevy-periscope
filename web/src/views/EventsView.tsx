@@ -356,9 +356,9 @@ function MessagesNote({ onOpen }: { onOpen: () => void }) {
   return (
     <p className="p-5 text-xs text-text-secondary">
       Messages, which systems send with <code className="font-mono">MessageWriter</code>, aren't events, and have{' '}
-      <button type="button" className="text-foreground underline underline-offset-2 hover:text-primary" onClick={onOpen}>
+      <Button variant="link" className="h-auto p-0 align-baseline text-[length:inherit]" onClick={onOpen}>
         their own tab
-      </button>
+      </Button>
       .
     </p>
   )
