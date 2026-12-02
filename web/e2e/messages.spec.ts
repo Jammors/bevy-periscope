@@ -108,6 +108,16 @@ test('writes a message no system uses, typed by name', async ({ page }) => {
 })
 
 
+test('says when a message is missing from the type registry', async ({ page }) => {
+  await choose(page.getByLabel('Write message', { exact: true }), 'Unregistered')
+
+  await expect(page.getByRole('alert')).toContainText(
+    "Unregistered isn't in your app's type registry, so Periscope can't tell what fields it has",
+  )
+  await expect(page.getByRole('alert')).toContainText('#[reflect(Message)]')
+})
+
+
 test('explains a message without reflect(Message)', async ({ page }) => {
   await choose(page.getByLabel('Write message', { exact: true }), 'Unreflected')
   await page.getByRole('button', { name: 'Write message' }).click()

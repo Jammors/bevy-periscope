@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleCheck, Info, Workflow } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, TriangleAlert, Workflow } from 'lucide-react'
 import { describeSendError, messageCandidates, resolveType, WRITE_MESSAGE, writeMessage } from '@/brp/events'
 import { type Connection, listEntities, longestNameChars } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
@@ -8,6 +8,7 @@ import { Hint } from '@/components/Hint'
 import { LoadingText, Spinner } from '@/components/Loading'
 import { SearchBar } from '@/components/SearchBar'
 import { ValueTree } from '@/components/ValueTree'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { monoNameColumnWidth } from '@/lib/columnWidths'
@@ -260,11 +261,27 @@ function WriteForm({ connection, messages, canFind, selected }: WriteFormProps) 
         describe={(typePath) => {
           const message = messages.find((item) => item.typePath === typePath)
           return (
-            message && (
-              <p className="text-xs text-text-secondary">
-                {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
-              </p>
-            )
+            <>
+              {/* Found in the schedules, which name every message, but with no schema to go by. */}
+              {registry[typePath] === undefined && (
+                <Alert className="border-warning/40 bg-warning-subtle text-warning">
+                  <TriangleAlert />
+                  <AlertDescription className="text-warning">
+                    <p>
+                      {messageLabel(registry, typePath)} isn't in your app's type registry, so Periscope can't
+                      tell what fields it has, and BRP can't write it. Derive{' '}
+                      <code className="font-mono">Reflect</code> on it and add{' '}
+                      <code className="font-mono">#[reflect(Message)]</code>.
+                    </p>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {message && (
+                <p className="text-xs text-text-secondary">
+                  {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
+                </p>
+              )}
+            </>
           )
         }}
         onAdd={async (typePath, value) => {
