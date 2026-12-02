@@ -4,7 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleAlert, Globe } from 'lucide-react'
 import type { Connection, EntityId } from '@/brp/world'
-import { Console } from '@/components/Console'
+import { Console, CONSOLE_BODY } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { Segmented } from '@/components/Segmented'
 import { LiveToggle } from '@/components/LiveToggle'
@@ -86,7 +86,6 @@ import {
 } from '@/views/map/mapControls'
 import { LoadingPanel, LoadingText } from '@/components/Loading'
 
-const MAP_HEIGHT = 720
 const FIT_PADDING = 48
 /** Keeps a few close points from zooming in past the bundled outlines' detail. */
 const MAX_FIT_ZOOM = 5
@@ -742,7 +741,7 @@ export function GlobeMap({ connection, switcher, active }: MapViewProps) {
       {spatial.data?.truncated && (
         <BudgetBanner shown={spatial.data.entities.length} total={spatial.data.total} onLoadAll={() => setLoadAll(true)} />
       )}
-      <div className="flex" style={{ height: MAP_HEIGHT }}>
+      <div className={cn('flex', CONSOLE_BODY)}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <div
           ref={container}

@@ -66,6 +66,8 @@ See which systems read and write each component and resource, one schedule at a 
 
 A message's queue, which `MessageReader` reads and `MessageWriter` writes, shows as the message type with a MSG tag. Hover a system or type to see what connects to it, and click to keep it selected. Each node counts what it writes and reads, and types that systems contend for, so they can't run in parallel, are marked. You can search, show only reads or writes, show only conflicts, or show only the selection and its neighbours. The URL keeps the schedule, view and selection.
 
+The button at the end of the header fills the screen with the view. Esc, the button again, or switching tabs leaves full screen.
+
 ## Visualize
 
 Visualize shows your world in four views:
@@ -74,6 +76,8 @@ Visualize shows your world in four views:
 - **Archetypes:** entities grouped by the set of components they share.
 - **Spatial:** entities plotted by position on a 2D plane, which you can switch.
 - **Globe:** entities on a 3D globe or a flat world map.
+
+As on Systems, the button at the end of the header fills the screen, and stays filled as you switch between the four views.
 
 Selecting something shows its live details in a sidebar, with links to open it in Entities or Query.
 

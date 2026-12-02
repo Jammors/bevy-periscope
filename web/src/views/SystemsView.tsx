@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Connection } from '@/brp/world'
+import { FullscreenProvider } from '@/lib/fullscreen'
 import { SCHEDULE_GRAPH } from '@/map/dataflow'
 import { DataFlowMap } from '@/views/map/DataFlowMap'
 
@@ -24,10 +25,12 @@ export function SystemsView({ connection, active }: SystemsViewProps) {
     )
   }
   return opened ? (
-    <DataFlowMap
-      connection={connection}
-      active={active}
-      switcher={<span className="text-[15px] font-semibold">Data flow</span>}
-    />
+    <FullscreenProvider active={active}>
+      <DataFlowMap
+        connection={connection}
+        active={active}
+        switcher={<span className="text-[15px] font-semibold">Data flow</span>}
+      />
+    </FullscreenProvider>
   ) : null
 }
