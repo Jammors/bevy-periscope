@@ -179,6 +179,14 @@ const FIELD = cn(
 )
 const BARE_INPUT = 'min-w-0 bg-transparent p-0 outline-none'
 
+/**
+ * JSON over several lines. Wrapped, its lines would lose their indentation, so it's never
+ * wrapped, scrolls sideways if it must, and takes the whole row under its key.
+ */
+function isJsonBlock(node: TreeNode) {
+  return node.kind === 'json' && draftOf(node).includes('\n')
+}
+
 /** The text of a value, lighting up when it changes. A number counts to its new value. */
 function Shown({ node, text }: { node: TreeNode; text: string }) {
   const changes = useChangeCount(text)
@@ -187,7 +195,10 @@ function Shown({ node, text }: { node: TreeNode; text: string }) {
   return (
     <span
       className={cn(
-        'block w-fit max-w-full whitespace-pre-wrap wrap-anywhere',
+        'block w-fit max-w-full',
+        node.kind === 'json' && text.includes('\n')
+          ? 'min-w-0 overflow-x-auto whitespace-pre'
+          : 'whitespace-pre-wrap wrap-anywhere',
         VALUE_TEXT,
         dataColor(node),
         changeClass(changes),
@@ -373,6 +384,8 @@ function Leaf({ node }: { node: TreeNode }) {
           <Hint text="Ctrl+Enter or click away to save, Escape to undo">
             <textarea
               {...common}
+              // JSON keeps its indentation, as it reads, rather than wrapping.
+              wrap={node.kind === 'json' ? 'off' : undefined}
               rows={Math.min(text.split('\n').length, 20)}
               className={cn(BARE_INPUT, 'block w-full resize-y')}
             />
@@ -678,7 +691,7 @@ function Entries({ node }: { node: TreeNode & { children: TreeNode[] } }) {
                 <dt className={cn(VALUE_TEXT, 'py-0.5 text-data-key')}>
                   {collection?.kind === 'map' ? <MapKey node={collection} index={i} /> : item.key}
                 </dt>
-                <dd className="flex min-w-0 items-start gap-1">
+                <dd className={cn('flex min-w-0 items-start gap-1', isJsonBlock(item) && 'col-span-2')}>
                   <div className="min-w-0 flex-1">
                     <Node node={item} />
                   </div>
