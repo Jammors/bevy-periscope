@@ -151,13 +151,32 @@ test('fills the screen with a view, and stays filled across views', async ({ pag
   await expect(page.locator('[data-fullscreen]')).toHaveCount(0)
 })
 
-test('fills the screen with the systems, and leaves it with the tab', async ({ page }) => {
+test('keeps the screen filled while a view loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  // Holds back the globe's code, which loads when Globe is first opened, so it stays loading.
+  await page.route(/GlobeMap/, () => {})
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  await page.keyboard.press('f')
+
+  await page.getByRole('button', { name: 'Globe' }).click()
+  const card = page.locator('[data-fullscreen]').filter({ visible: true })
+  await expect(card.getByRole('status')).toContainText('Loading…')
+  await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
+})
+
+test('fills the screen with the systems from f, and leaves it with the tab', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.getByRole('tab', { name: 'Systems' }).click()
   await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
 
-  await page.getByRole('button', { name: 'Full screen' }).filter({ visible: true }).click()
+  // f goes in and out.
+  await page.keyboard.press('f')
   const card = page.locator('[data-fullscreen]').filter({ visible: true })
+  await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
+  await page.keyboard.press('f')
+  await expect(page.locator('[data-fullscreen]')).toHaveCount(0)
+  await page.keyboard.press('f')
   await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
   // The side rail is still there, and the buttons in it still work.
   await page.getByRole('button', { name: /GameClock/ }).click()

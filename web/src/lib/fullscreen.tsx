@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useShortcuts } from '@/lib/shortcuts'
 
 type Fullscreen = { full: boolean; toggle: () => void }
 
@@ -27,14 +28,22 @@ export function FullscreenProvider({ active, children }: { active: boolean; chil
     wasFull.current = full
   }, [full])
 
+  // Whether the browser has gone full screen since the card last asked it to.
+  const entered = useRef(false)
   useEffect(() => {
     if (!full) {
       return
     }
-    // The browser takes Escape to leave its full screen, and says so here.
+    // The browser takes Escape to leave its full screen, and says so here. Leaving takes a
+    // moment, so after a quick out and back in, the last exit can land after the card asked
+    // again. That one isn't the user leaving, so the card asks once more.
     function handleChange() {
-      if (!document.fullscreenElement) {
+      if (document.fullscreenElement) {
+        entered.current = true
+      } else if (entered.current) {
         setFull(false)
+      } else {
+        void document.documentElement.requestFullscreen?.().catch(() => {})
       }
     }
     // Without the browser's full screen, Escape reaches the page. Anything that used it first,
@@ -61,12 +70,15 @@ export function FullscreenProvider({ active, children }: { active: boolean; chil
           return
         }
         setFull(true)
+        entered.current = false
         // The card fills the window either way, so a browser that refuses still gets most of it.
         void document.documentElement.requestFullscreen?.().catch(() => {})
       },
     }),
     [full],
   )
+  // A key press counts as the user asking, which the browser needs to go full screen.
+  useShortcuts({ f: value.toggle }, active)
   return <FullscreenContext.Provider value={value}>{children}</FullscreenContext.Provider>
 }
 

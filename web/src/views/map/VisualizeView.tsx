@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Connection } from '@/brp/world'
+import { Console, CONSOLE_BODY } from '@/components/Console'
 import { Segmented } from '@/components/Segmented'
 import { FullscreenProvider } from '@/lib/fullscreen'
 import { useRouteParam } from '@/lib/route'
@@ -52,7 +53,14 @@ export function VisualizeView({ connection, active }: VisualizeViewProps) {
     <FullscreenProvider active={active}>
       {MODES.filter(({ id }) => opened.includes(id)).map(({ id, View }) => (
         <div key={id} hidden={id !== mode}>
-          <Suspense fallback={<LoadingPanel className="h-180 rounded-2xl bg-card ring-1 ring-foreground/10" />}>
+          {/* A card like the views', so it keeps the switcher and fills the screen when they do. */}
+          <Suspense
+            fallback={
+              <Console header={switcher}>
+                <LoadingPanel className={CONSOLE_BODY} />
+              </Console>
+            }
+          >
             <View connection={connection} switcher={switcher} active={active && id === mode} />
           </Suspense>
         </div>

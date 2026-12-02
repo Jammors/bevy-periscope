@@ -71,7 +71,7 @@ export function Console(props: ConsoleProps) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
         {header}
         {fullscreen && (
-          <Hint text={full ? 'Exit full screen (Esc)' : 'Full screen'}>
+          <Hint text={full ? 'Exit full screen (f or Esc)' : 'Full screen (f)'}>
             <Button
               variant="ghost"
               size="icon-sm"

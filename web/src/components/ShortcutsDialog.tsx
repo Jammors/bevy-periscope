@@ -15,6 +15,7 @@ import {
   Eye,
   House,
   Keyboard,
+  Maximize2,
   PanelsTopLeft,
   Pencil,
   Pin,
@@ -45,6 +46,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: ['b'], does: "Switch Entities between yours and Bevy's", icon: Eye },
       { keys: ['w'], does: 'Open or close the Watch sidebar', icon: Pin },
       { keys: ['a'], does: 'Open or close Ask', icon: Sparkles },
+      { keys: ['f'], does: 'Fill the screen with Systems or Visualize, or leave full screen', icon: Maximize2 },
     ],
   },
   {
