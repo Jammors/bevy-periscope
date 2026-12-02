@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
-import type { Connection } from '@/brp/world'
+import { type Connection, longestNameChars } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
 import { Highlight } from '@/components/Highlight'
 import { Hint } from '@/components/Hint'
@@ -8,6 +8,7 @@ import { LoadingText } from '@/components/Loading'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { nameColumnWidth, totalWidth } from '@/lib/columnWidths'
 import { useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { type RowAction, useRowNavigation } from '@/lib/useRowNavigation'
@@ -44,6 +45,9 @@ export function TypesView({ connection, active }: { connection: Connection; acti
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const rows = useMemo(() => typeRows(registry, messages, everything), [registry, messages, everything])
+  // From every row, so searching doesn't resize the column. Names sit indented under their
+  // crate, by about five characters.
+  const nameChars = useMemo(() => longestNameChars(rows.map(({ name }) => name)) + 5, [rows])
   const visible = rows.filter(({ typePath }) => matchesName(registry, typePath, search))
   const groups = groupByCrate(registry, visible)
   // A type opened from a link or another type's field is found even when the list leaves it out.
@@ -108,6 +112,8 @@ export function TypesView({ connection, active }: { connection: Connection; acti
       />
       <Console
         wideAside
+        // The Name column, then the kind's tag.
+        listWidth={totalWidth(nameColumnWidth(nameChars), '7rem')}
         header={
           <>
             <span className="text-[15px] font-semibold">Types</span>
@@ -155,7 +161,7 @@ export function TypesView({ connection, active }: { connection: Connection; acti
         <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
+              <TableHead style={{ width: nameColumnWidth(nameChars) }}>Name</TableHead>
               <TableHead className="w-28">
                 <span className="sr-only">Kind</span>
               </TableHead>

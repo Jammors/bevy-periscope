@@ -41,3 +41,17 @@ test('waits for a remembered app that is not running', async ({ page }) => {
   await expect(page.getByRole('status')).toBeHidden()
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
 })
+
+test.describe('setup code', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+  test('copies the setup code with this origin', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Copy setup code' }).click()
+
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copied).toContain('RemoteHttpPlugin::default()')
+    expect(copied).toContain(`"${new URL(page.url()).origin}",`)
+  })
+})

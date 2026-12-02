@@ -39,7 +39,7 @@ test('starts the form with the message clicked in the list, and keeps it in the 
 })
 
 test('shows a message on the Systems tab', async ({ page }) => {
-  await page.getByRole('row').filter({ hasText: /^TradeOrder/ }).getByRole('button', { name: 'Systems' }).click()
+  await page.getByRole('row').filter({ hasText: /^TradeOrder/ }).getByRole('button', { name: 'Show TradeOrder on the Systems tab' }).click()
 
   await expect(page).toHaveURL(/#\/systems\?.*selected=type/)
   await expect(page.getByText('send_orders').filter({ visible: true }).first()).toBeVisible()
@@ -108,6 +108,16 @@ test('writes a message no system uses, typed by name', async ({ page }) => {
 })
 
 
+test('says when a message is missing from the type registry', async ({ page }) => {
+  await choose(page.getByLabel('Write message', { exact: true }), 'Unregistered')
+
+  await expect(page.getByRole('alert')).toContainText(
+    "Unregistered isn't in your app's type registry, so Periscope can't tell what fields it has",
+  )
+  await expect(page.getByRole('alert')).toContainText('#[reflect(Message)]')
+})
+
+
 test('explains a message without reflect(Message)', async ({ page }) => {
   await choose(page.getByLabel('Write message', { exact: true }), 'Unreflected')
   await page.getByRole('button', { name: 'Write message' }).click()
@@ -139,4 +149,16 @@ test('says when no system reads a message', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Beacon' })).toHaveText(
     'No system reads Beacon, so nothing will take it.',
   )
+})
+
+test('keeps every cell within its column on a 1280px screen', async ({ page }) => {
+  // The write form takes a quarter of the row, and each column fits its longest name, so
+  // even Bevy's long system names stay clear of the Systems buttons.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.getByRole('row').filter({ hasText: /^TradeOrder/ })).toBeVisible()
+
+  const overflowing = await page.locator('tbody td').evaluateAll((cells) =>
+    cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent),
+  )
+  expect(overflowing).toEqual([])
 })
