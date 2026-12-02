@@ -123,6 +123,27 @@ test('keeps field names and values on the same line', async ({ page }) => {
   expect(value?.height).toBe(key?.height)
 })
 
+test('shows JSON under its field name, unwrapped, in the Watch panel', async ({ page }) => {
+  // Supply's upkeep has no reflection, so it's edited as JSON, among two readable fields.
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  await page.getByRole('row', { name: /^Supply/ }).getByRole('button', { name: 'Watch Supply' }).click()
+  const panel = page.getByRole('region', { name: 'Watching' })
+  await panel.getByRole('button', { name: 'Show watched values' }).click()
+  await panel.getByRole('button', { name: 'Supply value' }).click()
+
+  const depot = await panel.getByText('depot', { exact: true }).boundingBox()
+  const depotValue = await panel.getByText('depot', { exact: true }).locator('+ dd').boundingBox()
+  const upkeep = await panel.getByText('upkeep', { exact: true }).boundingBox()
+  const json = panel.getByText('upkeep', { exact: true }).locator('+ dd [data-value-field] > span').first()
+  const upkeepValue = await json.boundingBox()
+
+  // Other values stay beside their names, and the JSON goes under its name, across the row.
+  expect(depotValue?.x).toBeGreaterThan(depot!.x + depot!.width)
+  expect(upkeepValue?.y).toBeGreaterThan(upkeep!.y + upkeep!.height - 1)
+  expect(Math.abs(upkeepValue!.x - upkeep!.x)).toBeLessThan(12)
+  await expect(json).toHaveCSS('white-space', 'pre')
+})
+
 test('names vector fields instead of showing indexes', async ({ page }) => {
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('row', { name: /Unit \d+/ }).first().click()

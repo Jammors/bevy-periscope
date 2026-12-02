@@ -24,6 +24,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<Inquiry>()
         .add_message::<Orphan>()
         .add_message::<Unreflected>()
+        .add_message::<Unregistered>()
         .add_systems(
             Update,
             (
@@ -34,6 +35,7 @@ pub fn plugin(app: &mut App) {
                 send_beacons,
                 answer_inquiries,
                 read_unreflected,
+                read_unregistered,
             ),
         )
         // In another schedule, so one message has readers in two.
@@ -112,6 +114,13 @@ pub struct Unreflected {
     code: u32,
 }
 
+/// Read by a system, but not `Reflect` at all, so it isn't in the type registry and Periscope
+/// can't tell what fields it has.
+#[derive(Message, Clone, Debug)]
+pub struct Unregistered {
+    code: u32,
+}
+
 fn send_orders(mut frames: Local<u32>, mut orders: MessageWriter<TradeOrder>) {
     *frames += 1;
     if (*frames).is_multiple_of(ORDER_PERIOD_FRAMES) {
@@ -172,6 +181,15 @@ fn read_unreflected(mut messages: MessageReader<Unreflected>, mut log: ResMut<Si
     for message in messages.read() {
         log.push(format!(
             "read_unreflected read Unreflected: {}",
+            message.code
+        ));
+    }
+}
+
+fn read_unregistered(mut messages: MessageReader<Unregistered>, mut log: ResMut<SignalLog>) {
+    for message in messages.read() {
+        log.push(format!(
+            "read_unregistered read Unregistered: {}",
             message.code
         ));
     }

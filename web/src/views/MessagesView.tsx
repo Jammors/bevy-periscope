@@ -1,15 +1,17 @@
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleCheck, Info, Workflow } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, TriangleAlert, Workflow } from 'lucide-react'
 import { describeSendError, messageCandidates, resolveType, WRITE_MESSAGE, writeMessage } from '@/brp/events'
-import { type Connection, listEntities } from '@/brp/world'
+import { type Connection, listEntities, longestNameChars } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { LoadingText, Spinner } from '@/components/Loading'
 import { SearchBar } from '@/components/SearchBar'
 import { ValueTree } from '@/components/ValueTree'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { monoNameColumnWidth } from '@/lib/columnWidths'
 import { changedResources, EFFECT_DELAY_MS, type ResourceChange, snapshot } from '@/lib/messageEffects'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
@@ -22,6 +24,25 @@ import { isEngineCrate, matchesName, type Registry, shortName } from '@/schema/r
 type MessagesViewProps = { connection: Connection; active: boolean }
 
 const isBevys = (typePath: string) => isEngineCrate(typePath.split('::')[0])
+
+// The room a BEVY tag and its gap take, in monospace characters.
+const TAG_CHARS = 6
+// Room for the column's heading, and for "No system writes it" over two lines.
+const MIN_SYSTEM_CHARS = 12
+// System names are 13px monospace.
+const SYSTEM_PX = 13
+
+/**
+ * The longest system name in each message's list, so a Written by or Read by column fits it.
+ * A list of several wraps between them, so the longest one alone has to fit.
+ */
+function longestSystemChars(lists: string[][]) {
+  let longest = MIN_SYSTEM_CHARS
+  for (const list of lists) {
+    for (const system of list) longest = Math.max(longest, system.length)
+  }
+  return longest
+}
 
 /** "Written by a, b · read by c", or what's missing. */
 function usedBy({ writers, readers }: UsedMessage) {
@@ -62,14 +83,22 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
       ),
     [used.data, registry],
   )
+  // From every message, so searching doesn't resize the column.
+  const nameChars = useMemo(
+    () =>
+      longestNameChars(messages.map(({ typePath }) => messageLabel(registry, typePath))) +
+      (messages.some(({ typePath }) => isBevys(typePath)) ? TAG_CHARS : 0),
+    [messages, registry],
+  )
+  const writerChars = useMemo(() => longestSystemChars(messages.map(({ writers }) => writers)), [messages])
+  const readerChars = useMemo(() => longestSystemChars(messages.map(({ readers }) => readers)), [messages])
   const shown = messages.filter((message) => matchesName(registry, message.typePath, search))
   const unread = messages.filter(({ readers }) => readers.length === 0).length
 
   return (
     <Console
-      // Half the width each on a wide screen, since the form and what a message changed need room.
-      wideAside
-      listWidth="52rem"
+      // The table has four columns, two of them lists of systems, so the form gets a quarter.
+      narrowAside
       header={
         <>
           <p className="text-[15px] font-semibold">Messages</p>
@@ -122,10 +151,11 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
         <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-56">Message</TableHead>
-              <TableHead>Written by</TableHead>
-              <TableHead>Read by</TableHead>
-              <TableHead className="w-28" />
+              <TableHead style={{ width: monoNameColumnWidth(nameChars) }}>Message</TableHead>
+              <TableHead style={{ width: monoNameColumnWidth(writerChars, SYSTEM_PX) }}>Written by</TableHead>
+              <TableHead style={{ width: monoNameColumnWidth(readerChars, SYSTEM_PX) }}>Read by</TableHead>
+              {/* Room for the icon-only Systems button, so the systems columns keep theirs. */}
+              <TableHead className="w-14" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -150,14 +180,14 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
                   <Hint text={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon-sm"
+                      aria-label={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}
                       onClick={(event) => {
                         event.stopPropagation()
                         go('systems', { schedule: scheduleFor(message), selected: `type:${message.queue}` })
                       }}
                     >
                       <Workflow />
-                      Systems
                     </Button>
                   </Hint>
                 </TableCell>
@@ -250,11 +280,27 @@ function WriteForm({ connection, messages, canFind, selected }: WriteFormProps) 
         describe={(typePath) => {
           const message = messages.find((item) => item.typePath === typePath)
           return (
-            message && (
-              <p className="text-xs text-text-secondary">
-                {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
-              </p>
-            )
+            <>
+              {/* Found in the schedules, which name every message, but with no schema to go by. */}
+              {registry[typePath] === undefined && (
+                <Alert className="border-warning/40 bg-warning-subtle text-warning">
+                  <TriangleAlert />
+                  <AlertDescription className="text-warning">
+                    <p>
+                      {messageLabel(registry, typePath)} isn't in your app's type registry, so Periscope can't
+                      tell what fields it has, and BRP can't write it. Derive{' '}
+                      <code className="font-mono">Reflect</code> on it and add{' '}
+                      <code className="font-mono">#[reflect(Message)]</code>.
+                    </p>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {message && (
+                <p className="text-xs text-text-secondary">
+                  {usedBy(message).replace(/^./, (first) => first.toUpperCase())}.
+                </p>
+              )}
+            </>
           )
         }}
         onAdd={async (typePath, value) => {
