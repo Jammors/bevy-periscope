@@ -1,5 +1,7 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Check, Copy } from 'lucide-react'
 import { Console, Eyebrow, Pill } from '@/components/Console'
+import { Hint } from '@/components/Hint'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,9 +19,86 @@ type Status =
 /** How often to try a remembered app that isn't running yet. */
 const RETRY_MS = 1000
 
+// Each argument on its own line, so the snippet fits the side rail without wrapping.
 const SETUP_SNIPPET = `RemoteHttpPlugin::default()
-    .with_header("Access-Control-Allow-Origin", "${window.location.origin}")
-    .with_header("Access-Control-Allow-Headers", "Content-Type")`
+    .with_header(
+        "Access-Control-Allow-Origin",
+        "${window.location.origin}",
+    )
+    .with_header(
+        "Access-Control-Allow-Headers",
+        "Content-Type",
+    )`
+
+/**
+ * Strings, type names and method names in a line of Rust, coloured with the value tree's
+ * colours. Enough for the fixed snippet here, not a general highlighter.
+ */
+const RUST_TOKEN = /("[^"]*")|\b([A-Z]\w*)\b|(\w+)(?=\()/g
+
+function highlightRust(code: string) {
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const match of code.matchAll(RUST_TOKEN)) {
+    parts.push(code.slice(last, match.index))
+    const [token, string, type] = match
+    const color = string ? 'text-data-string' : type ? 'text-data-enum' : 'text-data-number'
+    parts.push(
+      <span key={match.index} className={color}>
+        {token}
+      </span>,
+    )
+    last = match.index + token.length
+  }
+  parts.push(code.slice(last))
+  return parts
+}
+
+/** How long the copy button shows a tick after copying. */
+const COPIED_MS = 1500
+
+/** The setup snippet as a code block, with a button that copies it. */
+function SetupSnippet() {
+  const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!copied) {
+      return
+    }
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(SETUP_SNIPPET)
+      setFailed(false)
+      setCopied(true)
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  return (
+    <div className="relative">
+      <pre className="overflow-x-auto rounded-md bg-muted p-3 pr-11 font-mono text-xs/[18px]">
+        <code>{highlightRust(SETUP_SNIPPET)}</code>
+      </pre>
+      <Hint text={copied ? 'Copied' : failed ? "Couldn't copy. Select the code instead." : 'Copy'}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={copied ? 'Copied' : 'Copy setup code'}
+          className="absolute top-2 right-2 text-text-tertiary"
+          onClick={() => void copy()}
+        >
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </Hint>
+    </div>
+  )
+}
 
 function failureMessage(error: unknown, url: string) {
   return error instanceof BrpError
@@ -120,9 +199,7 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
           <div className="flex flex-col gap-2 p-5">
             <p className="text-sm font-semibold">Set up your app</p>
             <p className="text-[13px] text-text-secondary">Your Bevy app needs these headers:</p>
-            <pre className="rounded-md bg-muted p-3 font-mono text-xs/[18px] break-all whitespace-pre-wrap">
-              {SETUP_SNIPPET}
-            </pre>
+            <SetupSnippet />
           </div>
         }
       >
