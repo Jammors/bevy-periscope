@@ -27,6 +27,22 @@ const isBevys = (typePath: string) => isEngineCrate(typePath.split('::')[0])
 
 // The room a BEVY tag and its gap take, in monospace characters.
 const TAG_CHARS = 6
+// Room for the column's heading, and for "No system writes it" over two lines.
+const MIN_SYSTEM_CHARS = 12
+// System names are 13px monospace.
+const SYSTEM_PX = 13
+
+/**
+ * The longest system name in each message's list, so a Written by or Read by column fits it.
+ * A list of several wraps between them, so the longest one alone has to fit.
+ */
+function longestSystemChars(lists: string[][]) {
+  let longest = MIN_SYSTEM_CHARS
+  for (const list of lists) {
+    for (const system of list) longest = Math.max(longest, system.length)
+  }
+  return longest
+}
 
 /** "Written by a, b · read by c", or what's missing. */
 function usedBy({ writers, readers }: UsedMessage) {
@@ -74,6 +90,8 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
       (messages.some(({ typePath }) => isBevys(typePath)) ? TAG_CHARS : 0),
     [messages, registry],
   )
+  const writerChars = useMemo(() => longestSystemChars(messages.map(({ writers }) => writers)), [messages])
+  const readerChars = useMemo(() => longestSystemChars(messages.map(({ readers }) => readers)), [messages])
   const shown = messages.filter((message) => matchesName(registry, message.typePath, search))
   const unread = messages.filter(({ readers }) => readers.length === 0).length
 
@@ -134,9 +152,10 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
           <TableHeader>
             <TableRow>
               <TableHead style={{ width: monoNameColumnWidth(nameChars) }}>Message</TableHead>
-              <TableHead>Written by</TableHead>
-              <TableHead>Read by</TableHead>
-              <TableHead className="w-28" />
+              <TableHead style={{ width: monoNameColumnWidth(writerChars, SYSTEM_PX) }}>Written by</TableHead>
+              <TableHead style={{ width: monoNameColumnWidth(readerChars, SYSTEM_PX) }}>Read by</TableHead>
+              {/* Room for the icon-only Systems button, so the systems columns keep theirs. */}
+              <TableHead className="w-14" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -161,14 +180,14 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
                   <Hint text={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon-sm"
+                      aria-label={`Show ${messageLabel(registry, message.typePath)} on the Systems tab`}
                       onClick={(event) => {
                         event.stopPropagation()
                         go('systems', { schedule: scheduleFor(message), selected: `type:${message.queue}` })
                       }}
                     >
                       <Workflow />
-                      Systems
                     </Button>
                   </Hint>
                 </TableCell>

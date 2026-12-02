@@ -14,9 +14,12 @@ export function nameColumnWidth(chars: number) {
   return `${chars * 0.45 + 1.5}rem`
 }
 
-/** A column of type names in monospace, for names about `chars` long. */
-export function monoNameColumnWidth(chars: number) {
-  return `${chars * 0.525 + 1.5}rem`
+/**
+ * A column of names in monospace, for names `chars` long at `px` pixels. A Geist Mono
+ * character is 0.6 of its size.
+ */
+export function monoNameColumnWidth(chars: number, px = 14) {
+  return `${(chars * px * 0.6) / 16 + 1.5}rem`
 }
 
 /** Widths added up, for a list whose columns are all sized. */
