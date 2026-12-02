@@ -126,6 +126,68 @@ test('plots entities by position', async ({ page }) => {
   await page.getByText('Parent links').click()
 })
 
+test('fills the screen with a view, and stays filled across views', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  const canvas = page.getByRole('img', { name: /Top-down map/ })
+  const before = (await canvas.boundingBox())!.height
+
+  await page.getByRole('button', { name: 'Full screen' }).filter({ visible: true }).click()
+  const card = page.locator('[data-fullscreen]').filter({ visible: true })
+  await expect.poll(async () => (await card.boundingBox())?.height).toBe(1000)
+  // The map takes the height that's left, and draws at that height, not the 720px it had.
+  await expect.poll(async () => (await canvas.boundingBox())?.height).toBeGreaterThan(before)
+  const { drawn, shown } = await canvas.evaluate((element: HTMLCanvasElement) => ({
+    drawn: element.height / devicePixelRatio,
+    shown: element.getBoundingClientRect().height,
+  }))
+  expect(Math.abs(drawn - shown)).toBeLessThan(2)
+
+  await page.getByRole('button', { name: 'Hierarchy' }).click()
+  await expect(page.getByRole('button', { name: 'Exit full screen' }).filter({ visible: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Full screen' }).filter({ visible: true })).toBeVisible()
+  await expect(page.locator('[data-fullscreen]')).toHaveCount(0)
+})
+
+test('keeps the screen filled while a view loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  // Holds back the globe's code, which loads when Globe is first opened, so it stays loading.
+  await page.route(/GlobeMap/, () => {})
+  await page.getByRole('button', { name: 'Spatial' }).click()
+  await expect(page.getByText(/^[1-9]\d* entities plotted$/)).toBeVisible()
+  await page.keyboard.press('f')
+
+  await page.getByRole('button', { name: 'Globe' }).click()
+  const card = page.locator('[data-fullscreen]').filter({ visible: true })
+  await expect(card.getByRole('status')).toContainText('Loading…')
+  await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
+})
+
+test('fills the screen with the systems from f, and leaves it with the tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
+
+  // f goes in and out.
+  await page.keyboard.press('f')
+  const card = page.locator('[data-fullscreen]').filter({ visible: true })
+  await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
+  await page.keyboard.press('f')
+  await expect(page.locator('[data-fullscreen]')).toHaveCount(0)
+  await page.keyboard.press('f')
+  await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
+  // The side rail is still there, and the buttons in it still work.
+  await page.getByRole('button', { name: /GameClock/ }).click()
+  await expect(card.getByRole('complementary', { name: 'Inspector' }).getByText('advance_clock')).toBeVisible()
+
+  // Switching tabs, here with a number key, leaves full screen.
+  await page.keyboard.press('0')
+  await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-fullscreen]')).toHaveCount(0)
+})
+
 test('shows which systems read and write a resource', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
   await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()

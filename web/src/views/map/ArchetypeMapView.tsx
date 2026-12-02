@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Connection } from '@/brp/world'
-import { Console } from '@/components/Console'
+import { Console, CONSOLE_BODY } from '@/components/Console'
 import { DetailsSidebar } from '@/components/DetailsSidebar'
 import { Hint } from '@/components/Hint'
 import { Badge } from '@/components/ui/badge'
@@ -145,7 +145,7 @@ export function ArchetypeMapView({ connection, switcher, active }: MapViewProps)
         },
       ]}
     >
-      <div className="flex h-180">
+      <div className={cn('flex', CONSOLE_BODY)}>
       {!data && <LoadingPanel label="Listing entities to sample…" className="min-w-0 flex-1" />}
       <div hidden={!data} className="flex min-w-0 flex-1 flex-wrap content-start gap-2 overflow-auto p-4">
         {data?.archetypes.map((archetype) => {

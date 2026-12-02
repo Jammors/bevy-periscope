@@ -9,7 +9,7 @@ import {
   type Connection,
   type EntityId,
 } from '@/brp/world'
-import { Console } from '@/components/Console'
+import { Console, CONSOLE_BODY } from '@/components/Console'
 import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -196,7 +196,7 @@ export function HierarchyMap({ connection, switcher, active }: MapViewProps) {
         { label: 'Most children', value: stats.widest },
       ]}
     >
-      <div className="flex h-180">
+      <div className={cn('flex', CONSOLE_BODY)}>
       {loading && stats.entities === 0 ? (
         <LoadingPanel label="Reading parents and children…" className="min-w-0 flex-1" />
       ) : !loading && stats.entities === 0 ? (

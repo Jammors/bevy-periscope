@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Workflow } from 'lucide-react'
 import type { Connection } from '@/brp/world'
-import { Console } from '@/components/Console'
+import { Console, CONSOLE_BODY } from '@/components/Console'
 import { Segmented } from '@/components/Segmented'
 import { SearchBar } from '@/components/SearchBar'
 import { Button } from '@/components/ui/button'
@@ -290,7 +290,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
         </div>
       </div>
       {!flow ? (
-        <LoadingPanel label="Reading the schedule…" className="h-180" />
+        <LoadingPanel label="Reading the schedule…" className={CONSOLE_BODY} />
       ) : systems.length === 0 ? (
         <Empty className="h-96">
           <EmptyHeader>
@@ -311,7 +311,7 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="h-180 overflow-auto p-6">
+        <div className={cn(CONSOLE_BODY, 'overflow-auto p-6')}>
           {view === 'flow' && (
             <div className="mb-3 flex gap-5 text-xs text-text-secondary">
               <span className="flex items-center gap-2">

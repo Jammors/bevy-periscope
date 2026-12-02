@@ -15,7 +15,8 @@ import {
   type Connection,
   type EntityId,
 } from '@/brp/world'
-import { Console } from '@/components/Console'
+import { Console, CONSOLE_BODY } from '@/components/Console'
+import { cn } from '@/lib/utils'
 import { LiveToggle } from '@/components/LiveToggle'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -80,6 +81,7 @@ import {
 } from '@/views/map/mapControls'
 import { LoadingText } from '@/components/Loading'
 
+// The card's body is 720px tall until it fills the screen, and then it's measured.
 const CANVAS_HEIGHT = 720
 const ZOOM_STEP = 1.2
 /** How much a click on a merged marker zooms in. */
@@ -125,6 +127,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const rings = useRef<HTMLCanvasElement>(null)
   const dragged = useRef<{ x: number; y: number; moved: boolean }>(undefined)
   const [width, setWidth] = useState(0)
+  const [height, setHeight] = useState(CANVAS_HEIGHT)
   const theme = useTheme()
   const [chosenPlane, setPlane] = useState<Plane>()
   // Off to start with: on a crowded map, drawing every parent link made dragging feel slow.
@@ -158,9 +161,9 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const plane = chosenPlane ?? autoPlane
   const points = useMemo(() => entities.map((entity) => project(entity, plane)), [entities, plane])
   const fitted = useMemo(() => {
-    const view = fitView(points, width - RULER_SIZE, CANVAS_HEIGHT - RULER_SIZE)
+    const view = fitView(points, width - RULER_SIZE, height - RULER_SIZE)
     return { ...view, offsetX: view.offsetX + RULER_SIZE }
-  }, [points, width])
+  }, [points, width, height])
   const view = viewOverride ?? fitted
   const selectedKey = selected === undefined ? undefined : String(selected)
   const parents = useMemo(() => parentIndexes(entities), [entities])
@@ -183,7 +186,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   const pulsing = selectedKey !== undefined || entities.length <= PULSE_LIMIT
   usePulse(active && width > 0 && pulsing, ({ spread, opacity }) => {
     if (rings.current) {
-      const options = { entities, points, view, selectedKey, types, width, height: CANVAS_HEIGHT }
+      const options = { entities, points, view, selectedKey, types, width, height }
       drawPulse(rings.current, { ...options, spread, opacity })
     }
   })
@@ -191,7 +194,10 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
   useEffect(() => {
     const element = canvas.current?.parentElement
     if (!element) return
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(entry.contentRect.width)
+      setHeight(entry.contentRect.height)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -214,11 +220,11 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
         selectedKey,
         types,
         width,
-        height: CANVAS_HEIGHT,
+        height,
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width, theme])
+  }, [entities, points, parents, view, plane, showLinks, selectedKey, types, width, height, theme])
 
   function pointerAt(event: { clientX: number; clientY: number }) {
     const box = canvas.current!.getBoundingClientRect()
@@ -242,7 +248,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
 
   function focusOn(entity: SpatialEntity) {
     const index = entities.indexOf(entity)
-    setViewOverride(focusView(points[index], view, width, CANVAS_HEIGHT))
+    setViewOverride(focusView(points[index], view, width, height))
     setSelected(entity.id)
   }
 
@@ -408,7 +414,7 @@ export function SpatialMap({ connection, switcher, active }: MapViewProps) {
       {spatial.data?.truncated && !arriving && (
         <BudgetBanner shown={loaded.length} total={spatial.data.total} onLoadAll={() => setLoadAll(true)} />
       )}
-      <div className="flex" style={{ height: CANVAS_HEIGHT }}>
+      <div className={cn('flex', CONSOLE_BODY)}>
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <canvas
           ref={canvas}
