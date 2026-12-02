@@ -29,6 +29,8 @@ type ConsoleProps = {
   overflowVisible?: boolean
   /** Gives the side rail most of the width, for content that is only a short list. */
   wideAside?: boolean
+  /** Gives the side rail a quarter of the row, for a list with many columns. */
+  narrowAside?: boolean
   /** With `wideAside`, how wide the list's columns add up to, which it gets if it can. */
   listWidth?: string
   children: ReactNode
@@ -36,7 +38,7 @@ type ConsoleProps = {
 
 /** The main instrument frame: a header, content, optional side rail and a stat strip. */
 export function Console(props: ConsoleProps) {
-  const { header, aside, stats, overflowVisible, wideAside, listWidth, children } = props
+  const { header, aside, stats, overflowVisible, wideAside, narrowAside, listWidth, children } = props
   return (
     <Card
       className={cn(
@@ -66,7 +68,11 @@ export function Console(props: ConsoleProps) {
             aria-label="Inspector"
             className={cn(
               'min-w-0 border-t lg:border-t-0 lg:border-l',
-              wideAside ? 'flex-[999_1_480px]' : 'flex-[1_1_360px] lg:max-w-105',
+              wideAside
+                ? 'flex-[999_1_480px]'
+                : narrowAside
+                  ? 'flex-[1_1_360px] lg:flex-[0_0_25%]'
+                  : 'flex-[1_1_360px] lg:max-w-105',
             )}
           >
             {/* Stays in view while the list beside it scrolls, and scrolls itself if it's taller than the window. */}

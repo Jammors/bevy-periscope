@@ -68,3 +68,19 @@ test('opens a type’s page from the inspector, and from the palette', async ({ 
   await page.getByRole('option', { name: /^About Difficulty/ }).click()
   await expect(typePage(page).getByRole('heading', { name: 'Difficulty', exact: true })).toBeVisible()
 })
+
+test('fits type names up to 40 characters in the list', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Types' }).click()
+  await page.getByRole('button', { name: 'Show every type' }).click()
+  // One of Bevy's, 39 characters, which a list held to its old 420px cut short.
+  const name = 'ScreenSpaceAmbientOcclusionQualityLevel'
+  await page.getByRole('searchbox', { name: 'Search types' }).fill(name)
+  const cell = page.getByRole('row', { name: new RegExp(`^${name}\\b`) }).getByRole('cell').first()
+  await expect(cell).toBeVisible()
+
+  const { scrollWidth, clientWidth } = await cell.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+})

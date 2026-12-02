@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Info, Workflow } from 'lucide-react'
 import { describeSendError, messageCandidates, resolveType, WRITE_MESSAGE, writeMessage } from '@/brp/events'
-import { type Connection, listEntities } from '@/brp/world'
+import { type Connection, listEntities, longestNameChars } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
@@ -10,6 +10,7 @@ import { SearchBar } from '@/components/SearchBar'
 import { ValueTree } from '@/components/ValueTree'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { monoNameColumnWidth } from '@/lib/columnWidths'
 import { changedResources, EFFECT_DELAY_MS, type ResourceChange, snapshot } from '@/lib/messageEffects'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
@@ -22,6 +23,9 @@ import { isEngineCrate, matchesName, type Registry, shortName } from '@/schema/r
 type MessagesViewProps = { connection: Connection; active: boolean }
 
 const isBevys = (typePath: string) => isEngineCrate(typePath.split('::')[0])
+
+// The room a BEVY tag and its gap take, in monospace characters.
+const TAG_CHARS = 6
 
 /** "Written by a, b · read by c", or what's missing. */
 function usedBy({ writers, readers }: UsedMessage) {
@@ -62,14 +66,20 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
       ),
     [used.data, registry],
   )
+  // From every message, so searching doesn't resize the column.
+  const nameChars = useMemo(
+    () =>
+      longestNameChars(messages.map(({ typePath }) => messageLabel(registry, typePath))) +
+      (messages.some(({ typePath }) => isBevys(typePath)) ? TAG_CHARS : 0),
+    [messages, registry],
+  )
   const shown = messages.filter((message) => matchesName(registry, message.typePath, search))
   const unread = messages.filter(({ readers }) => readers.length === 0).length
 
   return (
     <Console
-      // Half the width each on a wide screen, since the form and what a message changed need room.
-      wideAside
-      listWidth="52rem"
+      // The table has four columns, two of them lists of systems, so the form gets a quarter.
+      narrowAside
       header={
         <>
           <p className="text-[15px] font-semibold">Messages</p>
@@ -122,7 +132,7 @@ export function MessagesView({ connection, active }: MessagesViewProps) {
         <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-56">Message</TableHead>
+              <TableHead style={{ width: monoNameColumnWidth(nameChars) }}>Message</TableHead>
               <TableHead>Written by</TableHead>
               <TableHead>Read by</TableHead>
               <TableHead className="w-28" />

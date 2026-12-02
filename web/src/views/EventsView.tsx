@@ -13,7 +13,7 @@ import {
   TRIGGER_EVENT,
   triggerEvent,
 } from '@/brp/events'
-import { type Connection, listEntities } from '@/brp/world'
+import { type Connection, listEntities, longestNameChars } from '@/brp/world'
 import { AddValueForm } from '@/components/AddValueForm'
 import { Console, Pill, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { previewParts, previewText } from '@/schema/preview'
 import { buildTree } from '@/schema/tree'
+import { nameColumnWidth } from '@/lib/columnWidths'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
 import { useLoad } from '@/lib/useLoad'
@@ -36,6 +37,9 @@ import { matchesName, type Registry, shortName } from '@/schema/registry'
 
 /** Past this many event types, the list gets a search of its own. */
 const SEARCH_TYPES_FROM = 8
+
+// The room a KEPT tag and its gap take, in name characters.
+const TAG_CHARS = 7
 
 const KEPT_TITLE =
   "Bevy kept this from while Periscope wasn't watching, and sent it when the watch began. Its time is when it arrived."
@@ -57,7 +61,7 @@ export function EventsView({ connection, active }: EventsViewProps) {
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<Set<number>>(new Set())
   const canObserve = methods.has(OBSERVE_EVENTS)
-  const safe = safeToWatch(types, watched)
+  const safe = useMemo(() => safeToWatch(types, watched), [types, watched])
   const log = useEventLog({ client, types: canObserve ? safe : [], active, paused })
 
   // Built from what's actually watched, so a link's leftovers drop out on the first change.
@@ -65,6 +69,13 @@ export function EventsView({ connection, active }: EventsViewProps) {
     const next = on ? [...safe, typePath] : safe.filter((other) => other !== typePath)
     setParam(formatWatched(next), { replace: true })
   }
+
+  // From the watched types and every logged event, so searching doesn't resize the column.
+  const nameChars = useMemo(() => {
+    const typePaths = new Set([...safe, ...log.events.map(({ typePath }) => typePath)])
+    const longest = longestNameChars([...typePaths].map((typePath) => shortName(registry, typePath)))
+    return longest + (log.events.some(({ kept }) => kept) ? TAG_CHARS : 0)
+  }, [safe, log.events, registry])
 
   const shown = log.events.filter(
     (event) =>
@@ -135,7 +146,7 @@ export function EventsView({ connection, active }: EventsViewProps) {
         <TableHeader>
           <TableRow>
             <TableHead className="w-32">Received</TableHead>
-            <TableHead className="w-48">Event</TableHead>
+            <TableHead style={{ width: nameColumnWidth(nameChars) }}>Event</TableHead>
             <TableHead>Value</TableHead>
           </TableRow>
         </TableHeader>
