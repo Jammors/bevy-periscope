@@ -98,8 +98,6 @@ export type FlowFilter = {
   access: AccessShown
   /** Keeps only types two systems contend for, and those systems. */
   conflictsOnly: boolean
-  /** Keeps only this, and what it connects to. */
-  neighboursOf?: FlowFocus
 }
 
 export const NO_FILTER: FlowFilter = { search: '', access: 'both', conflictsOnly: false }
@@ -189,11 +187,6 @@ export function filterFlow(flow: Flow, filter: FlowFilter, label: (type: string)
     result = keep(result, systems, types)
   }
 
-  if (filter.neighboursOf) {
-    const near = neighbours(result, filter.neighboursOf)
-    result = keep(result, near.systems, near.types)
-  }
-
   if (result === flow) {
     return flow
   }
@@ -225,21 +218,64 @@ export function accessCounts(item: FlowSystem | FlowType) {
     : { writes: item.writers.length, reads: item.readers.length }
 }
 
+/** What the Flow view draws around a type or a system it's focused on. */
+export type FocusColumns =
+  | { kind: 'type'; type: FlowType; writers: FlowSystem[]; readers: FlowSystem[] }
+  | { kind: 'system'; system: FlowSystem; reads: FlowType[]; writes: FlowType[] }
+
 /**
- * The columns of the writers → type → readers view: the types in the middle, the systems
- * that write them on the left and the ones that read them on the right. A system that does
- * both shows on both sides.
+ * The columns around `focus`: a type's writers on the left and readers on the right, or the
+ * types a system reads on the left and writes on the right, so data flows left to right either
+ * way. A system that both writes and reads a type shows on both sides. Systems sort by their
+ * full path, so a module's systems sit together. Undefined when `focus` isn't in `flow`.
  */
-export function flowColumns(flow: Flow) {
-  const typeRow = new Map(flow.types.map(({ name }, i) => [name, i]))
-  const side = (pick: (system: FlowSystem) => string[]) =>
-    byNeighbours(
-      flow.systems.filter((system) => pick(system).length > 0),
-      (system) => pick(system).flatMap((type) => typeRow.get(type) ?? []),
-    )
-  return {
-    writers: side(({ writes }) => writes),
-    types: flow.types,
-    readers: side(({ reads }) => reads),
+export function focusColumns(flow: Flow, focus: FlowFocus): FocusColumns | undefined {
+  if (focus.kind === 'type') {
+    const type = flow.types.find(({ name }) => name === focus.name)
+    if (!type) return undefined
+    const byName = flow.systems.toSorted((a, b) => a.name.localeCompare(b.name))
+    return {
+      kind: 'type',
+      type,
+      writers: byName.filter(({ writes }) => writes.includes(type.name)),
+      readers: byName.filter(({ reads }) => reads.includes(type.name)),
+    }
   }
+  const system = flow.systems.find(({ name }) => name === focus.name)
+  if (!system) return undefined
+  return {
+    kind: 'system',
+    system,
+    reads: flow.types.filter(({ name }) => system.reads.includes(name)),
+    writes: flow.types.filter(({ name }) => system.writes.includes(name)),
+  }
+}
+
+/** The side list of the Flow view: types by kind, each A to Z, then systems by module. */
+export function railSections(flow: Flow, label: (type: string) => string) {
+  const types = flow.types
+    .map((type) => ({ type, label: label(type.name) }))
+    .toSorted((a, b) => a.label.localeCompare(b.label))
+    .map(({ type }) => type)
+  const systems = flow.systems.toSorted((a, b) => a.name.localeCompare(b.name))
+  return {
+    components: types.filter(({ resource, message }) => !resource && !message),
+    resources: types.filter(({ resource, message }) => resource && !message),
+    messages: types.filter(({ message }) => message),
+    systems: groupSystems(systems).toSorted((a, b) => moduleLabel(a.module).localeCompare(moduleLabel(b.module))),
+  }
+}
+
+/** The most connected types and systems, as places to start when nothing is selected. */
+export function startingPoints(flow: Flow, count = 5) {
+  const total = (item: FlowSystem | FlowType) => {
+    const { writes, reads } = accessCounts(item)
+    return writes + reads
+  }
+  const top = <T extends FlowSystem | FlowType>(items: T[]) =>
+    items
+      .filter((item) => total(item) > 0)
+      .toSorted((a, b) => total(b) - total(a) || a.name.localeCompare(b.name))
+      .slice(0, count)
+  return { types: top(flow.types), systems: top(flow.systems) }
 }

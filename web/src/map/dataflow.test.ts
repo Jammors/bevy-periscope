@@ -6,6 +6,7 @@ import {
   type RawGraph,
   systemLabel,
   usedMessages,
+  hasOwnSystems,
   withoutEngine,
 } from './dataflow'
 
@@ -164,5 +165,19 @@ describe('messages', () => {
     expect(usedMessages([flow])).toMatchObject([
       { typePath: 'game::Order', writers: ['send'], readers: ['fill'], effects: ['game::Clock'] },
     ])
+  })
+})
+
+describe('hasOwnSystems', () => {
+  const flow = (...names: string[]) => ({
+    systems: names.map((name) => ({ name, reads: [], writes: [], broad: false })),
+    types: [],
+    conflicts: [],
+  })
+
+  test("tells a schedule with the app's systems from one with only Bevy's", () => {
+    expect(hasOwnSystems(flow('bevy_transform::systems::propagate', 'my_game::combat::fire'))).toBe(true)
+    expect(hasOwnSystems(flow('bevy_transform::systems::propagate', 'bevy_time::update'))).toBe(false)
+    expect(hasOwnSystems(flow())).toBe(false)
   })
 })

@@ -131,6 +131,11 @@ export function withoutEngine({ systems, types, conflicts }: Flow): Flow {
   }
 }
 
+/** Whether any of a schedule's systems are the app's own, rather than all from Bevy's crates. */
+export function hasOwnSystems(flow: Flow) {
+  return flow.systems.some(({ name }) => !isEngineCrate(name.split('::')[0]))
+}
+
 /** The part of a system's path a person recognises, such as `advance_clock`. */
 export function systemLabel(name: string) {
   // Generic arguments hold paths of their own, so only the name outside them is split.
@@ -234,6 +239,16 @@ export const SCHEDULE_GRAPH = 'schedule.graph'
 export async function listSchedules(client: BrpClient) {
   const { schedule_labels } = await client.call<{ schedule_labels: string[] }>('schedule.list')
   return schedule_labels.toSorted()
+}
+
+/**
+ * Every schedule, and whether it runs any of the app's own systems. BRP names schedules
+ * without their crate, so a schedule's systems are the only way to tell the app's from Bevy's.
+ */
+export async function listScheduleKinds(client: BrpClient) {
+  const schedules = await listSchedules(client)
+  const flows = await Promise.all(schedules.map((schedule) => loadFlow(client, schedule)))
+  return schedules.map((label, i) => ({ label, own: hasOwnSystems(flows[i]) }))
 }
 
 export async function loadFlow(client: BrpClient, schedule: string) {

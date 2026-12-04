@@ -123,5 +123,5 @@ test('old Map links open where their views went', async ({ page }) => {
 
   await page.goto('/#/map?mode=dataflow')
   await expect(page.getByRole('tab', { name: 'Systems' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('button', { name: 'advance_clock' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
 })

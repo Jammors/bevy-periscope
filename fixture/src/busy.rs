@@ -62,7 +62,7 @@ pub fn plugin(app: &mut App) {
                 weather::change_season,
                 logistics::refuel,
                 logistics::load_cargo,
-                logistics::route_convoys,
+                logistics::reroute_convoys_around_threatened_trade_routes,
                 logistics::ration,
                 logistics::count_population,
                 logistics::balance_books,
@@ -223,7 +223,7 @@ pub mod logistics {
 
     pub fn refuel(_: Query<(&mut Fuel, &Cargo)>, _: Res<MarketPrices>) {}
     pub fn load_cargo(_: Query<(&mut Cargo, &Path)>, _: Res<TradeRoutes>) {}
-    pub fn route_convoys(
+    pub fn reroute_convoys_around_threatened_trade_routes(
         _: ResMut<TradeRoutes>,
         _: Query<(&mut Path, &Fuel)>,
         _: Res<ThreatLevel>,
