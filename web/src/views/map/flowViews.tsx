@@ -405,12 +405,7 @@ export function FocusView(props: FlowViewProps) {
       })),
     ]
     return (
-      <div className="flex flex-col gap-3">
-        {system.broad && (
-          <p className="text-[13px] text-warning">This system has exclusive access, so it can touch anything.</p>
-        )}
-        <Columns titles={['Reads', 'System', 'Writes']} columns={[left, at(centre, systemCell(system, props)), right]} edges={edges} />
-      </div>
+      <Columns titles={['Reads', 'System', 'Writes']} columns={[left, at(centre, systemCell(system, props)), right]} edges={edges} />
     )
   }
 

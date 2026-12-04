@@ -185,7 +185,7 @@ test('fills the screen with the systems from f, and leaves it with the tab', asy
   await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
   // The side rail is still there, and the buttons in it still work.
   await rail(page).getByRole('button', { name: /GameClock/ }).click()
-  await expect(card.getByRole('complementary', { name: 'Inspector' }).getByText('advance_clock')).toBeVisible()
+  await expect(card.getByRole('region', { name: 'Flow' }).getByRole('button', { name: 'advance_clock' })).toBeVisible()
 
   // Switching tabs, here with a number key, leaves full screen.
   await page.keyboard.press('0')
@@ -194,6 +194,7 @@ test('fills the screen with the systems from f, and leaves it with the tab', asy
 })
 
 test('shows which systems read and write a resource', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole('tab', { name: 'Systems' }).click()
   await expect(flow(page).getByText('Most connected types')).toBeVisible()
 
@@ -203,9 +204,12 @@ test('shows which systems read and write a resource', async ({ page }) => {
   await expect(flow(page).getByText('Written by', { exact: true })).toBeVisible()
   await expect(flow(page).getByRole('button', { name: 'advance_clock' })).toBeVisible()
   await expect(flow(page).getByRole('button', { name: 'drift_positions' })).toBeVisible()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(inspector.getByText('Written by')).toBeVisible()
-  await expect(inspector.getByText('advance_clock')).toBeVisible()
+  const details = flow(page).getByRole('region', { name: 'Details' })
+  await expect(details).toContainText('periscope_fixture::GameClock')
+  await expect(details.getByRole('button', { name: 'About this type' })).toBeVisible()
+  // It fits on a 1280px screen, beside the list, without scrolling sideways.
+  const scrolls = await flow(page).evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)
+  expect(scrolls).toBe(false)
 })
 
 test("lists the app's schedules apart from Bevy's", async ({ page }) => {
@@ -253,8 +257,7 @@ test('folds a busy schedule into modules, and opens one', async ({ page }) => {
   await expect(flow(page).getByRole('button', { name: 'Target', exact: true })).toBeVisible()
   await expect(flow(page).getByRole('button', { name: 'Ammo', exact: true })).toBeVisible()
   await expect(flow(page).getByRole('button', { name: 'Armor', exact: true })).toBeVisible()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(inspector.getByText("Can't run in parallel with")).toBeVisible()
+  await expect(flow(page).getByRole('region', { name: 'Details' })).toContainText("Can't run in parallel with")
 })
 
 test('follows the flow from type to system, and back', async ({ page }) => {

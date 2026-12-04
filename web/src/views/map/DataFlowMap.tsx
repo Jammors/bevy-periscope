@@ -206,7 +206,9 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </Button>
         </>
       }
+      // Matrix only. Flow shows these details above its drawing, so the drawing has the width.
       aside={
+        view === 'matrix' && (
         <div className="flex flex-col gap-3 p-5">
           {selectedSystem ? (
             <>
@@ -245,10 +247,11 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
             </>
           ) : (
             <p className="text-sm text-text-secondary">
-              Pick a system, component, resource or message to see what writes and reads it.
+              Hover a system or type to see what connects to it, and click to keep it selected.
             </p>
           )}
         </div>
+        )
       }
       stats={[
         { label: 'Systems', value: whole?.systems.length ?? 0 },
@@ -319,6 +322,48 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           <div className="min-w-0 flex-1 overflow-auto p-6">
             {view === 'flow' && (
               <section aria-label="Flow" className="flex flex-col gap-3">
+                {selectedSystem ? (
+                  <section aria-label="Details" className="flex flex-col gap-1.5 border-b pb-4">
+                    <p className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="font-semibold">{systemLabel(selectedSystem.name)}</span>
+                      <span className="font-mono text-xs break-all text-text-tertiary">{selectedSystem.name}</span>
+                    </p>
+                    {selectedSystem.broad && (
+                      <p className="text-[13px] text-warning">
+                        This system has exclusive access, so it can touch anything.
+                      </p>
+                    )}
+                    {contenders(selectedSystem.name).length > 0 && (
+                      <p className="text-[13px] text-text-secondary">
+                        Can't run in parallel with{' '}
+                        <span className="font-mono text-xs text-foreground">
+                          {contenders(selectedSystem.name).join(', ')}
+                        </span>
+                      </p>
+                    )}
+                  </section>
+                ) : selectedType ? (
+                  <section aria-label="Details" className="flex flex-col gap-1.5 border-b pb-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-semibold">{typeLabel(selectedType.name)}</span>
+                      <span className="font-mono text-xs break-all text-text-tertiary">{selectedType.name}</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        // A message's page is the message's, not its queue's.
+                        onClick={() => go('types', { type: messageOf(selectedType.name) ?? selectedType.name })}
+                      >
+                        About this type
+                      </Button>
+                    </div>
+                    {(conflicts.get(selectedType.name) ?? 0) > 0 && (
+                      <p className="text-[13px] text-warning">
+                        {conflicts.get(selectedType.name)} pairs of systems contend for this, so they can't run
+                        in parallel.
+                      </p>
+                    )}
+                  </section>
+                ) : null}
                 <div className="flex gap-5 text-xs text-text-secondary">
                   <span className="flex items-center gap-2">
                     <svg width="24" height="4" aria-hidden="true">
