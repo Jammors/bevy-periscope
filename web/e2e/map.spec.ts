@@ -165,10 +165,15 @@ test('keeps the screen filled while a view loads', async ({ page }) => {
   await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
 })
 
+/** The Systems tab's list of every type and system. */
+const rail = (page: Page) => page.getByRole('navigation', { name: 'Systems and types' }).filter({ visible: true })
+/** The Systems tab's drawing of the selection and what connects to it. */
+const flow = (page: Page) => page.getByRole('region', { name: 'Flow' }).filter({ visible: true })
+
 test('fills the screen with the systems from f, and leaves it with the tab', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
+  await expect(rail(page).getByRole('button', { name: 'advance_clock' })).toBeVisible()
 
   // f goes in and out.
   await page.keyboard.press('f')
@@ -179,8 +184,8 @@ test('fills the screen with the systems from f, and leaves it with the tab', asy
   await page.keyboard.press('f')
   await expect.poll(async () => await card.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 1000 })
   // The side rail is still there, and the buttons in it still work.
-  await page.getByRole('button', { name: /GameClock/ }).click()
-  await expect(card.getByRole('complementary', { name: 'Inspector' }).getByText('advance_clock')).toBeVisible()
+  await rail(page).getByRole('button', { name: /GameClock/ }).click()
+  await expect(card.getByRole('region', { name: 'Flow' }).getByRole('button', { name: 'advance_clock' })).toBeVisible()
 
   // Switching tabs, here with a number key, leaves full screen.
   await page.keyboard.press('0')
@@ -189,15 +194,34 @@ test('fills the screen with the systems from f, and leaves it with the tab', asy
 })
 
 test('shows which systems read and write a resource', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole('tab', { name: 'Systems' }).click()
-  await expect(page.getByRole('button', { name: 'advance_clock' }).first()).toBeVisible()
+  await expect(flow(page).getByText('Most connected types')).toBeVisible()
 
-  await page.getByRole('button', { name: /GameClock/ }).click()
+  await rail(page).getByRole('button', { name: /GameClock/ }).click()
 
-  const writers = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(writers.getByText('Written by')).toBeVisible()
-  await expect(writers.getByText('advance_clock')).toBeVisible()
-  await expect(writers.getByText('drift_positions')).toBeVisible()
+  // The resource sits between the systems that write it and the ones that read it.
+  await expect(flow(page).getByText('Written by', { exact: true })).toBeVisible()
+  await expect(flow(page).getByRole('button', { name: 'advance_clock' })).toBeVisible()
+  await expect(flow(page).getByRole('button', { name: 'drift_positions' })).toBeVisible()
+  const details = flow(page).getByRole('region', { name: 'Details' })
+  await expect(details).toContainText('periscope_fixture::GameClock')
+  await expect(details.getByRole('button', { name: 'About this type' })).toBeVisible()
+  // It fits on a 1280px screen, beside the list, without scrolling sideways.
+  const scrolls = await flow(page).evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)
+  expect(scrolls).toBe(false)
+})
+
+test("lists the app's schedules apart from Bevy's", async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await page.getByLabel('Schedule').click()
+
+  const own = page.getByRole('group', { name: 'With your systems' })
+  await expect(own.getByRole('option', { name: 'Simulation', exact: true })).toBeVisible()
+  await expect(own.getByRole('option', { name: 'Update', exact: true })).toBeVisible()
+  const bevys = page.getByRole('group', { name: "Only Bevy's systems" })
+  await expect(bevys.getByRole('option', { name: 'PostUpdate', exact: true })).toBeVisible()
+  await expect(own.getByRole('option', { name: 'PostUpdate', exact: true })).toHaveCount(0)
 })
 
 test('shows Bevy systems from other schedules on request', async ({ page }) => {
@@ -207,49 +231,104 @@ test('shows Bevy systems from other schedules on request', async ({ page }) => {
 
   await page.getByRole('checkbox', { name: 'Hide Bevy systems' }).click()
 
-  await expect(page.getByRole('button', { name: 'propagate_parent_transforms' }).first()).toBeVisible()
+  await expect(rail(page).getByRole('button', { name: 'propagate_parent_transforms' })).toBeVisible()
 })
 
 test('names message queues by their message', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
 
-  const announcement = page.getByRole('button', { name: 'Announcement', exact: true })
-  await expect(announcement).toBeVisible()
+  await rail(page).getByRole('region', { name: 'Messages' }).getByRole('button', { name: 'Announcement', exact: true }).click()
+
+  const announcement = flow(page).getByRole('button', { name: 'Announcement', exact: true })
   await expect(announcement).toContainText('MSG')
 })
 
 test('folds a busy schedule into modules, and opens one', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
   await choose(page.getByLabel('Schedule'), 'Simulation')
-  await expect(page.getByRole('button', { name: 'Unfold combat writers' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'fire', exact: true })).toHaveCount(0)
+  await expect(rail(page).getByRole('button', { name: 'Unfold combat' })).toBeVisible()
+  await expect(rail(page).getByRole('button', { name: 'fire', exact: true })).toBeHidden()
 
-  // Opening a module opens it on both sides, and fire both writes and reads.
-  await page.getByRole('button', { name: 'Unfold combat writers' }).click()
+  await rail(page).getByRole('button', { name: 'Unfold combat' }).click()
+  await rail(page).getByRole('button', { name: 'fire', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: 'Fold combat readers' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'fire', exact: true })).toHaveCount(2)
-  await page.getByRole('button', { name: 'fire', exact: true }).first().click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
-  await expect(inspector.getByText("Can't run in parallel with")).toBeVisible()
+  // A system sits between the types it reads and the ones it writes.
+  await expect(page).toHaveURL(/selected=system/)
+  await expect(flow(page).getByRole('button', { name: 'Target', exact: true })).toBeVisible()
+  await expect(flow(page).getByRole('button', { name: 'Ammo', exact: true })).toBeVisible()
+  await expect(flow(page).getByRole('button', { name: 'Armor', exact: true })).toBeVisible()
+  await expect(flow(page).getByRole('region', { name: 'Details' })).toContainText("Can't run in parallel with")
 })
 
-test('narrows the systems to a search, conflicts or a selection', async ({ page }) => {
+test('follows the flow from type to system, and back', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await choose(page.getByLabel('Schedule'), 'Simulation')
+
+  await rail(page).getByRole('button', { name: 'Treasury', exact: true }).click()
+  await expect(page).toHaveURL(/selected=type/)
+  await expect(flow(page).getByRole('button', { name: /^(collect_taxes|pay_upkeep|trade|pay_soldiers|fund_research|recruit|balance_books)$/ })).toHaveCount(7)
+
+  // Clicking a system in the flow moves to it, and the list opens its module to show it.
+  await flow(page).getByRole('button', { name: 'collect_taxes', exact: true }).click()
+  await expect(page).toHaveURL(/selected=system/)
+  await expect(flow(page).getByRole('button', { name: 'TaxRate', exact: true })).toBeVisible()
+  await expect(rail(page).getByRole('button', { name: 'collect_taxes', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.goBack()
+  await expect(page).toHaveURL(/selected=type/)
+  await expect(flow(page).getByRole('button', { name: 'pay_soldiers', exact: true })).toBeVisible()
+})
+
+test('picks out what is hovered in the flow, but not what is hovered in the list', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await choose(page.getByLabel('Schedule'), 'Simulation')
+  await rail(page).getByRole('button', { name: 'Treasury', exact: true }).click()
+  const taxes = flow(page).getByRole('button', { name: 'collect_taxes', exact: true })
+  const research = flow(page).getByRole('button', { name: 'fund_research', exact: true })
+
+  // Something that isn't in the flow leaves it as it is.
+  await rail(page).getByRole('button', { name: 'Forecast', exact: true }).hover()
+  await expect(taxes).not.toHaveClass(/opacity-35/)
+  await expect(research).not.toHaveClass(/opacity-35/)
+
+  // A system in the flow stands out from the others there, from the list or the flow.
+  await rail(page).getByRole('button', { name: 'Unfold economy' }).click()
+  await rail(page).getByRole('button', { name: 'collect_taxes', exact: true }).hover()
+  await expect(research).toHaveClass(/opacity-35/)
+  await taxes.hover()
+  await expect(taxes).not.toHaveClass(/opacity-35/)
+  await expect(research).toHaveClass(/opacity-35/)
+})
+
+test('narrows the systems to a search or conflicts', async ({ page }) => {
   await page.getByRole('tab', { name: 'Systems' }).click()
   await choose(page.getByLabel('Schedule'), 'Simulation')
   const search = page.getByRole('searchbox', { name: 'Search systems and types' })
 
   await search.fill('ammo')
   await expect(page.getByText(/^3 of 30 systems, 1 of \d+ types$/)).toBeVisible()
+  // A search opens the modules, so every match in the list shows.
+  await expect(rail(page).getByRole('button', { name: 'fire', exact: true })).toBeVisible()
   await search.fill('')
 
   await page.getByRole('checkbox', { name: 'Conflicts only' }).click()
   await expect(page.getByText(/ of 30 systems, \d+ of \d+ types$/)).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Conflicts only' }).click()
+})
 
-  await page.getByRole('button', { name: 'Treasury', exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Only the selection and its neighbours' }).click()
-  await expect(page.getByText(/^7 of 30 systems, 1 of \d+ types$/)).toBeVisible()
+test('shows long system names in full', async ({ page }) => {
+  const long = 'reroute_convoys_around_threatened_trade_routes'
+  await page.getByRole('tab', { name: 'Systems' }).click()
+  await choose(page.getByLabel('Schedule'), 'Simulation')
+  await rail(page).getByRole('button', { name: 'TradeRoutes', exact: true }).click()
+
+  // The column is as wide as the name, so it isn't cut short.
+  const node = flow(page).getByRole('button', { name: long })
+  await expect(node).toContainText(long)
+  const cut = await node.locator('span').first().evaluate((el) => el.scrollWidth > el.clientWidth)
+  expect(cut).toBe(false)
+
+  await page.getByRole('button', { name: 'Matrix' }).click()
+  await expect(page.getByRole('button', { name: long })).toHaveText(long)
 })
 
 test('switches between the flow and matrix views, keeping the view in the URL', async ({ page }) => {
@@ -265,7 +344,7 @@ test('switches between the flow and matrix views, keeping the view in the URL', 
   await expect(page.getByLabel('Schedule')).toHaveText('Simulation')
 
   await page.getByRole('button', { name: 'Flow' }).click()
-  await expect(page.getByText('Read by', { exact: true })).toBeVisible()
+  await expect(flow(page).getByText('Most connected types')).toBeVisible()
   await expect(page).not.toHaveURL(/view=/)
 })
 

@@ -12,7 +12,7 @@ import { Dropdown } from '@/components/Dropdown'
 import { useRoute, useRouteParam } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { cn } from '@/lib/utils'
-import { listSchedules, loadFlow, messageLabel, messageOf, systemLabel, withoutEngine } from '@/map/dataflow'
+import { listScheduleKinds, loadFlow, messageLabel, messageOf, systemLabel, withoutEngine } from '@/map/dataflow'
 import {
   type AccessShown,
   conflictCounts,
@@ -22,7 +22,7 @@ import {
   orderFlow,
 } from '@/map/flowLayout'
 import { shortName } from '@/schema/registry'
-import { FlowView, MatrixView } from '@/views/map/flowViews'
+import { FlowRail, FocusView, MatrixView } from '@/views/map/flowViews'
 import { LoadingPanel, LoadingText } from '@/components/Loading'
 
 const DEFAULT_SCHEDULE = 'Update'
@@ -63,7 +63,7 @@ function AccessList({ title, items }: { title: string; items: string[] }) {
 
 export function DataFlowMap({ connection, switcher }: MapViewProps) {
   const { client, registry } = connection
-  const loadSchedules = useCallback(() => listSchedules(client), [client])
+  const loadSchedules = useCallback(() => listScheduleKinds(client), [client])
   const schedules = useLoad(loadSchedules)
   // In the URL, so a reload or a link opens the same schedule, view and selection.
   const { go } = useRoute()
@@ -75,16 +75,28 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
   const [search, setSearch] = useState('')
   const [access, setAccess] = useState<AccessShown>('both')
   const [conflictsOnly, setConflictsOnly] = useState(false)
-  const [neighboursOnly, setNeighboursOnly] = useState(false)
 
   // Flow is the default, which is also what a link from before Matrix, or to the old Graph view, opens.
   const view: ViewId = viewParam === 'matrix' ? 'matrix' : 'flow'
   const selected = readFocus(selectedParam)
-  const setSelected = (focus: FlowFocus | undefined) =>
-    setSelectedParam(focus && `${focus.kind}:${focus.name}`, { replace: true })
+  // Picking something is a step Back returns from, so following the flow can be retraced.
+  const setSelected = (focus: FlowFocus | undefined, replace = false) =>
+    setSelectedParam(focus && `${focus.kind}:${focus.name}`, { replace })
 
-  const labels = schedules.data ?? []
-  const fallback = labels.includes(DEFAULT_SCHEDULE) ? DEFAULT_SCHEDULE : labels[0]
+  const kinds = schedules.data ?? []
+  const labels = kinds.map(({ label }) => label)
+  const fallback = labels.includes(DEFAULT_SCHEDULE)
+    ? DEFAULT_SCHEDULE
+    : (kinds.find(({ own }) => own)?.label ?? labels[0])
+  // The app's own schedules first, apart from Bevy's, once there are both.
+  const mixed = kinds.some(({ own }) => own) && kinds.some(({ own }) => !own)
+  const scheduleOptions = kinds
+    .toSorted((a, b) => Number(b.own) - Number(a.own))
+    .map(({ label, own }) => ({
+      value: label,
+      label,
+      group: mixed ? (own ? 'With your systems' : "Only Bevy's systems") : undefined,
+    }))
   const schedule = chosen && labels.includes(chosen) ? chosen : fallback
   const load = useCallback(
     () => (schedule ? loadFlow(client, schedule) : Promise.resolve(undefined)),
@@ -107,10 +119,8 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
 
   const flow = useMemo(() => {
     if (!whole) return undefined
-    // Read from the URL's text, which stays the same between renders where `selected` doesn't.
-    const neighboursOf = neighboursOnly ? readFocus(selectedParam) : undefined
-    return orderFlow(filterFlow(whole, { search, access, conflictsOnly, neighboursOf }, typeLabel))
-  }, [whole, search, access, conflictsOnly, neighboursOnly, selectedParam, typeLabel])
+    return orderFlow(filterFlow(whole, { search, access, conflictsOnly }, typeLabel))
+  }, [whole, search, access, conflictsOnly, typeLabel])
   const conflicts = useMemo(() => (whole ? conflictCounts(whole) : new Map<string, number>()), [whole])
 
   const failure = schedules.error ?? graph.error
@@ -124,10 +134,13 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
 
   const systems = flow?.systems ?? []
   const types = flow?.types ?? []
-  const focus = hovered ?? selected
+  // Flow draws only the selection and what connects to it, so hovering picks one of those out.
+  // Hovering anything else, such as another row in the list, leaves the drawing as it is.
+  const shown = view === 'flow' && flow && selected ? neighbours(flow, selected) : undefined
+  const inView = (item: FlowFocus) => (item.kind === 'system' ? shown?.systems : shown?.types)?.has(item.name)
+  const focus = hovered && (view === 'matrix' || inView(hovered)) ? hovered : selected
   const related = flow && focus ? neighbours(flow, focus) : undefined
-  const filtered =
-    search.trim() !== '' || access !== 'both' || conflictsOnly || (neighboursOnly && !!selected)
+  const filtered = search.trim() !== '' || access !== 'both' || conflictsOnly
 
   const selectedSystem =
     selected?.kind === 'system' ? whole?.systems.find(({ name }) => name === selected.name) : undefined
@@ -184,16 +197,18 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
             value={schedule}
             onValueChange={(next) => {
               setChosen(next)
-              setSelected(undefined)
+              setSelected(undefined, true)
             }}
-            options={labels.map((label) => ({ value: label, label }))}
+            options={scheduleOptions}
           />
           <Button variant="outline" size="sm" onClick={graph.reload}>
             Refresh
           </Button>
         </>
       }
+      // Matrix only. Flow shows these details above its drawing, so the drawing has the width.
       aside={
+        view === 'matrix' && (
         <div className="flex flex-col gap-3 p-5">
           {selectedSystem ? (
             <>
@@ -232,11 +247,11 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
             </>
           ) : (
             <p className="text-sm text-text-secondary">
-              Hover a system, component or resource to see what connects to it, and click to keep it
-              selected.
+              Hover a system or type to see what connects to it, and click to keep it selected.
             </p>
           )}
         </div>
+        )
       }
       stats={[
         { label: 'Systems', value: whole?.systems.length ?? 0 },
@@ -277,17 +292,6 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           <Checkbox id="conflicts-only" checked={conflictsOnly} onCheckedChange={setConflictsOnly} />
           <Label htmlFor="conflicts-only">Conflicts only</Label>
         </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="neighbours-only"
-            checked={neighboursOnly}
-            disabled={!selected}
-            onCheckedChange={setNeighboursOnly}
-          />
-          <Label htmlFor="neighbours-only" className={cn(!selected && 'text-text-tertiary')}>
-            Only the selection and its neighbours
-          </Label>
-        </div>
       </div>
       {!flow ? (
         <LoadingPanel label="Reading the schedule…" className={CONSOLE_BODY} />
@@ -311,25 +315,74 @@ export function DataFlowMap({ connection, switcher }: MapViewProps) {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className={cn(CONSOLE_BODY, 'overflow-auto p-6')}>
+        <div className={cn('flex', CONSOLE_BODY)}>
           {view === 'flow' && (
-            <div className="mb-3 flex gap-5 text-xs text-text-secondary">
-              <span className="flex items-center gap-2">
-                <svg width="24" height="4" aria-hidden="true">
-                  <path d="M0 2h24" stroke="var(--ps-warning)" strokeWidth="2" />
-                </svg>
-                Writes
-              </span>
-              <span className="flex items-center gap-2">
-                <svg width="24" height="4" aria-hidden="true">
-                  <path d="M0 2h24" stroke="var(--ps-info)" strokeWidth="2" strokeDasharray="4 3" />
-                </svg>
-                Reads
-              </span>
-            </div>
+            <FlowRail {...viewProps} expandAll={search.trim() !== ''} className="w-72 shrink-0 border-r" />
           )}
-          {view === 'matrix' && <MatrixView {...viewProps} />}
-          {view === 'flow' && <FlowView {...viewProps} />}
+          <div className="min-w-0 flex-1 overflow-auto p-6">
+            {view === 'flow' && (
+              <section aria-label="Flow" className="flex flex-col gap-3">
+                {selectedSystem ? (
+                  <section aria-label="Details" className="flex flex-col gap-1.5 border-b pb-4">
+                    <p className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="font-semibold">{systemLabel(selectedSystem.name)}</span>
+                      <span className="font-mono text-xs break-all text-text-tertiary">{selectedSystem.name}</span>
+                    </p>
+                    {selectedSystem.broad && (
+                      <p className="text-[13px] text-warning">
+                        This system has exclusive access, so it can touch anything.
+                      </p>
+                    )}
+                    {contenders(selectedSystem.name).length > 0 && (
+                      <p className="text-[13px] text-text-secondary">
+                        Can't run in parallel with{' '}
+                        <span className="font-mono text-xs text-foreground">
+                          {contenders(selectedSystem.name).join(', ')}
+                        </span>
+                      </p>
+                    )}
+                  </section>
+                ) : selectedType ? (
+                  <section aria-label="Details" className="flex flex-col gap-1.5 border-b pb-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-semibold">{typeLabel(selectedType.name)}</span>
+                      <span className="font-mono text-xs break-all text-text-tertiary">{selectedType.name}</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        // A message's page is the message's, not its queue's.
+                        onClick={() => go('types', { type: messageOf(selectedType.name) ?? selectedType.name })}
+                      >
+                        About this type
+                      </Button>
+                    </div>
+                    {(conflicts.get(selectedType.name) ?? 0) > 0 && (
+                      <p className="text-[13px] text-warning">
+                        {conflicts.get(selectedType.name)} pairs of systems contend for this, so they can't run
+                        in parallel.
+                      </p>
+                    )}
+                  </section>
+                ) : null}
+                <div className="flex gap-5 text-xs text-text-secondary">
+                  <span className="flex items-center gap-2">
+                    <svg width="24" height="4" aria-hidden="true">
+                      <path d="M0 2h24" stroke="var(--ps-warning)" strokeWidth="2" />
+                    </svg>
+                    Writes
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <svg width="24" height="4" aria-hidden="true">
+                      <path d="M0 2h24" stroke="var(--ps-info)" strokeWidth="2" strokeDasharray="4 3" />
+                    </svg>
+                    Reads
+                  </span>
+                </div>
+                <FocusView {...viewProps} />
+              </section>
+            )}
+            {view === 'matrix' && <MatrixView {...viewProps} />}
+          </div>
         </div>
       )}
     </Console>

@@ -9,9 +9,9 @@ It's a static web app that talks to your app over the [Bevy Remote Protocol](htt
 > [!NOTE]
 > Periscope is in early development. Expect rough edges and breaking changes.
 
-[![Bevy Periscope's title card, with a button to watch the two-minute demo](https://jammor.com/assets/bevy-periscope/periscope-demo-preview.jpg?v=2)](https://jammor.com/assets/bevy-periscope/periscope-demo.mp4)
+[![Bevy Periscope's title card, with a button to watch the three-minute demo](https://jammor.com/assets/bevy-periscope/periscope-demo-preview.jpg?v=3)](https://jammor.com/assets/bevy-periscope/periscope-demo.mp4)
 
-[Watch the two-minute demo](https://jammor.com/assets/bevy-periscope/periscope-demo.mp4): connecting to an app, inspecting and editing it live, running a query, browsing the hierarchy and archetypes, seeing which systems use a resource, watching and sending events, and zooming into a detailed globe.
+[Watch the three-minute demo](https://jammor.com/assets/bevy-periscope/periscope-demo.mp4): connecting to an app, inspecting and editing it live, running a query, browsing the hierarchy and archetypes, seeing which systems use a resource, watching and sending events, and zooming into a detailed globe.
 
 ## Features
 

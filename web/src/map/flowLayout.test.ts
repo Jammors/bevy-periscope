@@ -4,13 +4,15 @@ import {
   accessCounts,
   conflictCounts,
   filterFlow,
-  flowColumns,
+  focusColumns,
   groupSystems,
   moduleLabel,
   moduleOf,
   NO_FILTER,
   neighbours,
   orderFlow,
+  railSections,
+  startingPoints,
 } from './flowLayout'
 
 /** Builds a flow from systems alone, filling in who touches each type. */
@@ -140,13 +142,6 @@ describe('filterFlow', () => {
     expect(names(conflicts.types)).toEqual(['Health'])
     expect(conflicts.systems[0].reads).toEqual([])
   })
-
-  test('keeps a focus and its neighbours', () => {
-    const near = filterFlow(flow, { ...NO_FILTER, neighboursOf: { kind: 'type', name: 'Ammo' } }, label)
-
-    expect(names(near.systems)).toEqual(['game::fire', 'game::reload'])
-    expect(names(near.types)).toEqual(['Ammo'])
-  })
 })
 
 describe('counts', () => {
@@ -175,15 +170,65 @@ describe('counts', () => {
   })
 })
 
-describe('flowColumns', () => {
-  test('puts writers left and readers right, a system on both sides when it does both', () => {
-    const flow = flowOf([
-      { name: 'fire', reads: ['Ammo'], writes: ['Health'] },
-      { name: 'reload', reads: [], writes: ['Ammo'] },
-    ])
-    const columns = flowColumns(flow)
+describe('focusColumns', () => {
+  const flow = flowOf([
+    { name: 'game::ui::fire', reads: ['Ammo'], writes: ['Health'] },
+    { name: 'game::combat::reload', reads: [], writes: ['Ammo'] },
+    { name: 'game::combat::aim', reads: ['Ammo'], writes: ['Ammo'] },
+  ])
 
-    expect(names(columns.writers).toSorted()).toEqual(['fire', 'reload'])
-    expect(names(columns.readers)).toEqual(['fire'])
+  test('puts a type between its writers and readers, sorted so modules sit together', () => {
+    const columns = focusColumns(flow, { kind: 'type', name: 'Ammo' })
+
+    expect(columns?.kind).toBe('type')
+    if (columns?.kind !== 'type') return
+    expect(names(columns.writers)).toEqual(['game::combat::aim', 'game::combat::reload'])
+    expect(names(columns.readers)).toEqual(['game::combat::aim', 'game::ui::fire'])
+  })
+
+  test('puts a system between the types it reads and the ones it writes', () => {
+    const columns = focusColumns(flow, { kind: 'system', name: 'game::ui::fire' })
+
+    expect(columns?.kind).toBe('system')
+    if (columns?.kind !== 'system') return
+    expect(names(columns.reads)).toEqual(['Ammo'])
+    expect(names(columns.writes)).toEqual(['Health'])
+  })
+
+  test('is undefined for a focus the flow lacks, such as one a filter hid', () => {
+    expect(focusColumns(flow, { kind: 'type', name: 'Gone' })).toBeUndefined()
+    expect(focusColumns(flow, { kind: 'system', name: 'gone' })).toBeUndefined()
+  })
+})
+
+describe('railSections', () => {
+  test('splits types by kind, A to Z by label, and groups systems by module', () => {
+    const flow = flowOf([
+      { name: 'game::world::tick', reads: ['b::Clock', 'Messages<Hit>'], writes: ['a::Zone'] },
+      { name: 'game::combat::fire', reads: [], writes: ['c::Armor'] },
+    ])
+    flow.types.find(({ name }) => name === 'b::Clock')!.resource = true
+    const queue = flow.types.find(({ name }) => name === 'Messages<Hit>')!
+    Object.assign(queue, { resource: true, message: 'Hit' })
+    const sections = railSections(flow, (name) => name.split('::').at(-1)!)
+
+    expect(names(sections.components)).toEqual(['c::Armor', 'a::Zone'])
+    expect(names(sections.resources)).toEqual(['b::Clock'])
+    expect(names(sections.messages)).toEqual(['Messages<Hit>'])
+    expect(sections.systems.map(({ module }) => module)).toEqual(['game::combat', 'game::world'])
+  })
+})
+
+describe('startingPoints', () => {
+  test('picks the most connected types and systems, skipping ones with none', () => {
+    const flow = flowOf([
+      { name: 'fire', reads: ['Ammo', 'Aim'], writes: ['Health'] },
+      { name: 'heal', reads: [], writes: ['Health'] },
+      { name: 'idle', reads: [], writes: [] },
+    ])
+    const start = startingPoints(flow, 2)
+
+    expect(names(start.types)).toEqual(['Health', 'Aim'])
+    expect(names(start.systems)).toEqual(['fire', 'heal'])
   })
 })
