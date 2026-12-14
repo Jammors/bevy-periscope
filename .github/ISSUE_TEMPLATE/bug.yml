@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Periscope doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some things are limits of BRP rather than bugs, such as removing a list item rewriting the whole component. The guide's [Known limitations](https://github.com/Jammors/bevy-periscope/blob/main/docs/GUIDE.md#known-limitations) lists them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the component or resource types involved, as Rust if you can, since most problems depend on the shape of a type.
+      placeholder: |
+        1. Connect to an app with this component: ...
+        2. Open ...
+    validations:
+      required: true
+  - type: input
+    id: periscope
+    attributes:
+      label: Periscope version
+      description: A release such as 0.2.0, or the commit you're running.
+    validations:
+      required: true
+  - type: input
+    id: bevy
+    attributes:
+      label: Bevy version
+      placeholder: '0.20.1'
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Firefox 150 on Linux
+    validations:
+      required: true
+  - type: textarea
+    id: errors
+    attributes:
+      label: Errors
+      description: Anything in the browser console, or the error Periscope or your app showed.
+      render: text

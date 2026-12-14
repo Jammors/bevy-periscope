@@ -1,0 +1,20 @@
+name: Feature request
+description: Something Periscope could do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Periscope has to work with any Bevy app, so features are built from the type registry and BRP in general, not for particular types such as `Transform` or `Color`. It also can't do what BRP doesn't allow; the guide's [Known limitations](https://github.com/Jammors/bevy-periscope/blob/main/docs/GUIDE.md#known-limitations) lists those.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The problem or task, rather than a particular solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like Periscope to handle it, if you have an idea.
