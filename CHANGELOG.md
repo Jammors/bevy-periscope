@@ -2,6 +2,13 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## Unreleased
+
+- **Periscope now runs on port 15700, not 5173.** Change the `Access-Control-Allow-Origin` header in your app to `http://localhost:15700`, and allow that address in your Ask model server if it checks. 5173 is Vite's default, so any other project served there had the same access to your app. Saved queries, pins, Ask settings and the remembered app are stored per address, so they don't carry over from 5173.
+- A link naming an app on another computer (`?app=`) now fills in the address and waits for you to click **Connect**, instead of connecting straight away.
+- The built page sets a Content Security Policy, so scripts can only come from Periscope's own files.
+- CSV export also guards against formulas after leading spaces.
+
 ## 0.1.0 (2026-12-04)
 
 The first release. Tested against Bevy 0.20.
