@@ -85,6 +85,7 @@ Periscope can only do what BRP allows. For example, removing a list item rewrite
 - [Performance](docs/PERFORMANCE.md): how Periscope avoids pausing your app, with load times on large worlds.
 - [Security](SECURITY.md): what to know before turning BRP on.
 - [Contributing](CONTRIBUTING.md): running the fixture, tests and benchmarks, and how Bevy versions are supported.
+- [Changelog](CHANGELOG.md): what changed in each version.
 
 ## License
 

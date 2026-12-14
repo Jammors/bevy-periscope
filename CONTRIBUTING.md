@@ -33,6 +33,8 @@ Periscope has to work with any Bevy app, so code in `web/src` finds everything f
 
 CI runs lint, unit tests, build and the browser tests on pull requests that are ready for review, and on pushes to `main`. A change that only touches Markdown, the licences or the Dependabot config skips them.
 
+If a change is one a user would notice, add a line for it under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md), starting the section if there isn't one. Dependency updates only need a line when they change what Periscope does or which Bevy versions it works with. When a version is released, the section takes the version number and date, and becomes the GitHub release's notes.
+
 ## Bevy versions
 
 Periscope supports Bevy 0.20 and is tested against it. Bevy is still before 1.0 and changes often, so this is how new versions are handled:
