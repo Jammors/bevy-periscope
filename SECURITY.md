@@ -1,5 +1,15 @@
 # Security
 
+## Reporting a vulnerability
+
+Please don't open a public issue for a security problem in Periscope. Report it privately through GitHub instead: on the repository's **Security** tab, click **Report a vulnerability**. Include what an attacker could do, and the steps or a link that shows it.
+
+There is no fixed response time, but every report gets a reply. Fixes go out in a new release, with a line in the [changelog](CHANGELOG.md).
+
+Problems in BRP or Bevy itself belong with [Bevy](https://github.com/bevyengine/bevy/security).
+
+## Using BRP safely
+
 BRP has no authentication. Anything that can reach its port can read and change your running app.
 
 - Only turn on BRP in development builds.
