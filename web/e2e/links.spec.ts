@@ -115,6 +115,17 @@ test('names the app, so a link connects to it in a browser that never has', asyn
   await expect(page).not.toHaveURL(/app=/)
 })
 
+test('waits for a click before connecting to an app on another computer', async ({ page }) => {
+  const saved = await page.evaluate(() => localStorage.getItem('periscope-connection'))
+  // 192.0.2.0/24 is reserved for documentation, so nothing answers there.
+  await page.goto('/?app=http://192.0.2.1:15702#/home')
+
+  await expect(page.getByLabel('BRP URL')).toHaveValue('http://192.0.2.1:15702')
+  await expect(page.getByText('This link names an app on another computer')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => localStorage.getItem('periscope-connection'))).toBe(saved)
+})
+
 test('old Map links open where their views went', async ({ page }) => {
   await page.goto('/#/map?mode=archetypes')
   await expect(page.getByRole('tab', { name: 'Visualize' })).toHaveAttribute('aria-selected', 'true')

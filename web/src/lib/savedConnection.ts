@@ -35,6 +35,31 @@ export function linkedUrl(search = window.location.search): string | undefined {
   return /^https?:\/\//.test(app) ? app : `http://${app}`
 }
 
+/** Whether a URL is on this computer. */
+export function isLoopback(url: string) {
+  try {
+    const host = new URL(url).hostname
+    return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where to start: the app to connect to straight away, if any, and the URL to show.
+ * Anyone can send a link, so a linked app on another computer is only shown, and waits
+ * for a click. Otherwise a link could point Periscope at any server, which would then
+ * be remembered and receive whatever the user edits.
+ */
+export function startingApp(search?: string, storage?: Storage): { connect?: string; show?: string } {
+  const saved = loadSavedUrl(storage)
+  const linked = linkedUrl(search)
+  if (linked === undefined) {
+    return { connect: saved, show: saved }
+  }
+  return linked === saved || isLoopback(linked) ? { connect: linked, show: linked } : { show: linked }
+}
+
 /** `search` with the app set, or taken out. Colons and slashes stay readable. */
 export function withLinkedUrl(search: string, url: string | undefined) {
   const params = new URLSearchParams(search)
