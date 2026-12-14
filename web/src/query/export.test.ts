@@ -33,6 +33,11 @@ describe('toCsv', () => {
       "Entity,Name,Health\r\n37v0,'=1+1,-5\r\n",
     )
   })
+
+  test('also guards a formula after leading spaces', () => {
+    const spaced: QueryRow[] = [{ entity: 4294967258, components: { [NAME]: '  =1+1' }, has: {} }]
+    expect(toCsv(spaced, { ...EMPTY_QUERY, columns: [NAME] }, registry)).toBe("Entity,Name\r\n37v0,'  =1+1\r\n")
+  })
 })
 
 describe('toJson', () => {
