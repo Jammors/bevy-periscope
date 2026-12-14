@@ -138,7 +138,7 @@ The shapes button beside a component or resource in the inspector, on Resources 
 
 `Ctrl K` (`⌘K` on macOS) opens one search across entities, resources, components, saved queries, views and commands.
 
-The URL records the connected app, the open tab, the selection, the Visualize view and the current query. That means reloading, the Back button and bookmarks all work. If you open a link in another browser, Periscope connects to the app the link names.
+The URL records the connected app, the open tab, the selection, the Visualize view and the current query. That means reloading, the Back button and bookmarks all work. If you open a link in another browser, Periscope connects to the app the link names, as long as that app is on your own computer or is the one you last used. A link to an app anywhere else only fills in the address, and waits for you to click **Connect**, since that app would see anything you edit or send.
 
 ## Keyboard shortcuts
 
@@ -182,7 +182,7 @@ llama-server -m your-model.gguf --jinja --port 8080
 
 ```sh
 vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
-  --allowed-origins '["http://localhost:5173"]'
+  --allowed-origins '["http://localhost:15700"]'
 ```
 
 Then open Ask and set the server address: `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. If you leave the model blank, Periscope uses the first model the server lists.

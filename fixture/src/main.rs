@@ -29,7 +29,7 @@ const SWARM_SIZE: u32 = 120;
 const SCOUT_PERIOD_TICKS: u64 = 300;
 const HEARTBEAT_PERIOD_TICKS: u64 = 60;
 const SPOT_PERIOD_TICKS: u64 = 90;
-const PERISCOPE_ORIGIN: &str = "http://localhost:5173";
+const PERISCOPE_ORIGIN: &str = "http://localhost:15700";
 
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]

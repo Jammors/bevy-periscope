@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BrpError, createBrpClient, DEFAULT_BRP_URL } from '@/brp/client'
 import { connect, type Connection } from '@/brp/world'
-import { forgetUrl, linkedUrl, loadSavedUrl, setLinkedUrl } from '@/lib/savedConnection'
+import { forgetUrl, setLinkedUrl, startingApp } from '@/lib/savedConnection'
 
 type Status =
   | { kind: 'idle' }
@@ -108,9 +108,11 @@ function failureMessage(error: unknown, url: string) {
 
 export function Connect({ onConnected }: { onConnected: (connection: Connection) => void }) {
   // An app named in a link, or else a remembered one, is connected to straight away, and
-  // waited for if it isn't running.
-  const [remembered, setRemembered] = useState(() => linkedUrl() ?? loadSavedUrl())
-  const [url, setUrl] = useState(remembered ?? DEFAULT_BRP_URL)
+  // waited for if it isn't running. A link to another computer only fills in the form.
+  const [start] = useState(() => startingApp())
+  const [remembered, setRemembered] = useState(start.connect)
+  const [url, setUrl] = useState(start.show ?? DEFAULT_BRP_URL)
+  const unconfirmed = start.connect === undefined ? start.show : undefined
   const [status, setStatus] = useState<Status>(
     remembered ? { kind: 'connecting' } : { kind: 'idle' },
   )
@@ -227,6 +229,12 @@ export function Connect({ onConnected }: { onConnected: (connection: Connection)
               </Button>
             )}
           </div>
+          {unconfirmed !== undefined && status.kind === 'idle' && (
+            <p role="status" className="text-sm text-text-secondary">
+              This link names an app on another computer. Connect only if you know it: it will see
+              anything you edit or send.
+            </p>
+          )}
           {status.kind === 'waiting' && (
             <p role="status" className="text-sm text-text-secondary">
               Waiting for {remembered} to start. Periscope connects when it does.

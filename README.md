@@ -54,7 +54,7 @@ fn main() {
         .add_plugins(RemotePlugin::default())
         .add_plugins(
             RemoteHttpPlugin::default()
-                .with_header("Access-Control-Allow-Origin", "http://localhost:5173")
+                .with_header("Access-Control-Allow-Origin", "http://localhost:15700")
                 .with_header("Access-Control-Allow-Headers", "Content-Type"),
         )
         .run();
@@ -71,7 +71,7 @@ bun install
 bun run dev
 ```
 
-Open <http://localhost:5173> and click **Connect**. The default address is `http://127.0.0.1:15702`, which is BRP's own default.
+Open <http://localhost:15700> and click **Connect**. The default address is `http://127.0.0.1:15702`, which is BRP's own default.
 
 Periscope remembers the last app it connected to. If the app stops, Periscope notices, and it reconnects when the app comes back.
 

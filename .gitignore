@@ -1,1 +1,8 @@
 target/
+
+# Local secrets. An example file with fake values can still be committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key

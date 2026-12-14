@@ -38,8 +38,11 @@ export function toJson(rows: QueryRow[], query: Query) {
   return stringifyJson(exported, 2)
 }
 
-/** Text a spreadsheet would run as a formula, such as a player naming themselves `=HYPERLINK(…)`. */
-const FORMULA_START = /^[=+\-@\t\r]/
+/**
+ * Text a spreadsheet would run as a formula, such as a player naming themselves `=HYPERLINK(…)`.
+ * Some spreadsheets skip leading spaces first, so `  =1+1` counts too.
+ */
+const FORMULA_START = /^\s*[=+\-@]|^[\t\r]/
 
 function csvCell(value: unknown) {
   // Only text is guarded, so a negative number stays a number.

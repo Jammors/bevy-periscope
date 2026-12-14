@@ -3,7 +3,7 @@
 // browser's limit of about six requests at once per server, other views loading at the same
 // time, and rendering. It also counts the BRP requests sent before the view was ready.
 //
-// Needs Periscope served at http://localhost:5173 (`bun run dev`, or `bun run preview` after a
+// Needs Periscope served at http://localhost:15700 (`bun run dev`, or `bun run preview` after a
 // build for production timings), since the fixture only allows that origin.
 //
 // From web/: bun bench/views.ts [sizes...] [--runs 3] [--only Archetypes,Home] [--out file.json] [--gpu]
@@ -65,7 +65,7 @@ const { sizes, runs, out, only } = parseArgs(Bun.argv.slice(2), {
   sizes: [1000, 10_000, 50_000],
   runs: 3,
 })
-const BASE = 'http://localhost:5173'
+const BASE = 'http://localhost:15700'
 const views = VIEWS.filter(({ name }) => !only || only.includes(name))
 
 try {

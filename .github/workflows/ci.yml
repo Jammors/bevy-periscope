@@ -9,6 +9,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+# The jobs only read the code. Without this the token gets the repository's
+# default permissions, which an action could misuse. Actions are pinned to
+# commits for the same reason, since a tag can be moved; Dependabot updates both.
+permissions:
+  contents: read
+
 # A new push to a pull request makes the run for the old one pointless.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,7 +30,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - id: diff
@@ -59,7 +65,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run test
@@ -74,8 +80,8 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: fixture-${{ hashFiles('fixture/Cargo.lock') }}
           path: |
@@ -87,7 +93,7 @@ jobs:
       # The browser tests use few entities, so skip the dependency optimization.
       - run: cargo build --locked --config 'profile.dev.package."*".opt-level=0'
         working-directory: fixture
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fixture
           path: fixture/target/debug/periscope_fixture
@@ -101,8 +107,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fixture
           path: fixture/target/debug
@@ -117,14 +123,14 @@ jobs:
           chmod +x ../fixture/target/debug/periscope_fixture
           bun run preview --host 127.0.0.1 > /tmp/preview.log 2>&1 &
           ../fixture/target/debug/periscope_fixture > /tmp/fixture.log 2>&1 &
-          for url in http://127.0.0.1:5173 http://127.0.0.1:15702; do
+          for url in http://127.0.0.1:15700 http://127.0.0.1:15702; do
             timeout 120 sh -c "until bun -e 'await fetch(\"$url\")' 2>/dev/null; do sleep 1; done" ||
               { echo "$url never answered"; cat /tmp/preview.log /tmp/fixture.log; exit 1; }
           done
           echo "Servers ready after ${SECONDS}s"
           bun run test:e2e
         shell: bash
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-results
