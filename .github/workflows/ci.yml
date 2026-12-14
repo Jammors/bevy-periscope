@@ -51,7 +51,7 @@ jobs:
             exit 0
           fi
           code=$(git diff --name-only "$base" HEAD |
-            grep -Ev '\.md$|^LICENSE-|^\.github/dependabot\.yml$' || true)
+            grep -Ev '\.md$|^LICENSE-|^\.github/dependabot\.yml$|^\.github/ISSUE_TEMPLATE/' || true)
           echo "Changed files that jobs read:"
           echo "${code:-(none)}"
           echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

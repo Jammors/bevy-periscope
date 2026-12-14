@@ -31,7 +31,7 @@ Work on a branch and open a draft pull request. Commit subjects are plain impera
 
 Periscope has to work with any Bevy app, so code in `web/src` finds everything from the registry and BRP, and never depends on the fixture's types or names. Only the tests and benchmarks may. UI is built from [shadcn](https://ui.shadcn.com) components in `web/src/components/ui/` wherever one fits.
 
-CI runs lint, unit tests, build and the browser tests on pull requests that are ready for review, and on pushes to `main`. A change that only touches Markdown, the licences or the Dependabot config skips them.
+CI runs lint, unit tests, build and the browser tests on pull requests that are ready for review, and on pushes to `main`. A change that only touches Markdown, the licences, the Dependabot config or the issue templates skips them.
 
 If a change is one a user would notice, add a line for it under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md), starting the section if there isn't one. Dependency updates only need a line when they change what Periscope does or which Bevy versions it works with.
 
