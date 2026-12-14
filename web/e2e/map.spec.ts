@@ -397,7 +397,7 @@ async function emptyWorld(page: Page) {
     }
     await route.fulfill({
       json: { jsonrpc: '2.0', id: 1, result: [] },
-      headers: { 'Access-Control-Allow-Origin': 'http://localhost:5173' },
+      headers: { 'Access-Control-Allow-Origin': 'http://localhost:15700' },
     })
   })
 }

@@ -49,7 +49,7 @@ Three scripts in `web/bench/` measure how long views take to load and how long t
 
 ```sh
 bun bench/loaders.ts   # each view's requests, called from Bun
-bun bench/views.ts     # each view opened in Chromium, which needs Periscope on localhost:5173
+bun bench/views.ts     # each view opened in Chromium, which needs Periscope on localhost:15700
 bun bench/trace.ts     # one view in Chromium: its requests over time and the browser's long tasks
 ```
 

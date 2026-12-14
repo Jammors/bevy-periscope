@@ -12,11 +12,11 @@ A browser-based inspector for running Bevy apps. It talks to them over the Bevy 
 
 ## Commands
 From `web/`:
-- `bun run dev`: dev server at http://localhost:5173
+- `bun run dev`: dev server at http://localhost:15700
 - `bun run test`: unit tests (`bun test src`). One file: `bun test src/schema/tree.test.ts`. By name: `bun test src -t 'fills structs'`.
 - `bun run test:e2e`: Playwright. It starts its own dev server and fixture on 15702, so **stop any running fixture first**. Globe tests run last and alone, because WebGL without a GPU is CPU-heavy. One spec: `bunx playwright test e2e/query.spec.ts`. The first run needs `bunx playwright install chromium`. `reuseExistingServer` is only on when `CI` is set, so `CI=1 bunx playwright test …` runs against a fixture that's already running. Tests change the fixture's state (renames, resets, added items), so a second run against the same fixture can fail; judge a failure on a fresh one.
 - `bun run lint` (oxlint) and `bun run build` (`tsc -b && vite build`)
-- `bun bench/loaders.ts` and `bun bench/views.ts`: benchmarks of how long each view takes to load and how long it pauses the app, at several world sizes. They start their own fixture on 15710 (build it first with `cargo build` in `fixture/`). `views.ts` drives Chromium against `localhost:5173`; run it on `bun run preview` after a build, since dev mode runs each load twice. `bun bench/trace.ts` shows one view's requests over time and the browser's long tasks, with `--profile` for a CPU profile. Results go in `web/bench/results/`, which git ignores. Measure before and after a performance change.
+- `bun bench/loaders.ts` and `bun bench/views.ts`: benchmarks of how long each view takes to load and how long it pauses the app, at several world sizes. They start their own fixture on 15710 (build it first with `cargo build` in `fixture/`). `views.ts` drives Chromium against `localhost:15700`; run it on `bun run preview` after a build, since dev mode runs each load twice. `bun bench/trace.ts` shows one view's requests over time and the browser's long tasks, with `--profile` for a CPU profile. Results go in `web/bench/results/`, which git ignores. Measure before and after a performance change.
 
 From `fixture/`: `cargo run -- [entity_count] [port]`. The defaults are 100 entities on port 15702.
 

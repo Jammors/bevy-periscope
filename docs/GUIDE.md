@@ -182,7 +182,7 @@ llama-server -m your-model.gguf --jinja --port 8080
 
 ```sh
 vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
-  --allowed-origins '["http://localhost:5173"]'
+  --allowed-origins '["http://localhost:15700"]'
 ```
 
 Then open Ask and set the server address: `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. If you leave the model blank, Periscope uses the first model the server lists.

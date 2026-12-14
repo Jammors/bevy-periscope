@@ -4,7 +4,7 @@ const ci = Boolean(process.env.CI)
 
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: 'http://localhost:5173' },
+  use: { baseURL: 'http://localhost:15700' },
   projects: [
     { name: 'app', testIgnore: /globe\.spec/, grepInvert: /@alone/ },
     {
@@ -31,7 +31,7 @@ export default defineConfig({
     },
   ],
   webServer: [
-    { command: 'bun run dev', url: 'http://localhost:5173', reuseExistingServer: true },
+    { command: 'bun run dev', url: 'http://localhost:15700', reuseExistingServer: true },
     {
       command: 'cargo run --manifest-path ../fixture/Cargo.toml',
       port: 15702,

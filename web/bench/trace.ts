@@ -3,7 +3,7 @@
 // tasks, and the app's longest frame. With --profile, it also saves a CPU profile of the page
 // that Chrome DevTools can open (Performance panel, "Load profile").
 //
-// Needs Periscope served at http://localhost:5173, since the fixture only allows that origin:
+// Needs Periscope served at http://localhost:15700, since the fixture only allows that origin:
 // `bun run preview` after a build for production timings.
 //
 // From web/: bun bench/trace.ts [size] [--view '#/entities'] [--legend] [--runs 2] [--profile out.cpuprofile] [--gpu]
@@ -19,7 +19,7 @@ const option = (name: string) => {
 }
 const size = Number(args.find((arg, i) => /^\d+$/.test(arg) && !args[i - 1]?.startsWith('--')) ?? 50_000)
 const hash = option('view') ?? '#/visualize?mode=spatial'
-const base = 'http://localhost:5173'
+const base = 'http://localhost:15700'
 const runs = Number(option('runs') ?? 2)
 const profile = option('profile')
 const legend = args.includes('--legend')
