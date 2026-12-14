@@ -33,7 +33,22 @@ Periscope has to work with any Bevy app, so code in `web/src` finds everything f
 
 CI runs lint, unit tests, build and the browser tests on pull requests that are ready for review, and on pushes to `main`. A change that only touches Markdown, the licences or the Dependabot config skips them.
 
-If a change is one a user would notice, add a line for it under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md), starting the section if there isn't one. Dependency updates only need a line when they change what Periscope does or which Bevy versions it works with. When a version is released, the section takes the version number and date, and becomes the GitHub release's notes.
+If a change is one a user would notice, add a line for it under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md), starting the section if there isn't one. Dependency updates only need a line when they change what Periscope does or which Bevy versions it works with.
+
+## Releasing
+
+Versions follow [semver](https://semver.org). Before 1.0, a change that makes users do something, such as changing their CORS header, raises the minor version (0.1 to 0.2). Anything else raises the patch version.
+
+1. On a branch, rename `## Unreleased` in CHANGELOG.md to the version and date, such as `## 0.2.0 (2026-12-14)`, and add the Bevy version it's tested against below it.
+2. Set the same version in `web/package.json` and `fixture/Cargo.toml`, then run `cargo check` in `fixture/` so `Cargo.lock` follows.
+3. Commit as "Set the version to 0.2.0", and merge the pull request once CI passes.
+4. On `main`, tag the merge and publish the release, with that changelog section as its notes:
+
+   ```sh
+   git tag v0.2.0 && git push origin v0.2.0
+   gh release create v0.2.0 --title v0.2.0 --verify-tag \
+     --notes "$(awk '/^## 0.2.0/{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md)"
+   ```
 
 ## Bevy versions
 
