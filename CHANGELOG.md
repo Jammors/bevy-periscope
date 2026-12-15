@@ -2,6 +2,12 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## 0.2.1 (2026-12-15)
+
+Tested against Bevy 0.20.
+
+- Searching entities while the list is still loading no longer says that no names match before the list has arrived.
+
 ## 0.2.0 (2026-12-14)
 
 Tested against Bevy 0.20.
