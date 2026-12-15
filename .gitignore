@@ -6,3 +6,21 @@ target/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+
+# Tool settings that can hold personal paths or tokens.
+.claude/settings.local.json
+.mcp.json
+.npmrc
+.netrc
+
+# Local data and network captures.
+*.sqlite
+*.db
+*.dump
+*.har
