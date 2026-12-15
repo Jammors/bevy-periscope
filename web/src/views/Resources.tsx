@@ -6,6 +6,7 @@ import {
   insertResource,
   longestNameChars,
   readResource,
+  readResourceValues,
   removeResource,
   type Connection,
 } from '@/brp/world'
@@ -43,6 +44,10 @@ import {
   shortName,
 } from '@/schema/registry'
 import { LoadingText } from '@/components/Loading'
+import { LiveToggle } from '@/components/LiveToggle'
+import { useChangeCounts } from '@/lib/recentChanges'
+import { LIVE_MS } from '@/lib/useLive'
+import { changeClass } from '@/lib/useValueChange'
 
 type ResourceRow = { typePath: string; name: string; readable: boolean }
 
@@ -56,6 +61,8 @@ type CrateRowsProps = {
   selected: string | undefined
   onSelect: (typePath: string) => void
   rowProps: RowProps
+  /** How many times each resource has changed while live, which lights up its row. */
+  changes: Map<string, number>
 }
 
 /** The key for a crate's heading row. Type paths never contain a space, so it can't match one. */
@@ -64,7 +71,7 @@ function crateKey(crate: string) {
 }
 
 /** A crate's heading row, then its resources if it's open. */
-function CrateRows({ group, open, onToggle, search, selected, onSelect, rowProps }: CrateRowsProps) {
+function CrateRows({ group, open, onToggle, search, selected, onSelect, rowProps, changes }: CrateRowsProps) {
   return (
     <>
       <TableRow {...rowProps(crateKey(group.crate))} aria-expanded={open} className="cursor-pointer" onClick={onToggle}>
@@ -82,7 +89,7 @@ function CrateRows({ group, open, onToggle, search, selected, onSelect, rowProps
             key={resource.typePath}
             {...rowProps(resource.typePath)}
             data-state={resource.typePath === selected ? 'selected' : undefined}
-            className="cursor-pointer"
+            className={cn('cursor-pointer', changeClass(changes.get(resource.typePath) ?? 0))}
             onClick={() => onSelect(resource.typePath)}
           >
             <TableCell className="truncate pl-8" title={resource.typePath}>
@@ -222,6 +229,16 @@ export function Resources({ connection, active }: { connection: Connection; acti
   // their crate, by about five characters.
   const nameChars = useMemo(() => longestNameChars(sorted.map(({ name }) => name)) + 5, [sorted])
   const visible = sorted.filter((resource) => matchesName(registry, resource.typePath, search))
+  // Live, every readable resource is read again each second, in one query, to light up the
+  // rows whose values changed. BRP can't say what changed, so reads are compared.
+  const [live, setLive] = useState(true)
+  const readable = useMemo(() => sorted.filter((resource) => resource.readable).map(({ typePath }) => typePath), [sorted])
+  const changesRunning = active && live && readable.length > 0
+  const changes = useChangeCounts({
+    read: () => readResourceValues(client, readable),
+    running: changesRunning,
+    intervalMs: LIVE_MS,
+  })
   const groups = groupByCrate(registry, visible)
 
   /** Engine crates start collapsed, and a search opens any crate with a match. */
@@ -378,6 +395,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
             <Button variant="outline" size="sm" onClick={resources.reload}>
               Refresh
             </Button>
+            <LiveToggle live={live} running={changesRunning} onChange={setLive} />
           </div>
         </>
       }
@@ -464,6 +482,7 @@ export function Resources({ connection, active }: { connection: Connection; acti
               selected={selected}
               onSelect={select}
               rowProps={rowProps}
+              changes={changes}
             />
           ))}
           {resources.data !== undefined && visible.length === 0 && (

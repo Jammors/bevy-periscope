@@ -200,6 +200,47 @@ export async function inspectEntity(client: BrpClient, entity: EntityId): Promis
   return client.call<EntityDetails>('world.get_components', { entity, components })
 }
 
+/**
+ * The values of some resources, by type path. Recent Bevy keeps each resource on its own
+ * entity, so one query reads them all. Older apps are read one resource at a time.
+ */
+export async function readResourceValues(client: BrpClient, typePaths: string[]) {
+  const values = new Map<string, unknown>()
+  if (typePaths.length === 0) return values
+  try {
+    const rows = await client.call<QueryRow[]>('world.query', {
+      data: { option: typePaths },
+      filter: { with: [IS_RESOURCE] },
+    })
+    for (const { components } of rows) {
+      for (const [typePath, value] of Object.entries(components)) {
+        values.set(typePath, value)
+      }
+    }
+  } catch {
+    const results = await client.callAll<{ value: unknown }>(
+      'world.get_resources',
+      typePaths.map((resource) => ({ resource })),
+    )
+    results.forEach((result, i) => result.ok && values.set(typePaths[i], result.value.value))
+  }
+  return values
+}
+
+/**
+ * The values of some entities' components, by entity, for a page of rows. Each entity is
+ * asked for every readable component type, and leaves out the ones it doesn't have.
+ */
+export async function readEntityValues(client: BrpClient, entities: EntityId[], componentTypes: string[]) {
+  const results = await client.callAll<EntityDetails>(
+    'world.get_components',
+    entities.map((entity) => ({ entity, components: componentTypes, strict: false })),
+  )
+  const values = new Map<string, unknown>()
+  results.forEach((result, i) => result.ok && values.set(String(entities[i]), result.value.components))
+  return values
+}
+
 /** `world.list_resources` reports registered types, so this sorts out which exist. */
 export async function loadResources(client: BrpClient) {
   const typePaths = await client.call<string[]>('world.list_resources')

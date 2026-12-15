@@ -10,9 +10,14 @@ import {
   despawnEntity,
   inspectEntity,
   parseEntityLabel,
+  readEntityValues,
   spawnEntity,
   type Connection,
 } from '@/brp/world'
+import { useChangeCounts } from '@/lib/recentChanges'
+import { changeClass } from '@/lib/useValueChange'
+import { canSerialize, componentTypes } from '@/schema/registry'
+import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/ConfirmButton'
 import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
@@ -122,6 +127,18 @@ export function Entities({ connection, active }: { connection: Connection; activ
     }
   }
   const { rows, page, pageCount } = paginate(matches, requestedPage)
+  // While Live is on, the entities on this page are read again each tick to light up the rows
+  // whose components changed. Only this page: comparing the whole world would mean reading
+  // every value of every entity each second. BRP can't say what changed, so reads are compared.
+  const readableTypes = useMemo(
+    () => componentTypes(registry).filter(({ typePath }) => canSerialize(registry, typePath)).map(({ typePath }) => typePath),
+    [registry],
+  )
+  const changes = useChangeCounts({
+    read: () => readEntityValues(client, rows.map(({ id }) => id), readableTypes),
+    running: active && live.intervalMs > 0 && rows.length > 0,
+    intervalMs: live.intervalMs,
+  })
   const { toggle } = useWatchList()
   const copy = useCopy()
   const toast = useToast()
@@ -347,7 +364,7 @@ export function Entities({ connection, active }: { connection: Connection; activ
               key={String(id)}
               {...rowProps(String(id))}
               data-state={id === selected ? 'selected' : undefined}
-              className="cursor-pointer"
+              className={cn('cursor-pointer', changeClass(changes.get(String(id)) ?? 0))}
               onClick={() => open(id)}
             >
               <TableCell className="font-mono text-xs">{entityLabel(id)}</TableCell>

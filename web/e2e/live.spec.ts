@@ -172,3 +172,29 @@ test('shows components added and removed outside Periscope', { tag: '@alone' }, 
     await brp('world.despawn_entity', { entity })
   }
 })
+
+const changedRows = (page: Page) => page.locator('tbody tr').and(page.locator('.ps-changed, .ps-changed-again'))
+
+test('lights up resources whose values change', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const clock = page.getByRole('row', { name: /GameClock/ })
+  await expect(clock).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(clock).toHaveClass(/ps-changed/)
+
+  await page.getByRole('button', { name: 'Live' }).click()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('lights up the entities on the page whose components change, while Live is on', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await expect(page.getByText(/^\d+ entities in \d+ms$/)).toBeVisible()
+  const live = page.getByRole('button', { name: 'Live' })
+  await expect(live).toHaveAttribute('aria-pressed', 'false')
+  // Nothing reads the page again while Live is off, so nothing lights up.
+  await page.waitForTimeout(2500)
+  await expect(changedRows(page)).toHaveCount(0)
+
+  await live.click()
+  await expect.poll(() => changedRows(page).count()).toBeGreaterThan(0)
+})
