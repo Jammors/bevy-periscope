@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrpError, type BrpClient } from '@/brp/client'
 import { OBSERVE_EVENTS } from '@/brp/events'
+import { stringifyJson } from '@/brp/json'
 
 /** Events can fire every frame, so the log redraws at this pace instead. */
 const FLUSH_MS = 100
@@ -13,6 +14,20 @@ export const MAX_EVENTS = 1000
  * when the next one starts. A batch this soon after starting is taken to be those.
  */
 const BACKLOG_MS = 500
+
+/**
+ * Logged events as JSON, oldest first as they arrived, each with its type path, the time
+ * Periscope received it, and whether Bevy kept it from before the watch.
+ */
+export function eventsToJson(events: LoggedEvent[]) {
+  const exported = events.toReversed().map(({ typePath, receivedAt, kept, value }) => ({
+    type: typePath,
+    receivedAt: new Date(receivedAt).toISOString(),
+    ...(kept && { kept }),
+    value,
+  }))
+  return stringifyJson(exported, 2)
+}
 
 export type LoggedEvent = {
   id: number

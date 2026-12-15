@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { choose } from './choose'
 
@@ -163,3 +164,21 @@ test('takes a target set in the JSON over a name that matched nothing', async ({
   await expect.poll(() => signalLog(page)).toMatch(/on_damaged saw Damaged: \d+v\d+ hit for 7/)
 })
 
+
+test('exports the events shown as JSON', async ({ page }) => {
+  await page.getByRole('checkbox', { name: 'Heartbeat' }).click()
+  await expect(log(page).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText('PAUSED', { exact: true })).toBeVisible()
+  const shown = await log(page).count()
+
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export', exact: true }).click(),
+  ])
+  expect(file.suggestedFilename()).toMatch(/^periscope-events-.*\.json$/)
+  const events = JSON.parse(await readFile((await file.path())!, 'utf8'))
+  expect(events).toHaveLength(shown)
+  expect(events[0]).toMatchObject({ type: 'periscope_fixture::Heartbeat', value: { tick: expect.any(Number) } })
+  expect(Date.parse(events[0].receivedAt)).not.toBeNaN()
+})
