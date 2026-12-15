@@ -3,6 +3,7 @@ import {
   Bookmark,
   Box,
   ClipboardPaste,
+  Code,
   Boxes,
   Crosshair,
   Database,
@@ -46,9 +47,11 @@ import { type Tab, TABS, useRoute } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
 import { setTheme, useTheme } from '@/lib/theme'
 import { useToast } from '@/lib/toast'
+import { useCopyText } from '@/lib/useCopy'
 import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
-import { encodeQuery, entitiesWith } from '@/query/model'
+import { decodeQuery, encodeQuery, entitiesWith } from '@/query/model'
+import { toRust } from '@/query/rust'
 import { canSerialize, componentTypes, shortName } from '@/schema/registry'
 import { ROLE_LABELS, typeRows } from '@/schema/typeInfo'
 import { MODES } from '@/views/map/VisualizeView'
@@ -178,6 +181,8 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
   const { client, registry, methods } = connection
   const { route, go } = useRoute()
   const entityParams = route.params.entities
+  const openQuery = route.params.query?.q
+  const copyText = useCopyText()
   const saved = useSavedQueries()
   const theme = useTheme()
   const notifyChange = useNotifyWorldChange()
@@ -267,6 +272,18 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
         },
       })
     }
+    // The query open on the Query tab, even from another tab.
+    const query = openQuery === undefined ? undefined : decodeQuery(openQuery)
+    if (query) {
+      list.push({
+        id: 'query-rust',
+        group: 'Actions',
+        label: 'Copy the query as Rust',
+        detail: 'The Bevy Query type for the open query',
+        icon: Code,
+        run: () => copyText('the query as Rust', toRust(query, registry)),
+      })
+    }
     // Whichever the Entities tab isn't showing, keeping the entity it has open.
     const { bevy, ...others } = entityParams ?? {}
     list.push(
@@ -347,7 +364,7 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
       })
     }
     return list
-  }, [saved.items, methods, connection, client, registry, entities, resources, components, types, theme, entityParams, go, notifyChange, toast, onShowShortcuts, onAsk, onDisconnect])
+  }, [saved.items, methods, connection, client, registry, entities, resources, components, types, theme, entityParams, openQuery, copyText, go, notifyChange, toast, onShowShortcuts, onAsk, onDisconnect])
 
   const groups = useMemo(() => groupResults(items, search), [items, search])
   const flat = groups.flatMap((group) => group.items)
