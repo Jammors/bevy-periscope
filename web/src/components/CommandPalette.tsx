@@ -381,7 +381,8 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
     }
   }
 
-  let index = 0
+  // Where each group starts in `flat`, so every option knows its position for the arrow keys.
+  const starts = groups.map((_, g) => groups.slice(0, g).reduce((sum, { items: before }) => sum + before.length, 0))
   return (
     <>
       <div className="flex items-center gap-3 border-b px-4">
@@ -406,13 +407,13 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
       </div>
 
       <div id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-2">
-        {groups.map(({ group, items: groupItems }) => (
+        {groups.map(({ group, items: groupItems }, g) => (
           <div key={group} role="group" aria-label={group} className="pb-1">
             <p className="px-2.5 pt-2.5 pb-1.5 font-mono text-[11px] tracking-[0.08em] text-text-tertiary uppercase">
               {group}
             </p>
-            {groupItems.map((item) => {
-              const position = index++
+            {groupItems.map((item, i) => {
+              const position = starts[g] + i
               const selected = position === current
               const Icon = item.icon
               return (
