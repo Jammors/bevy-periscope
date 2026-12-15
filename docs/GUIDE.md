@@ -32,7 +32,9 @@ Home shows your app at a glance: how many entities have each of your components,
 
 Browse, search and sort entities and resources. Your own entities are listed separately from the ones Bevy uses for resources, systems and observers.
 
-The inspector follows the selected entity or resource live. When the app changes a value, the value is highlighted. When it adds or removes a component, the component appears or disappears. Turn on **Live** to keep the entity list itself up to date.
+The inspector follows the selected entity or resource live. When the app changes a value, the value is highlighted. When it adds or removes a component, the component appears or disappears. Turn on **Live** to keep the entity list itself up to date. While it's on, rows on the page whose components change light up, the same way changed values do in the inspector. Only the page you're looking at is checked, since checking every entity would mean reading every value in the world each second.
+
+On Resources, rows light up when a resource's value changes. **Live** is on by default there, and reads every readable resource once a second in one request. Turn it off to stop.
 
 ## Query
 

@@ -2,6 +2,10 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## Unreleased
+
+- **Rows light up when they change:** on Resources, and on the page of Entities you're looking at while **Live** is on.
+
 ## 0.2.1 (2026-12-15)
 
 Tested against Bevy 0.20.
