@@ -254,3 +254,29 @@ test('exports every match, not just the page shown', async ({ page }) => {
   expect(json[0].components['periscope_fixture::Health']).toHaveProperty('current')
   expect(json.filter((row: { has: Record<string, boolean> }) => row.has['periscope_fixture::Boss'])).toHaveLength(2)
 })
+
+test('totals the columns over every match', async ({ page }) => {
+  await add(page, 'Columns', 'Health')
+  await add(page, 'Columns', 'Faction')
+  await add(page, 'With', 'Health')
+  await run(page)
+  await expect(page.getByText(/^100 matches/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Totals' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Totals for 100 matches')).toBeVisible()
+  await expect(dialog.getByText('Health.current', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/^min [\d.,-]+ · max [\d.,-]+ · average [\d.,-]+$/).first()).toBeVisible()
+  const faction = dialog.getByRole('list', { name: 'Faction values' })
+  await expect(faction.getByText(/^Allies \d+$/)).toBeVisible()
+  await expect(faction.getByText(/^Axis \d+$/)).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
+test('asks for a column before it can total anything', async ({ page }) => {
+  await add(page, 'With', 'Health')
+  await run(page)
+  await expect(page.getByRole('button', { name: 'Totals' })).toBeDisabled()
+})

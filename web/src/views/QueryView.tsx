@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
-import { Bookmark, Download, X } from 'lucide-react'
+import { Bookmark, Download, Sigma, X } from 'lucide-react'
 import {
   despawnEntity,
   entityLabel,
@@ -30,6 +30,8 @@ import { useCopy } from '@/lib/useCopy'
 import { useToast } from '@/lib/toast'
 import { download, exportFileName, type ExportFormat, toCsv, toJson } from '@/query/export'
 import { byName, listMatches } from '@/query/run'
+import { totals } from '@/query/totals'
+import { TotalsDialog, type TotalsState } from '@/components/TotalsDialog'
 import { LIVE_MS } from '@/lib/useLive'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
@@ -132,6 +134,30 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const copy = useCopy()
   const toast = useToast()
   const [exporting, setExporting] = useState(false)
+  const [totalsState, setTotalsState] = useState<TotalsState>()
+  // Bumped on each opening, so a slow read from an earlier one can't land in a later one.
+  const totalsRun = useRef(0)
+
+  /** Totals every match, not just this page, once, like an export. */
+  async function showTotals() {
+    if (!query) {
+      return
+    }
+    const run = ++totalsRun.current
+    setTotalsState({ status: 'loading' })
+    try {
+      const { rows } = await listMatches(client, query, true)
+      if (run === totalsRun.current) {
+        // Name is on nearly every entity, and its values are all different, so it says nothing.
+        const totalled = { ...query, columns: query.columns.filter((typePath) => typePath !== NAME_COMPONENT) }
+        setTotalsState({ status: 'ready', matches: rows.length, totals: totals(rows, totalled, registry) })
+      }
+    } catch (error) {
+      if (run === totalsRun.current) {
+        setTotalsState({ status: 'failed', message: `Couldn't read the matches: ${error instanceof Error ? error.message : String(error)}` })
+      }
+    }
+  }
 
   /** Downloads every match, not just this page, with every column, in the order shown. */
   async function exportResults(format: ExportFormat) {
@@ -375,6 +401,13 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   </Hint>
                 ))}
               </div>
+              {/* Every match, like an export, so it stalls the app once while it runs. */}
+              <Hint text={columns.length > 0 ? `Total the columns over all ${results.total} matches` : 'Add a column to total its fields'}>
+                <Button variant="outline" size="sm" disabled={columns.length === 0} onClick={showTotals}>
+                  <Sigma aria-hidden />
+                  Totals
+                </Button>
+              </Hint>
               <LiveToggle live={live} running={active} onChange={setLive} />
             </>
           }
@@ -493,6 +526,15 @@ export function QueryView({ connection, active }: QueryViewProps) {
             setSelected(undefined)
           }
           notifyChange(ANY_TYPE)
+        }}
+      />
+      <TotalsDialog
+        state={totalsState}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            totalsRun.current++
+            setTotalsState(undefined)
+          }
         }}
       />
     </div>
