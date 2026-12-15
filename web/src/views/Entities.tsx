@@ -367,7 +367,8 @@ export function Entities({ connection, active }: { connection: Connection; activ
               </TableCell>
             </TableRow>
           ))}
-          {needle && matches.length === 0 && (
+          {/* Only once the whole list is in, since a partial one may not have reached the match yet. */}
+          {needle && entities.data?.complete && matches.length === 0 && (
             <TableRow>
               <TableCell colSpan={3} className="text-text-secondary">
                 No entity names contain “{search.trim()}”.

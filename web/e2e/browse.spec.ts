@@ -242,6 +242,24 @@ test('searches entities by name as you type', async ({ page }) => {
   await expect(search).toHaveValue('')
 })
 
+test('waits for the whole list before saying no name matches', async ({ page }) => {
+  // Holds back the entity list until the search is typed.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('http://127.0.0.1:15702/**', async (route) => {
+    if (route.request().postDataJSON()?.method === 'world.query') await held
+    await route.fallback()
+  })
+  await page.reload()
+
+  await page.getByRole('searchbox', { name: 'Search entities by name' }).fill('Mess Hall')
+  await expect(page.getByText('Listing entities…')).toBeVisible()
+  await expect(page.getByText(/^No entity names contain/)).toHaveCount(0)
+  release()
+  await expect(page.getByRole('row', { name: /^\d+v\d+ Mess Hall/ })).toBeVisible()
+  await expect(page.getByText(/^No entity names contain/)).toHaveCount(0)
+})
+
 test('sorts entities by name', async ({ page }) => {
   const sort = page.getByRole('button', { name: 'Sort by name' })
   const header = page.getByRole('columnheader', { name: 'Sort by name' })
