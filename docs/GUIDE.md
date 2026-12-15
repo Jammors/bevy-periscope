@@ -38,6 +38,8 @@ The inspector follows the selected entity or resource live. When the app changes
 
 Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. Saved queries are kept per app, and you can export every match as JSON or CSV.
 
+**Totals** reads every match once and sums up the fields of each column: the minimum, maximum and average of numbers, and how many matches have each value of an enum, a yes or no, or text, most common first. It looks up to three structs deep and leaves out lists and maps. Like an export, it reads every match, so on a big world the app pauses once while it runs. The totals don't update live; open them again for fresh ones.
+
 ## Editing
 
 - Every value you can change sits in a box. Click it, or anywhere on its row, to change it where it stands. Enter or clicking away saves it, and Escape puts it back. Each value saves on its own. Whatever you save, from a typed value to a checkbox or a removed list item, shows straight away, without waiting for your app to read it back. While you edit a value or a map key, it holds still even if your app keeps changing it, and if you save without changing anything, nothing is written.

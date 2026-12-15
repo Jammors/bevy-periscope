@@ -2,6 +2,10 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## Unreleased
+
+- **Totals on Query:** the minimum, maximum and average of each number in the columns, and how often each value of an enum, a yes or no, or text appears, over every match.
+
 ## 0.2.1 (2026-12-15)
 
 Tested against Bevy 0.20.
