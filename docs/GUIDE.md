@@ -38,7 +38,7 @@ On Resources, rows light up when a resource's value changes. **Live** is on by d
 
 ## Query
 
-Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. Saved queries are kept per app, and you can export every match as JSON or CSV.
+Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. While **Live** is on, rows whose values change light up. Saved queries are kept per app, and you can export every match as JSON or CSV.
 
 ## Editing
 

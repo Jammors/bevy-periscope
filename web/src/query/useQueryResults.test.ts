@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { failedState, type QueryResults, retryDelay } from './useQueryResults'
+import { EMPTY_QUERY } from './model'
 
 const timeout = new DOMException('The operation timed out.', 'TimeoutError')
-const results: QueryResults = { rows: [], total: 0, page: 0, pageCount: 1, durationMs: 5, idChars: 3, nameChars: 28, pollDelayMs: 1000 }
+const results: QueryResults = { query: EMPTY_QUERY, rows: [], total: 0, page: 0, pageCount: 1, durationMs: 5, idChars: 3, nameChars: 28, pollDelayMs: 1000 }
 
 describe('a live query after a timeout', () => {
   test('runs again, rather than stopping for good', () => {

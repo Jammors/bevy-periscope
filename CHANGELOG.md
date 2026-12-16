@@ -4,7 +4,7 @@ Changes to Periscope that you'd notice as a user, newest first. Each version lis
 
 ## Unreleased
 
-- **Rows light up when they change:** on Resources, and on the page of Entities you're looking at while **Live** is on.
+- **Rows light up when they change:** on Resources, and on the page of Entities or Query results you're looking at while **Live** is on.
 
 ## 0.2.1 (2026-12-15)
 

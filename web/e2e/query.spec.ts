@@ -254,3 +254,17 @@ test('exports every match, not just the page shown', async ({ page }) => {
   expect(json[0].components['periscope_fixture::Health']).toHaveProperty('current')
   expect(json.filter((row: { has: Record<string, boolean> }) => row.has['periscope_fixture::Boss'])).toHaveLength(2)
 })
+
+test('lights up rows whose values change, while Live is on', async ({ page }) => {
+  await add(page, 'Columns', 'Position')
+  await add(page, 'With', 'Boss')
+  await run(page)
+  const changed = page.locator('tbody tr').and(page.locator('.ps-changed, .ps-changed-again'))
+  await expect(page.getByRole('cell', { name: /^x -?[\d.]+ · y / }).first()).toBeVisible()
+  // Only live refreshes are compared, so nothing lights up while Live is off.
+  await page.waitForTimeout(2500)
+  await expect(changed).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Live' }).click()
+  await expect.poll(() => changed.count()).toBeGreaterThan(0)
+})

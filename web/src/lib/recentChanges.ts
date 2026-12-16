@@ -80,3 +80,28 @@ export function useChangeCounts({ read, running, intervalMs }: Options) {
 
   return counts
 }
+
+/**
+ * Counts how many times each key's value has changed across reads made elsewhere, such as a
+ * live query's results. Only reads made while `running` are compared, and a new `scope`, such
+ * as a different query, starts the comparison again.
+ */
+export function useChangesBetweenReads(values: Map<string, unknown> | undefined, running: boolean, scope: string) {
+  const [counts, setCounts] = useState<Map<string, number>>(new Map())
+  const previous = useRef<{ scope: string; prints: Fingerprints }>(undefined)
+
+  useEffect(() => {
+    if (!running || !values) {
+      previous.current = undefined
+      return
+    }
+    const prints = fingerprints(values)
+    const changed = previous.current?.scope === scope ? changedKeys(previous.current.prints, prints) : []
+    previous.current = { scope, prints }
+    if (changed.length > 0) {
+      setCounts((current) => countChanges(current, changed))
+    }
+  }, [values, running, scope])
+
+  return counts
+}
