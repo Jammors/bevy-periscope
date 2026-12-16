@@ -266,5 +266,6 @@ test('lights up rows whose values change, while Live is on', async ({ page }) =>
   await expect(changed).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Live' }).click()
-  await expect.poll(() => changed.count()).toBeGreaterThan(0)
+  // Two refreshes have to finish before anything can light up, and CI's are slower.
+  await expect.poll(() => changed.count(), { timeout: 15_000 }).toBeGreaterThan(0)
 })

@@ -454,12 +454,15 @@ test('d asks before removing a resource, and n or y answer', async ({ page }) =>
   await page.keyboard.press('d')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Remove Weather?')
+  // y and n only answer once focus is in the dialog, which can trail its showing on a slow machine.
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('n')
   await expect(dialog).toHaveCount(0)
   await expect(row).toBeVisible()
 
   await row.focus()
   await page.keyboard.press('d')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('y')
   await expect(row).toHaveCount(0)
 })

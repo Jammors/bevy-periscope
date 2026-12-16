@@ -196,5 +196,6 @@ test('lights up the entities on the page whose components change, while Live is 
   await expect(changedRows(page)).toHaveCount(0)
 
   await live.click()
-  await expect.poll(() => changedRows(page).count()).toBeGreaterThan(0)
+  // Two reads have to finish before anything can light up, and CI's are slower.
+  await expect.poll(() => changedRows(page).count(), { timeout: 15_000 }).toBeGreaterThan(0)
 })
