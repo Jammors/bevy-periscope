@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { stringifyJson } from '@/brp/json'
 import { useToast } from '@/lib/toast'
 
@@ -17,4 +18,21 @@ export function useCopy() {
       })
     }
   }
+}
+
+/** Copies text as it is, such as code, and says what was copied. */
+export function useCopyText() {
+  const toast = useToast()
+  // Stable, so lists built from it, like the palette's, needn't rebuild.
+  return useCallback(
+    async (name: string, text: string) => {
+      try {
+        await navigator.clipboard.writeText(text)
+        toast(`Copied ${name}`)
+      } catch (error) {
+        toast(`Couldn't copy ${name}: ${error instanceof Error ? error.message : String(error)}`, { error: true })
+      }
+    },
+    [toast],
+  )
 }

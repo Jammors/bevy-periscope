@@ -38,6 +38,8 @@ The inspector follows the selected entity or resource live. When the app changes
 
 Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. Saved queries are kept per app, and you can export every match as JSON or CSV.
 
+**Rust** copies the Bevy `Query` type that matches the same entities, such as `Query<(Entity, &Health), Without<Boss>>`, to paste into a system. A column you show without requiring it becomes `Option<&T>`, since the query also matches entities without it, and **Has** becomes `Has<T>`. Value filters and sorting can't be part of the type, so they follow as comments. **Copy the query as Rust** in the search (`Ctrl K`) does the same from any tab.
+
 **Totals** reads every match once and sums up the fields of each column: the minimum, maximum and average of numbers, and how many matches have each value of an enum, a yes or no, or text, most common first. It looks up to three structs deep and leaves out lists and maps. Like an export, it reads every match, so on a big world the app pauses once while it runs. The totals don't update live; open them again for fresh ones.
 
 ## Editing
@@ -109,7 +111,7 @@ By default the Globe draws country outlines that ship with Periscope, so it work
 
 ## Events
 
-The Events tab shows events (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, and open any event to see its full value. The types you're watching are kept in the link. You can also trigger any event type, starting from a value Periscope fills in from the type's schema. The form stays filled in so you can trigger it again.
+The Events tab shows events (`derive(Event)`), which observers see as they're triggered. Watch up to three event types at once, and each event appears in a live log as it fires, with its value. You can pause the log, search it, open any event to see its full value, and export the events shown as JSON, oldest first. The types you're watching are kept in the link. You can also trigger any event type, starting from a value Periscope fills in from the type's schema. The form stays filled in so you can trigger it again.
 
 Periscope can only see event types registered with `#[reflect(Event)]`. See [Known limitations](#known-limitations) for what Bevy does with the events it keeps for Periscope.
 

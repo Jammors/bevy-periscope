@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
-import { Bookmark, Download, Sigma, X } from 'lucide-react'
+import { Bookmark, Code, Download, Sigma, X } from 'lucide-react'
 import {
   despawnEntity,
   entityLabel,
@@ -26,10 +26,11 @@ import { decodeQuery, encodeQuery, type Query } from '@/query/model'
 import { despawnPrompt } from '@/lib/prompts'
 import { useRouteParam } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
-import { useCopy } from '@/lib/useCopy'
+import { useCopy, useCopyText } from '@/lib/useCopy'
 import { useToast } from '@/lib/toast'
 import { download, exportFileName, type ExportFormat, toCsv, toJson } from '@/query/export'
 import { byName, listMatches } from '@/query/run'
+import { toRust } from '@/query/rust'
 import { totals } from '@/query/totals'
 import { TotalsDialog, type TotalsState } from '@/components/TotalsDialog'
 import { LIVE_MS } from '@/lib/useLive'
@@ -132,6 +133,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const saved = useSavedQueries()
   const savedName = query && saved.nameOf(query)
   const copy = useCopy()
+  const copyText = useCopyText()
   const toast = useToast()
   const [exporting, setExporting] = useState(false)
   const [totalsState, setTotalsState] = useState<TotalsState>()
@@ -401,6 +403,17 @@ export function QueryView({ connection, active }: QueryViewProps) {
                   </Hint>
                 ))}
               </div>
+              <Hint text="Copy the matching Bevy Query type">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="Copy as Rust"
+                  onClick={() => copyText('the query as Rust', toRust(query, registry))}
+                >
+                  <Code aria-hidden />
+                  Rust
+                </Button>
+              </Hint>
               {/* Every match, like an export, so it stalls the app once while it runs. */}
               <Hint text={columns.length > 0 ? `Total the columns over all ${results.total} matches` : 'Add a column to total its fields'}>
                 <Button variant="outline" size="sm" disabled={columns.length === 0} onClick={showTotals}>
