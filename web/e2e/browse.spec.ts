@@ -471,6 +471,8 @@ test('? lists the shortcuts, and number keys switch tabs', async ({ page }) => {
   await page.keyboard.press('?')
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await expect(dialog).toContainText('Pin the row to the Watch panel')
+  // Shortcuts are off once focus is in the list, which can trail its showing on a slow machine.
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
   // Shortcuts are off while the list is open. The page behind it is hidden from the
   // accessibility tree, so the tab is checked once the list closes.
   await page.keyboard.press('2')

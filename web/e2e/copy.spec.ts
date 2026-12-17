@@ -121,6 +121,10 @@ test('spawns a copied entity from the clipboard, from the palette', async ({ pag
 
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: /Search entities/ }).fill('spawn from the clipboard')
+  // Enter runs whichever option is selected, so wait for this one to be it.
+  const option = page.getByRole('dialog', { name: 'Search and commands' }).getByRole('option').first()
+  await expect(option).toHaveText(/^Spawn from the clipboard/)
+  await expect(option).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
 
   await expect(page.getByText(/^Spawned \d+v\d+$/)).toBeVisible()
