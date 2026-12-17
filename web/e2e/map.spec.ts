@@ -628,7 +628,8 @@ test('leaves the map alone when an unrelated value changes', async ({ page }) =>
   })
   await page.getByRole('tab', { name: 'Visualize' }).click()
   await expect(node(page, /^Unit 0\b/)).toBeVisible()
-  await page.waitForTimeout(300)
+  // A reload would start as soon as the tab opens, but can take a while to send on a slow machine.
+  await page.waitForTimeout(1500)
 
   expect(queries).toBe(0)
 })

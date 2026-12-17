@@ -61,6 +61,11 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
   await page.keyboard.type('1.5')
   await page.waitForTimeout(400)
   await expect(draft).toHaveValue('1.5')
+
+  // The value really was changing underneath: Escape shows where it has got to since.
+  await page.keyboard.press('Escape')
+  const shown = page.getByRole('button', { name: 'y', exact: true }).filter({ visible: true })
+  await expect.poll(async () => Number(await shown.innerText())).not.toBe(Number(before))
 })
 
 test('typing over a selected value replaces it, even after a live update', async ({ page }) => {
