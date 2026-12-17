@@ -2,7 +2,9 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
-## Unreleased
+## 0.3.0 (2026-12-17)
+
+Tested against Bevy 0.20.
 
 - **Copy a query as Rust:** Query's **Rust** button, or **Copy the query as Rust** in the search, copies the Bevy `Query` type that matches the same entities.
 - **Export the event log:** Events can save the events shown as JSON.
