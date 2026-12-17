@@ -61,6 +61,11 @@ test('keeps a draft while the value changes underneath it', async ({ page }) => 
   await page.keyboard.type('1.5')
   await page.waitForTimeout(400)
   await expect(draft).toHaveValue('1.5')
+
+  // The value really was changing underneath: Escape shows where it has got to since.
+  await page.keyboard.press('Escape')
+  const shown = page.getByRole('button', { name: 'y', exact: true }).filter({ visible: true })
+  await expect.poll(async () => Number(await shown.innerText())).not.toBe(Number(before))
 })
 
 test('typing over a selected value replaces it, even after a live update', async ({ page }) => {
@@ -171,4 +176,31 @@ test('shows components added and removed outside Periscope', { tag: '@alone' }, 
   } finally {
     await brp('world.despawn_entity', { entity })
   }
+})
+
+const changedRows = (page: Page) => page.locator('tbody tr').and(page.locator('.ps-changed, .ps-changed-again'))
+
+test('lights up resources whose values change', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Resources' }).click()
+  const clock = page.getByRole('row', { name: /GameClock/ })
+  await expect(clock).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(clock).toHaveClass(/ps-changed/)
+
+  await page.getByRole('button', { name: 'Live' }).click()
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('lights up the entities on the page whose components change, while Live is on', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Entities' }).click()
+  await expect(page.getByText(/^\d+ entities in \d+ms$/)).toBeVisible()
+  const live = page.getByRole('button', { name: 'Live' })
+  await expect(live).toHaveAttribute('aria-pressed', 'false')
+  // Nothing reads the page again while Live is off, so nothing lights up.
+  await page.waitForTimeout(2500)
+  await expect(changedRows(page)).toHaveCount(0)
+
+  await live.click()
+  // Two reads have to finish before anything can light up, and CI's are slower.
+  await expect.poll(() => changedRows(page).count(), { timeout: 15_000 }).toBeGreaterThan(0)
 })

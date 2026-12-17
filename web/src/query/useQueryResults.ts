@@ -8,6 +8,8 @@ import { isTimeout } from '@/lib/useLoad'
 import type { NameOrder } from '@/lib/sortByName'
 
 export type QueryResults = {
+  /** The query these are the results of, which can trail the one asked for while it loads. */
+  query: Query
   rows: QueryRow[]
   total: number
   page: number
@@ -91,6 +93,7 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
         setState({
           loading: false,
           results: {
+            query: query!,
             rows,
             total: list.rows.length,
             page: paged.page,

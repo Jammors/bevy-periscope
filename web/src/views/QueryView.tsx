@@ -34,6 +34,8 @@ import { toRust } from '@/query/rust'
 import { totals } from '@/query/totals'
 import { TotalsDialog, type TotalsState } from '@/components/TotalsDialog'
 import { LIVE_MS } from '@/lib/useLive'
+import { useChangesBetweenReads } from '@/lib/recentChanges'
+import { changeClass } from '@/lib/useValueChange'
 import { focusActiveRow, useRowNavigation } from '@/lib/useRowNavigation'
 import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
@@ -197,6 +199,14 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const rows = results?.rows ?? []
   const page = results?.page ?? 0
   const pageCount = results?.pageCount ?? 1
+  // While Live is on, each refresh is compared with the last, to light up the rows whose
+  // values changed. It reads nothing more, since a live query reads the page anyway.
+  const rowValues = useMemo(
+    () => results && new Map(results.rows.map((row) => [String(row.entity), [row.components, row.has]])),
+    [results],
+  )
+  // Page and sort don't change an entity's values, so only a different query starts again.
+  const changes = useChangesBetweenReads(rowValues, active && live, results ? encodeQuery(results.query) : '')
 
   /** Returns whether there was a page to turn to. */
   function turnPage(direction: 1 | -1) {
@@ -491,7 +501,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                     key={String(row.entity)}
                     {...rowProps(String(row.entity))}
                     data-state={row.entity === selected ? 'selected' : undefined}
-                    className="cursor-pointer"
+                    className={cn('cursor-pointer', changeClass(changes.get(String(row.entity)) ?? 0))}
                     onClick={() => setSelected(row.entity)}
                   >
                     <TableCell className="font-mono text-xs">{entityLabel(row.entity)}</TableCell>

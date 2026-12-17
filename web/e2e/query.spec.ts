@@ -307,3 +307,18 @@ test('asks for a column before it can total anything', async ({ page }) => {
   await run(page)
   await expect(page.getByRole('button', { name: 'Totals' })).toBeDisabled()
 })
+
+test('lights up rows whose values change, while Live is on', async ({ page }) => {
+  await add(page, 'Columns', 'Position')
+  await add(page, 'With', 'Boss')
+  await run(page)
+  const changed = page.locator('tbody tr').and(page.locator('.ps-changed, .ps-changed-again'))
+  await expect(page.getByRole('cell', { name: /^x -?[\d.]+ · y / }).first()).toBeVisible()
+  // Only live refreshes are compared, so nothing lights up while Live is off.
+  await page.waitForTimeout(2500)
+  await expect(changed).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Live' }).click()
+  // Two refreshes have to finish before anything can light up, and CI's are slower.
+  await expect.poll(() => changed.count(), { timeout: 15_000 }).toBeGreaterThan(0)
+})

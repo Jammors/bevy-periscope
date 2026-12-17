@@ -32,11 +32,13 @@ Home shows your app at a glance: how many entities have each of your components,
 
 Browse, search and sort entities and resources. Your own entities are listed separately from the ones Bevy uses for resources, systems and observers.
 
-The inspector follows the selected entity or resource live. When the app changes a value, the value is highlighted. When it adds or removes a component, the component appears or disappears. Turn on **Live** to keep the entity list itself up to date.
+The inspector follows the selected entity or resource live. When the app changes a value, the value is highlighted. When it adds or removes a component, the component appears or disappears. Turn on **Live** to keep the entity list itself up to date. While it's on, rows on the page whose components change light up, the same way changed values do in the inspector. Only the page you're looking at is checked, since checking every entity would mean reading every value in the world each second.
+
+On Resources, rows light up when a resource's value changes. **Live** is on by default there, and reads every readable resource once a second in one request. Turn it off to stop.
 
 ## Query
 
-Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. Saved queries are kept per app, and you can export every match as JSON or CSV.
+Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. While **Live** is on, rows whose values change light up. Saved queries are kept per app, and you can export every match as JSON or CSV.
 
 **Rust** copies the Bevy `Query` type that matches the same entities, such as `Query<(Entity, &Health), Without<Boss>>`, to paste into a system. A column you show without requiring it becomes `Option<&T>`, since the query also matches entities without it, and **Has** becomes `Has<T>`. Value filters and sorting can't be part of the type, so they follow as comments. **Copy the query as Rust** in the search (`Ctrl K`) does the same from any tab.
 

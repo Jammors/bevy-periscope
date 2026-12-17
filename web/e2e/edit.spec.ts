@@ -57,13 +57,15 @@ test('holds a value the app changes every frame still while it is edited', async
 
   const tick = await field(clock, 'tick')
   const started = await tick.inputValue()
-  // Long enough for live updates to arrive, which used to replace the value under the caret.
-  await page.waitForTimeout(1500)
+  // Until two live updates have arrived, which used to replace the value under the caret.
+  let reads = countReads(page, 'GameClock')
+  await expect.poll(reads).toBeGreaterThanOrEqual(2)
   await expect(tick).toHaveValue(started)
 
   const target = 1_000_000_000 + (Date.now() % 1_000_000)
   await tick.fill(String(target))
-  await page.waitForTimeout(1500)
+  reads = countReads(page, 'GameClock')
+  await expect.poll(reads).toBeGreaterThanOrEqual(2)
   await expect(tick).toHaveValue(String(target))
   await page.keyboard.press('Enter')
 
@@ -87,6 +89,16 @@ async function holdReads(page: Page) {
     await route.fallback()
   })
   return { hold: () => (holding = true), release }
+}
+
+/** Counts the app's answers to reads that mention `text`, such as a resource's name, from now on. */
+function countReads(page: Page, text: string) {
+  let count = 0
+  page.on('response', (response) => {
+    const body = response.request().postData() ?? ''
+    if (body.includes('world.get') && body.includes(text)) count += 1
+  })
+  return () => count
 }
 
 test('shows a saved value straight away, before the app reads it back', async ({ page }) => {
@@ -454,12 +466,15 @@ test('d asks before removing a resource, and n or y answer', async ({ page }) =>
   await page.keyboard.press('d')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Remove Weather?')
+  // y and n only answer once focus is in the dialog, which can trail its showing on a slow machine.
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('n')
   await expect(dialog).toHaveCount(0)
   await expect(row).toBeVisible()
 
   await row.focus()
   await page.keyboard.press('d')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('y')
   await expect(row).toHaveCount(0)
 })
