@@ -4,6 +4,8 @@ Changes to Periscope that you'd notice as a user, newest first. Each version lis
 
 ## Unreleased
 
+- **Copy a query as Rust:** Query's **Rust** button, or **Copy the query as Rust** in the search, copies the Bevy `Query` type that matches the same entities.
+- **Export the event log:** Events can save the events shown as JSON.
 - **Rows light up when they change:** on Resources, and on the page of Entities or Query results you're looking at while **Live** is on.
 
 ## 0.2.1 (2026-12-15)
