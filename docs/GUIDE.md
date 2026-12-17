@@ -42,6 +42,8 @@ Build a query one component at a time, with `with`, `without` and value filters.
 
 **Rust** copies the Bevy `Query` type that matches the same entities, such as `Query<(Entity, &Health), Without<Boss>>`, to paste into a system. A column you show without requiring it becomes `Option<&T>`, since the query also matches entities without it, and **Has** becomes `Has<T>`. Value filters and sorting can't be part of the type, so they follow as comments. **Copy the query as Rust** in the search (`Ctrl K`) does the same from any tab.
 
+**Totals** reads every match once and sums up the fields of each column: the minimum, maximum and average of numbers, and how many matches have each value of an enum, a yes or no, or text, most common first. It looks up to three structs deep and leaves out lists and maps. Like an export, it reads every match, so on a big world the app pauses once while it runs. The totals don't update live; open them again for fresh ones.
+
 ## Editing
 
 - Every value you can change sits in a box. Click it, or anywhere on its row, to change it where it stands. Enter or clicking away saves it, and Escape puts it back. Each value saves on its own. Whatever you save, from a typed value to a checkbox or a removed list item, shows straight away, without waiting for your app to read it back. While you edit a value or a map key, it holds still even if your app keeps changing it, and if you save without changing anything, nothing is written.
