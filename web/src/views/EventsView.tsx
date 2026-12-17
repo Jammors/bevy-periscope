@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
-import { Pause, Play, Trash2 } from 'lucide-react'
+import { Download, Pause, Play, Trash2 } from 'lucide-react'
 import {
   describeSendError,
   type EventType,
@@ -28,7 +28,8 @@ import { previewParts, previewText } from '@/schema/preview'
 import { buildTree } from '@/schema/tree'
 import { nameColumnWidth } from '@/lib/columnWidths'
 import { useRoute, useRouteParam } from '@/lib/route'
-import { useEventLog, type LoggedEvent } from '@/lib/useEventLog'
+import { eventsToJson, useEventLog, type LoggedEvent } from '@/lib/useEventLog'
+import { download, exportFileName } from '@/query/export'
 import { useLoad } from '@/lib/useLoad'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -112,6 +113,17 @@ export function EventsView({ connection, active }: EventsViewProps) {
             {paused ? <Play /> : <Pause />}
             {paused ? 'Resume' : 'Pause'}
           </Button>
+          <Hint text={`Download the ${shown.length} ${shown.length === 1 ? 'event' : 'events'} shown as JSON`}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={shown.length === 0}
+              onClick={() => download(exportFileName('events', 'json'), eventsToJson(shown), 'json')}
+            >
+              <Download />
+              Export
+            </Button>
+          </Hint>
           <Button variant="outline" size="sm" disabled={log.events.length === 0} onClick={log.clear}>
             <Trash2 />
             Clear

@@ -254,3 +254,30 @@ test('exports every match, not just the page shown', async ({ page }) => {
   expect(json[0].components['periscope_fixture::Health']).toHaveProperty('current')
   expect(json.filter((row: { has: Record<string, boolean> }) => row.has['periscope_fixture::Boss'])).toHaveLength(2)
 })
+
+test.describe('copying as Rust', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+  const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
+
+  test('copies the query as a Bevy Query type, from Query and from the palette', async ({ page }) => {
+    await add(page, 'Columns', 'Health')
+    await add(page, 'With', 'Health')
+    await add(page, 'Without', 'Boss')
+    await addFilter(page, 'Health', 'current', '<', '50')
+    await run(page)
+    await expect(page.getByText(/^\d+ matches/)).toBeVisible()
+
+    const expected = 'Query<(Entity, &Health), Without<Boss>>\n// then keep Health.current < 50'
+    await page.getByRole('button', { name: 'Copy as Rust' }).click()
+    await expect(page.getByText('Copied the query as Rust')).toBeVisible()
+    expect(await clipboard(page)).toBe(expected)
+
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    await page.getByRole('tab', { name: 'Home' }).click()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox').fill('copy the query as rust')
+    await page.getByRole('option', { name: /^Copy the query as Rust/ }).click()
+    await expect.poll(() => clipboard(page)).toBe(expected)
+  })
+})
