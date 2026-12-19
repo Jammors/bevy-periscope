@@ -32,7 +32,11 @@ test('follows a toggle as it changes', async ({ page }) => {
   await live.hover()
   await expect(tooltip(page)).toHaveText('Refresh every second')
 
+  // Clicking closes the tooltip, and hovering where the pointer already is doesn't move it,
+  // so move away first or the tooltip may not open again.
   await live.click()
+  await page.mouse.move(0, 400)
+  await expect(tooltip(page)).toHaveCount(0)
   await live.hover()
   await expect(tooltip(page)).toHaveText('Stop refreshing')
 })
