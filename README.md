@@ -24,7 +24,6 @@ It's a static web app that talks to your app over the [Bevy Remote Protocol](htt
 - **Visualize:** your world as a hierarchy, by archetype, on a 2D map, or on a 3D globe.
 - **Types:** every registered type, with its fields and the systems that use it.
 - **Search:** `Ctrl K` finds entities, resources, components and commands, and the URL keeps your place.
-- **Ask:** chat about your game with a model running on your own machine.
 
 Periscope asks your app which BRP methods it supports and hides anything that needs a missing one.
 
@@ -81,7 +80,7 @@ Periscope can only do what BRP allows. For example, removing a list item rewrite
 
 ## Documentation
 
-- [User guide](docs/GUIDE.md): each tab, editing, keyboard shortcuts, and setting up Ask.
+- [User guide](docs/GUIDE.md): each tab, editing, keyboard shortcuts, and known limitations.
 - [Performance](docs/PERFORMANCE.md): how Periscope avoids pausing your app, with load times on large worlds.
 - [Security](SECURITY.md): how to report a vulnerability, and what to know before turning BRP on.
 - [Contributing](CONTRIBUTING.md): running the fixture, tests and benchmarks, how Bevy versions are supported, and releasing.

@@ -20,7 +20,7 @@ test('explains a control in a tooltip on hover and on focus', async ({ page }) =
   await expect(tooltip(page)).toHaveCount(0)
 
   // Tabbed to, since only keyboard focus opens it.
-  await page.getByRole('button', { name: 'Ask about your game' }).focus()
+  await page.getByRole('button', { name: 'Search and commands' }).focus()
   await page.keyboard.press('Tab')
   await expect(button).toBeFocused()
   await expect(tooltip(page)).toHaveText('Keyboard shortcuts (?)')
@@ -32,7 +32,11 @@ test('follows a toggle as it changes', async ({ page }) => {
   await live.hover()
   await expect(tooltip(page)).toHaveText('Refresh every second')
 
+  // Clicking closes the tooltip, and hovering where the pointer already is doesn't move it,
+  // so move away first or the tooltip may not open again.
   await live.click()
+  await page.mouse.move(0, 400)
+  await expect(tooltip(page)).toHaveCount(0)
   await live.hover()
   await expect(tooltip(page)).toHaveText('Stop refreshing')
 })

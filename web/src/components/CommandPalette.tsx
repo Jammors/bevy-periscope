@@ -24,7 +24,6 @@ import {
   Radio,
   Search,
   Shapes,
-  Sparkles,
   Sun,
   Workflow,
 } from 'lucide-react'
@@ -154,7 +153,6 @@ type PaletteProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onShowShortcuts: () => void
-  onAsk: () => void
   onDisconnect: () => void
 }
 
@@ -177,7 +175,7 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps) {
 
 type BodyProps = Omit<PaletteProps, 'open' | 'onOpenChange'> & { close: () => void }
 
-function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }: BodyProps) {
+function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyProps) {
   const { client, registry, methods } = connection
   const { route, go } = useRoute()
   const entityParams = route.params.entities
@@ -303,14 +301,6 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
         run: () => setTheme(theme === 'night' ? 'day' : 'night'),
       },
       {
-        id: 'ask',
-        group: 'Actions',
-        label: 'Ask about your game',
-        icon: Sparkles,
-        shortcut: 'a',
-        run: onAsk,
-      },
-      {
         id: 'shortcuts',
         group: 'Actions',
         label: 'Keyboard shortcuts',
@@ -364,7 +354,7 @@ function PaletteBody({ connection, onShowShortcuts, onAsk, onDisconnect, close }
       })
     }
     return list
-  }, [saved.items, methods, connection, client, registry, entities, resources, components, types, theme, entityParams, openQuery, copyText, go, notifyChange, toast, onShowShortcuts, onAsk, onDisconnect])
+  }, [saved.items, methods, connection, client, registry, entities, resources, components, types, theme, entityParams, openQuery, copyText, go, notifyChange, toast, onShowShortcuts, onDisconnect])
 
   const groups = useMemo(() => groupResults(items, search), [items, search])
   const flat = groups.flatMap((group) => group.items)
