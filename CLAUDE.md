@@ -31,7 +31,6 @@ Everything runs in the browser. `App.tsx` shows `views/Connect` until a connecti
 - `src/lib/worldChanges.tsx`: a write in one view announces the changed type, so other views showing it reload. `useLive.ts` polls live views (1s by default, slower when loads are slow, opt-in above 20k entities).
 - `src/query/`: the query model, running it against `world.query`, and JSON/CSV export.
 - `src/map/` has the pure logic for the Visualize and Systems tabs (spatial layout, archetypes, data flow layout, geo, topojson decoding). `src/views/map/` has their React views, including the MapLibre globe.
-- `src/ask/`: the Ask panel. `llm.ts` streams from an OpenAI-compatible server such as llama-server, and `agent.ts` runs the tool loop, giving the model BRP tools.
 - `src/components/ui/` are shadcn components. `src/components/` are Periscope's own.
 - `src/components/ValueTree.tsx` shows and edits a value tree, and every editor in it writes through its `prepare`, which picks a path write or a replacement of the whole value (a list that gets shorter, an immutable component). After a write it shows the written value until the app's next read, so nothing flashes back. An open input holds the value from when editing began, so live updates don't move it under the caret.
 
@@ -51,8 +50,8 @@ The dev server's port is fixed (`strictPort`), because Bevy apps allow that exac
 - Build UI from shadcn components (`src/components/ui/`, added with `bunx shadcn@latest add <name>`) wherever one does what the feature needs, rather than writing our own or using the browser's native control. Leave the generated files as they are unless one has a real bug, and say in the PR when one is changed.
 - Reuse our wrappers around shadcn before writing new ones: `Hint` (Tooltip, for controls; text that's only cut short keeps the browser's `title`), `Dropdown` (Select), `Segmented` (ToggleGroup, one choice from a few) and `Suggest` (Base UI's Autocomplete, since shadcn has none that takes free text).
 - If the shadcn component is missing something the feature needs, or does it wrongly for this case, don't work around it quietly. Stop and tell the user what's missing or wrong and why it matters, along with the options (accept it, wrap or extend the component, or build our own) and what each costs, and let them choose.
-- The only network access at runtime is BRP, the OpenFreeMap tiles for the map, and the local model server for Ask (localhost:8080 by default). Don't add other outbound requests.
-- Docs are plain, factual and human-sounding. The README is a short overview: what Periscope is, a feature list, getting started and links. The detail lives elsewhere: `docs/GUIDE.md` (each tab, editing, shortcuts, Ask, and Known limitations, which lists what BRP can't do; keep it current when behaviour changes), `docs/PERFORMANCE.md`, `CONTRIBUTING.md` and `SECURITY.md`. Markdown files have capital names.
+- The only network access at runtime is BRP and the OpenFreeMap tiles for the map. Don't add other outbound requests.
+- Docs are plain, factual and human-sounding. The README is a short overview: what Periscope is, a feature list, getting started and links. The detail lives elsewhere: `docs/GUIDE.md` (each tab, editing, shortcuts, and Known limitations, which lists what BRP can't do; keep it current when behaviour changes), `docs/PERFORMANCE.md`, `CONTRIBUTING.md` and `SECURITY.md`. Markdown files have capital names.
 
 ## Git and CI
 - Remotes: `origin` is GitHub (Jammors/bevy-periscope), where PRs go.

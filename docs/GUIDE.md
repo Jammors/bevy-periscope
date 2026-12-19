@@ -15,7 +15,6 @@ How to use each part of Periscope. The [README](../README.md) covers setting it 
 - [Types](#types)
 - [Search and links](#search-and-links)
 - [Keyboard shortcuts](#keyboard-shortcuts)
-- [Ask: a local model for your game](#ask-a-local-model-for-your-game)
 - [Known limitations](#known-limitations)
 
 ## Overview
@@ -159,7 +158,6 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | `r` | Refresh Home, Entities or Resources |
 | `b` | Switch Entities between your entities and Bevy's |
 | `w` | Show or hide the Watch sidebar |
-| `a` | Show or hide Ask |
 | `f` | Fill the screen with Systems or Visualize, or leave full screen |
 | `j` `k` or `↓` `↑` | Next or previous row or component |
 | `gg` `G` | First or last row |
@@ -169,33 +167,6 @@ Press `?` in Periscope to see the full list. These are the main ones:
 | `y` | Copy as JSON |
 | `d` | Delete, after you confirm with `y` |
 | `[` `]` | Previous or next page |
-
-## Ask: a local model for your game
-
-Ask lets you chat about your game with a language model running on your own machine or network. Periscope uses the OpenAI-compatible chat API and calls your server straight from the browser, so nothing goes to a hosted service.
-
-At the moment the model knows the names of your game's components and resources, but it can't read entities or values. It's told to say so rather than guess. Tools that let it inspect the world are planned, and will come from a separate MCP server. Ask is already set up for them: every tool call is shown in the conversation, and any tool not marked read-only waits for your approval before it runs.
-
-### Setting up a model server
-
-**llama.cpp:** start `llama-server` with `--jinja`, which it needs for tool calls, and pick a model that supports tool calls:
-
-```sh
-llama-server -m your-model.gguf --jinja --port 8080
-```
-
-**vLLM:** turn on tool calls with the parser that matches your model, for example `hermes` for Qwen. vLLM rejects requests from web pages by default, so allow Periscope's address:
-
-```sh
-vllm serve Qwen/Qwen3-8B --enable-auto-tool-choice --tool-call-parser hermes \
-  --allowed-origins '["http://localhost:15700"]'
-```
-
-Then open Ask and set the server address: `http://localhost:8080/v1` for llama-server, or `http://localhost:8000/v1` for vLLM. If you leave the model blank, Periscope uses the first model the server lists.
-
-Other OpenAI-compatible servers work too, as long as they accept requests from Periscope's address. If your server needs an API key, the key is stored in your browser and sent only to that server.
-
-Some models, such as Qwen3, think before they answer. Periscope folds the thinking away above each answer. To skip it and get much faster answers from small models, turn off **Let the model think first** in Ask's settings.
 
 ## Known limitations
 
