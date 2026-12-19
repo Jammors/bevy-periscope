@@ -20,7 +20,7 @@ test('explains a control in a tooltip on hover and on focus', async ({ page }) =
   await expect(tooltip(page)).toHaveCount(0)
 
   // Tabbed to, since only keyboard focus opens it.
-  await page.getByRole('button', { name: 'Ask about your game' }).focus()
+  await page.getByRole('button', { name: 'Search and commands' }).focus()
   await page.keyboard.press('Tab')
   await expect(button).toBeFocused()
   await expect(tooltip(page)).toHaveText('Keyboard shortcuts (?)')

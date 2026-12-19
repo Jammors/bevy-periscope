@@ -14,8 +14,8 @@ const port = { port: 15700, strictPort: true }
  * Adds a Content Security Policy to the built page, so that if a value from an app ever
  * did reach the page as HTML, it couldn't run scripts or load anything new. Scripts come
  * only from the bundle, plus the inline theme script by its hash. `connect-src` stays
- * open, since BRP and the Ask model server are wherever the user points them. Styles
- * allow inline ones, which React and MapLibre set on elements.
+ * open, since BRP is wherever the user points it. Styles allow inline ones, which React
+ * and MapLibre set on elements.
  *
  * Build only: the dev server injects inline scripts of its own for hot reloading.
  */
