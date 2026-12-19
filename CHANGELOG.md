@@ -2,7 +2,7 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
-## 0.3.0 (2026-12-17)
+## 0.3.0 (2026-12-19)
 
 Tested against Bevy 0.20.
 
@@ -10,6 +10,7 @@ Tested against Bevy 0.20.
 - **Export the event log:** Events can save the events shown as JSON.
 - **Totals on Query:** the minimum, maximum and average of each number in the columns, and how often each value of an enum, a yes or no, or text appears, over every match.
 - **Rows light up when they change:** on Resources, and on the page of Entities or Query results you're looking at while **Live** is on.
+- **Ask is removed.** Periscope no longer chats with a local model.
 
 ## 0.2.1 (2026-12-15)
 
