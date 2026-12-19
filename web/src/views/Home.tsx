@@ -125,7 +125,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
                     <button
                       type="button"
                       className="group relative flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-left hover:bg-surface-hover"
-                      onClick={() => openQuery(encodeQuery(entitiesWith(typePath, canSerialize(registry, typePath))))}
+                      onClick={() => openQuery(encodeQuery(entitiesWith(typePath)))}
                     >
                       {/* A bar for how many have it, against the most used, so outliers stand out. */}
                       <span

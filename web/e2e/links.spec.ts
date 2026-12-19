@@ -61,7 +61,7 @@ async function runBossQuery(page: Page) {
   for (const component of ['Health', 'Boss']) {
     await input.fill(component)
     await input.press('Enter')
-    await page.getByRole('button', { name: 'Must have', exact: true }).click()
+    await page.getByRole('button', { name: 'With', exact: true }).click()
   }
   await page.getByRole('button', { name: 'Run query' }).click()
   await expect(page.getByText(/^2 matches/)).toBeVisible()

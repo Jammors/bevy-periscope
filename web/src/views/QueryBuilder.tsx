@@ -11,14 +11,12 @@ import { Dropdown } from '@/components/Dropdown'
 import { EMPTY_QUERY, OPERATORS, type Operator, type Query } from '@/query/model'
 import { canSerialize, type Registry, resolveComponent, shortName } from '@/schema/registry'
 
-type ListKey = 'columns' | 'with' | 'without' | 'has'
+type ListKey = 'with' | 'without'
 
-/** What a picked component can be used for, worded as what the query does with it. */
+/** Named as in a Bevy query. A component in With also shows as a column if it has a value. */
 const LIST_ACTIONS: { key: ListKey; label: string; hint: string }[] = [
-  { key: 'columns', label: 'Show as a column', hint: 'Columns' },
-  { key: 'with', label: 'Must have', hint: 'With' },
-  { key: 'without', label: 'Must not have', hint: 'Without' },
-  { key: 'has', label: 'Show if it has it', hint: 'Has, a Yes/No column' },
+  { key: 'with', label: 'With', hint: 'Entities that have it, showing its value if it has one' },
+  { key: 'without', label: 'Without', hint: "Entities that don't have it" },
 ]
 
 type Step = 'choose' | 'filter' | 'sort'

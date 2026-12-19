@@ -51,7 +51,7 @@ import { cn } from '@/lib/utils'
 import { ANY_TYPE, useNotifyWorldChange } from '@/lib/worldChanges'
 import { decodeQuery, encodeQuery, entitiesWith } from '@/query/model'
 import { toRust } from '@/query/rust'
-import { canSerialize, componentTypes, shortName } from '@/schema/registry'
+import { componentTypes, shortName } from '@/schema/registry'
 import { ROLE_LABELS, typeRows } from '@/schema/typeInfo'
 import { MODES } from '@/views/map/VisualizeView'
 
@@ -332,7 +332,7 @@ function PaletteBody({ connection, onShowShortcuts, onDisconnect, close }: BodyP
       })
     }
     for (const { typePath, shortPath } of components) {
-      const query = entitiesWith(typePath, canSerialize(registry, typePath))
+      const query = entitiesWith(typePath)
       list.push({
         id: `component:${typePath}`,
         group: 'Components',
