@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import type { Field, Query } from '@/query/model'
 import { type Registry, shortName } from '@/schema/registry'
 
-type ListKey = 'columns' | 'with' | 'without' | 'has'
+type ListKey = 'with' | 'without'
 
 type Chip = { key: string; text: string; title?: string; remove: () => Query }
 
@@ -30,10 +30,8 @@ export function QueryChips({ query, registry, onChange }: QueryChipsProps) {
     ),
   })
   const parts = [
-    list('Columns', 'columns'),
     list('With', 'with'),
     list('Without', 'without'),
-    list('Has', 'has'),
     {
       label: 'Where',
       chips: query.filters.map(

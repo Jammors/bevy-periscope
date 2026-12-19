@@ -57,7 +57,7 @@ describe('totals', () => {
     row(3, { Unit: { health: { current: 20, max: 100 }, faction: { Player: { team: 2 } } } }),
     row(4, {}),
   ]
-  const query = { ...EMPTY_QUERY, columns: ['Unit'] }
+  const query = { ...EMPTY_QUERY, with: ['Unit'] }
 
   test('gives the range and average of numbers, counting rows without a value as missing', () => {
     const [current, , , armor] = totals(rows, query, registry)
@@ -82,13 +82,13 @@ describe('totals', () => {
 
   test('keeps only the most common values', () => {
     const many = Array.from({ length: TOP_VALUES + 5 }, (_, i) => row(i, { Name: `Unit ${i}` }))
-    const [name] = totals(many, { ...EMPTY_QUERY, columns: ['Name'] }, registry)
+    const [name] = totals(many, { ...EMPTY_QUERY, with: ['Name'] }, registry)
     expect(name).toMatchObject({ kind: 'value', count: TOP_VALUES + 5, distinct: TOP_VALUES + 5 })
     expect(name.kind === 'value' && name.top).toHaveLength(TOP_VALUES)
   })
 
   test('leaves out fields no row has, and columns that can’t be read', () => {
     expect(totals([row(1, {})], query, registry)).toEqual([])
-    expect(totals(rows, { ...EMPTY_QUERY, columns: ['Missing'] }, registry)).toEqual([])
+    expect(totals(rows, { ...EMPTY_QUERY, with: ['Missing'] }, registry)).toEqual([])
   })
 })

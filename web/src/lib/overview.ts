@@ -95,7 +95,7 @@ export async function loadOverview(
         },
       },
     ),
-    Promise.all(countable.map(({ query }) => listMatches(client, query).catch(() => undefined))).then(
+    Promise.all(countable.map(({ query }) => listMatches(client, registry, query).catch(() => undefined))).then(
       (lists) => {
         overview.savedCounts = Object.fromEntries(countable.map(({ name }, i) => [name, lists[i]?.rows.length]))
       },

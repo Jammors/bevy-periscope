@@ -176,6 +176,16 @@ export function fieldOutline(registry: Registry, typePath: string) {
   })
 }
 
+/** A struct with no fields, such as a marker component, which has no value to show. */
+export function hasNoFields(registry: Registry, typePath: string) {
+  const type = registry[typePath]
+  return (
+    (type?.kind === 'Struct' || type?.kind === 'TupleStruct') &&
+    Object.keys(type.properties ?? {}).length === 0 &&
+    (type.prefixItems ?? []).length === 0
+  )
+}
+
 /** Registered component types, sorted by short name. Resources also reflect as components. */
 export function componentTypes(registry: Registry) {
   return Object.values(registry)

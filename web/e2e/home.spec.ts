@@ -66,7 +66,7 @@ test('counts saved queries, and runs one', async ({ page }) => {
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('Boss')
   await input.press('Enter')
-  await page.getByRole('button', { name: 'Must have', exact: true }).click()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByLabel('Query name').fill('Bosses')

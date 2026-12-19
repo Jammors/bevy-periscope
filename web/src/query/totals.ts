@@ -1,8 +1,8 @@
 import type { QueryRow } from '@/brp/world'
 import { stringifyJson } from '@/brp/json'
-import { readField, type Query } from '@/query/model'
+import { columnsOf, readField, type Query } from '@/query/model'
 import { refName } from '@/schema/edit'
-import { canSerialize, type Registry, shortName } from '@/schema/registry'
+import { type Registry, shortName } from '@/schema/registry'
 
 const NUMBER_TYPES = ['float', 'int', 'uint']
 /** How deep into nested structs fields are totalled. Deeper ones are rarely worth a line. */
@@ -138,17 +138,15 @@ function valueTotal(label: string, values: unknown[], missing: number): ValueTot
  * often each value appears for the rest. Fields no row has a value for are left out.
  */
 export function totals(rows: QueryRow[], query: Query, registry: Registry): Total[] {
-  return query.columns
-    .filter((component) => canSerialize(registry, component))
-    .flatMap((component) =>
-      totalFields(registry, component).flatMap(({ path, kind }) => {
-        const name = shortName(registry, component)
-        const label = path === '' ? name : `${name}.${path}`
-        const read = rows.map((row) => readField(row, { component, path }))
-        const values = read.filter((value) => value !== undefined && value !== null)
-        const missing = read.length - values.length
-        const total = kind === 'number' ? numberTotal(label, values, missing) : valueTotal(label, values, missing)
-        return total ? [total] : []
-      }),
-    )
+  return columnsOf(query, registry).flatMap((component) =>
+    totalFields(registry, component).flatMap(({ path, kind }) => {
+      const name = shortName(registry, component)
+      const label = path === '' ? name : `${name}.${path}`
+      const read = rows.map((row) => readField(row, { component, path }))
+      const values = read.filter((value) => value !== undefined && value !== null)
+      const missing = read.length - values.length
+      const total = kind === 'number' ? numberTotal(label, values, missing) : valueTotal(label, values, missing)
+      return total ? [total] : []
+    }),
+  )
 }
