@@ -233,6 +233,34 @@ export async function loadUsedMessages(client: BrpClient) {
   return usedMessages(await Promise.all(schedules.map((schedule) => loadFlow(client, schedule))), schedules)
 }
 
+/** One of the app's own types that a system touches, though BRP can't read it. */
+export type UnregisteredType = { typePath: string; name: string; resource: boolean }
+
+/**
+ * The app's own components and resources that some system reads or writes but that aren't
+ * in the registry, so BRP can't see them. Schedules name every type a system touches,
+ * registered or not, though a type no system touches can't be found this way.
+ */
+export function unregisteredOwnTypes(flows: Flow[], registry: Registry): UnregisteredType[] {
+  const found = new Map<string, UnregisteredType>()
+  for (const { types } of flows) {
+    for (const { name, resource, message } of types) {
+      // A message's queue is Bevy's own type, whatever it holds.
+      if (message || name in registry || isEngineCrate(name.split('::')[0])) {
+        continue
+      }
+      found.set(name, { typePath: name, name: name.replace(/\b\w+::/g, ''), resource })
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Every schedule's types, checked against the registry. */
+export async function loadUnregisteredOwnTypes(client: BrpClient, registry: Registry) {
+  const schedules = await listSchedules(client)
+  return unregisteredOwnTypes(await Promise.all(schedules.map((schedule) => loadFlow(client, schedule))), registry)
+}
+
 /** The BRP method that describes a schedule's systems and what they touch. */
 export const SCHEDULE_GRAPH = 'schedule.graph'
 

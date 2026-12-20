@@ -7,6 +7,7 @@ import {
   systemLabel,
   usedMessages,
   hasOwnSystems,
+  unregisteredOwnTypes,
   withoutEngine,
 } from './dataflow'
 
@@ -181,3 +182,33 @@ describe('hasOwnSystems', () => {
     expect(hasOwnSystems(flow())).toBe(false)
   })
 })
+
+describe('unregisteredOwnTypes', () => {
+  const graph: RawGraph = {
+    components: [
+      { name: 'bevy_ecs::resource::IsResource', required: [] },
+      { name: 'game::Clock', required: [0] },
+      { name: 'game::Health', required: [] },
+      { name: 'game::ring::Ring', required: [] },
+      { name: 'bevy_render::Hidden', required: [] },
+      { name: 'bevy_ecs::message::messages::Messages<game::Hit>', required: [0] },
+      { name: 'game::Pool<game::Bullet>', required: [0] },
+    ],
+    systems: [{ name: 'game::tick', exclusive: false, filtered_accesses: [access([1, 2, 3, 4, 5], [6])] }],
+    conflicts: [],
+  }
+  const registry = { 'game::Health': { typePath: 'game::Health', shortPath: 'Health', kind: 'Struct' as const } }
+
+  test("finds the app's own types that systems touch but the registry lacks", () => {
+    expect(unregisteredOwnTypes([buildFlow(graph)], registry)).toEqual([
+      { typePath: 'game::Clock', name: 'Clock', resource: true },
+      { typePath: 'game::Pool<game::Bullet>', name: 'Pool<Bullet>', resource: true },
+      { typePath: 'game::ring::Ring', name: 'Ring', resource: false },
+    ])
+  })
+
+  test('names each type once, though several schedules touch it', () => {
+    expect(unregisteredOwnTypes([buildFlow(graph), buildFlow(graph)], registry)).toHaveLength(3)
+  })
+})
+

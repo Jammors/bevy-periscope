@@ -1,5 +1,6 @@
-import { type ReactNode, useCallback } from 'react'
+import { Fragment, type ReactNode, useCallback } from 'react'
 import { Bookmark, ChevronRight, Database, Search } from 'lucide-react'
+import type { BrpClient } from '@/brp/client'
 import type { Connection } from '@/brp/world'
 import { Console, Tag } from '@/components/Console'
 import { Hint } from '@/components/Hint'
@@ -16,6 +17,25 @@ import { useRefreshOnChange } from '@/lib/worldChanges'
 import { encodeQuery, entitiesWith } from '@/query/model'
 import { canSerialize, shortName } from '@/schema/registry'
 import { LoadingPanel, LoadingText, Spinner } from '@/components/Loading'
+import { loadUnregisteredOwnTypes, SCHEDULE_GRAPH, type UnregisteredType } from '@/map/dataflow'
+import type { Registry } from '@/schema/registry'
+
+/** How many unregistered types are named before the rest are counted. */
+const NAMED_UNREGISTERED = 8
+
+// Home reads afresh on each visit, but schedules rarely change, so each connection reads them once.
+const unregisteredCache = new WeakMap<BrpClient, Promise<UnregisteredType[]>>()
+
+function unregisteredTypes(client: BrpClient, registry: Registry) {
+  let found = unregisteredCache.get(client)
+  if (!found) {
+    found = loadUnregisteredOwnTypes(client, registry)
+    // A failed read is tried again next visit, rather than remembered.
+    found.catch(() => unregisteredCache.delete(client))
+    unregisteredCache.set(client, found)
+  }
+  return found
+}
 
 /** A section of the page: a heading with a count, then its list. */
 function Panel({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
@@ -53,6 +73,11 @@ export function Home({ connection, active, onSearch }: HomeProps) {
     [client, registry, saved.items],
   )
   const overview = useLoad(load)
+  const loadUnregistered = useCallback(
+    async () => (methods.has(SCHEDULE_GRAPH) ? unregisteredTypes(client, registry) : []),
+    [client, registry, methods],
+  )
+  const unregistered = useLoad(loadUnregistered).data ?? []
   useRefreshOnChange(overview.reload, active)
   useShortcuts({ r: overview.reload }, active)
 
@@ -148,6 +173,7 @@ export function Home({ connection, active, onSearch }: HomeProps) {
               ))}
             </ul>
           )}
+          <UnregisteredNote types={unregistered} />
         </Panel>
 
         <div className="flex flex-col gap-6">
@@ -227,6 +253,37 @@ export function Home({ connection, active, onSearch }: HomeProps) {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Names the app's own types that systems use but BRP can't see, and how to make it see them. */
+function UnregisteredNote({ types }: { types: UnregisteredType[] }) {
+  if (types.length === 0) {
+    return null
+  }
+  const named = types.slice(0, NAMED_UNREGISTERED)
+  const more = types.length - named.length
+  const one = types.length === 1
+  return (
+    <div className="border-t px-5 py-4 text-sm text-text-secondary">
+      <p>
+        {types.length} of your {one ? 'types isn\'t' : 'types aren\'t'} registered for reflection, so BRP can't see{' '}
+        {one ? 'it' : 'them'}:{' '}
+        {named.map(({ typePath, name }, i) => (
+          <Fragment key={typePath}>
+            {i > 0 && (i === named.length - 1 && more === 0 ? ' and ' : ', ')}
+            <code title={typePath} className="font-mono text-[13px] text-foreground">
+              {name}
+            </code>
+          </Fragment>
+        ))}
+        {more > 0 && ` and ${more} more`}.
+      </p>
+      <p className="mt-1.5 text-xs text-text-tertiary">
+        Your systems use {one ? 'it' : 'them'}, but Periscope can only show types that derive <code className="font-mono">Reflect</code>{' '}
+        with <code className="font-mono">#[reflect(Component)]</code> or <code className="font-mono">#[reflect(Resource)]</code>.
+      </p>
     </div>
   )
 }

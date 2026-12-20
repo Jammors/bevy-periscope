@@ -2,6 +2,10 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## Unreleased
+
+- Home names your own components and resources that your systems use but that aren't registered for reflection, so you can see why they're missing.
+
 ## 0.3.0 (2026-12-20)
 
 Tested against Bevy 0.20.
