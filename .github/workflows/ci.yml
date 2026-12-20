@@ -15,9 +15,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request makes the run for the old one pointless.
+# A new push to a pull request makes the run for the old one pointless. Draft
+# runs get their own group, since a push just before marking a pull request
+# ready can start its skipped draft run second and cancel the real one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: true
 
 jobs:
