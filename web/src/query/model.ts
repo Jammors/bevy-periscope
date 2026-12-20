@@ -1,5 +1,6 @@
 import { parseJson, stringifyJson } from '@/brp/json'
-import type { QueryRow } from '@/brp/world'
+import { NAME_COMPONENT, type QueryRow } from '@/brp/world'
+import { canSerialize, hasNoFields, type Registry } from '@/schema/registry'
 
 export const OPERATORS = ['=', '!=', '<', '<=', '>', '>=', 'contains'] as const
 
@@ -12,18 +13,28 @@ export type ValueFilter = Field & { operator: Operator; value: string }
 
 export type Sort = Field & { descending: boolean }
 
+/** Like Bevy's `Query`: the entities `With` every component and `Without` the others. */
 export type Query = {
-  columns: string[]
   with: string[]
   without: string[]
-  has: string[]
   filters: ValueFilter[]
   sort?: Sort
 }
 
-export const EMPTY_QUERY: Query = { columns: [], with: [], without: [], has: [], filters: [] }
+export const EMPTY_QUERY: Query = { with: [], without: [], filters: [] }
 
-const LIST_KEYS = ['columns', 'with', 'without', 'has'] as const
+const LIST_KEYS = ['with', 'without'] as const
+
+/**
+ * The components shown as columns: each one in `with` that has a value to show, like `&T`
+ * in a Bevy query. Markers with no fields and types without serde support only narrow the
+ * matches, and Name is left out, since every row shows it already.
+ */
+export function columnsOf(query: Query, registry: Registry) {
+  return query.with.filter(
+    (typePath) => typePath !== NAME_COMPONENT && canSerialize(registry, typePath) && !hasNoFields(registry, typePath),
+  )
+}
 
 /** Writes a query as short JSON, leaving out empty lists, for a link or for storage. */
 export function encodeQuery(query: Query) {
@@ -85,9 +96,9 @@ export function decodeQuery(text: string): Query | undefined {
   return query
 }
 
-/** A query for the entities with a component, showing it as a column if its values can be read. */
-export function entitiesWith(typePath: string, readable: boolean): Query {
-  return { ...EMPTY_QUERY, with: [typePath], columns: readable ? [typePath] : [] }
+/** A query for the entities with a component. */
+export function entitiesWith(typePath: string): Query {
+  return { ...EMPTY_QUERY, with: [typePath] }
 }
 
 /** BRP can't filter or sort on values, so these queries must fetch them all. */

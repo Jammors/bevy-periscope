@@ -108,7 +108,7 @@ function LinkButton({ tab, params, children }: { tab: Parameters<ReturnType<type
 
 /** How many entities have the component, a few of them by name, and where to see them all. */
 function ComponentSection({ connection, typePath }: { connection: Connection; typePath: string }) {
-  const { client, registry } = connection
+  const { client } = connection
   const { go } = useRoute()
   const load = useCallback(async () => {
     // Only IDs, which costs the app little even on a large world.
@@ -155,7 +155,7 @@ function ComponentSection({ connection, typePath }: { connection: Connection; ty
           )}
           <div className="flex flex-wrap gap-2">
             {/* With the type as a filter too, since a column alone shows values without requiring them. */}
-            <LinkButton tab="query" params={{ q: encodeQuery(entitiesWith(typePath, canSerialize(registry, typePath))) }}>
+            <LinkButton tab="query" params={{ q: encodeQuery(entitiesWith(typePath)) }}>
               List them in Query
             </LinkButton>
             <LinkButton tab="visualize" params={{ mode: 'spatial', with: formatTypeList([typePath]) ?? '' }}>

@@ -1,6 +1,7 @@
 import type { BrpClient } from '@/brp/client'
 import { type EntityDetails, NAME_COMPONENT, type QueryRow } from '@/brp/world'
-import { matchesFilter, needsAllValues, type Query, sortRows } from '@/query/model'
+import { columnsOf, matchesFilter, needsAllValues, type Query, sortRows } from '@/query/model'
+import type { Registry } from '@/schema/registry'
 import { type NameOrder, sortByName } from '@/lib/sortByName'
 
 /**
@@ -22,11 +23,16 @@ export type MatchList = {
  * `withValues` asks for them, but always fetches names, which are short, so results
  * can show and sort by them.
  */
-export async function listMatches(client: BrpClient, query: Query, withValues = false): Promise<MatchList> {
+export async function listMatches(
+  client: BrpClient,
+  registry: Registry,
+  query: Query,
+  withValues = false,
+): Promise<MatchList> {
   const hasValues = withValues || needsAllValues(query)
   const started = performance.now()
   const found = await client.call<QueryRow[]>('world.query', {
-    data: { option: [...new Set([NAME_COMPONENT, ...(hasValues ? fieldsToFetch(query) : [])])], has: query.has },
+    data: { option: [...new Set([NAME_COMPONENT, ...(hasValues ? fieldsToFetch(query, registry) : [])])] },
     filter: { with: query.with, without: query.without },
   })
   const durationMs = performance.now() - started
@@ -36,8 +42,8 @@ export async function listMatches(client: BrpClient, query: Query, withValues = 
   return { rows, hasValues, durationMs }
 }
 
-function fieldsToFetch(query: Query) {
-  const fields = [...query.columns, ...query.filters.map((filter) => filter.component)]
+function fieldsToFetch(query: Query, registry: Registry) {
+  const fields = [...columnsOf(query, registry), ...query.filters.map((filter) => filter.component)]
   if (query.sort) {
     fields.push(query.sort.component)
   }
@@ -45,13 +51,14 @@ function fieldsToFetch(query: Query) {
 }
 
 /** Fills in column values for one page of rows, without stalling the app. */
-export async function loadRows(client: BrpClient, query: Query, rows: QueryRow[]) {
-  if (query.columns.length === 0) {
+export async function loadRows(client: BrpClient, registry: Registry, query: Query, rows: QueryRow[]) {
+  const columns = columnsOf(query, registry)
+  if (columns.length === 0) {
     return rows
   }
   const results = await client.callAll<EntityDetails>(
     'world.get_components',
-    rows.map(({ entity }) => ({ entity, components: query.columns })),
+    rows.map(({ entity }) => ({ entity, components: columns })),
   )
   // An entity despawned since the match list was fetched keeps its empty row.
   return rows.map((row, i) => {

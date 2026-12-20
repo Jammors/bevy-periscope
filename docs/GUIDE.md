@@ -37,9 +37,9 @@ On Resources, rows light up when a resource's value changes. **Live** is on by d
 
 ## Query
 
-Build a query one component at a time, with `with`, `without` and value filters. Results are paged and can refresh live. While **Live** is on, rows whose values change light up. Saved queries are kept per app, and you can export every match as JSON or CSV.
+Build a query one component at a time, the way you would in Bevy: **With** for components the entities must have, **Without** for ones they must not, and value filters. Each component in **With** shows as a column, except markers with no fields and types without serde support, which only narrow the matches. Results are paged and can refresh live. While **Live** is on, rows whose values change light up. Saved queries are kept per app, and you can export every match as JSON or CSV. Select a row to inspect it beside the table. The button at the end of the results header hides the inspector so the table has the full width, and choosing a row brings it back.
 
-**Rust** copies the Bevy `Query` type that matches the same entities, such as `Query<(Entity, &Health), Without<Boss>>`, to paste into a system. A column you show without requiring it becomes `Option<&T>`, since the query also matches entities without it, and **Has** becomes `Has<T>`. Value filters and sorting can't be part of the type, so they follow as comments. **Copy the query as Rust** in the search (`Ctrl K`) does the same from any tab.
+**Rust** copies the Bevy `Query` type that matches the same entities, such as `Query<(Entity, &Health), Without<Boss>>`, to paste into a system. Each column becomes `&T`, and a component in **With** that has no column becomes `With<T>`. Value filters and sorting can't be part of the type, so they follow as comments. **Copy the query as Rust** in the search (`Ctrl K`) does the same from any tab.
 
 **Totals** reads every match once and sums up the fields of each column: the minimum, maximum and average of numbers, and how many matches have each value of an enum, a yes or no, or text, most common first. It looks up to three structs deep and leaves out lists and maps. Like an export, it reads every match, so on a big world the app pauses once while it runs. The totals don't update live; open them again for fresh ones.
 

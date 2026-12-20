@@ -6,13 +6,11 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 })
 
-const ACTIONS: Record<string, string> = { Columns: 'Show as a column', With: 'Must have' }
-
-async function add(page: Page, list: string, component: string) {
+async function add(page: Page, list: 'With' | 'Without', component: string) {
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
-  await page.getByRole('button', { name: ACTIONS[list], exact: true }).click()
+  await page.getByRole('button', { name: list, exact: true }).click()
 }
 
 async function run(page: Page) {
@@ -21,7 +19,7 @@ async function run(page: Page) {
 
 test('shows renamed serde fields', async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
-  await add(page, 'Columns', 'Loadout')
+  await add(page, 'With', 'Loadout')
   await add(page, 'With', 'Boss')
   await run(page)
 
@@ -30,15 +28,17 @@ test('shows renamed serde fields', async ({ page }) => {
 
 test('labels unreadable components in query results and the inspector', async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
-  await add(page, 'Columns', 'NativeHandle')
-  await add(page, 'Columns', 'Telemetry')
-  await add(page, 'Columns', 'Seed')
   await add(page, 'With', 'NativeHandle')
+  await add(page, 'With', 'Telemetry')
+  await add(page, 'With', 'Seed')
   await run(page)
 
   await expect(page.getByText(/^4 matches/)).toBeVisible()
+  // Only Seed can be read, so it's the only one with a column.
+  await expect(page.getByRole('columnheader', { name: 'Seed' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'NativeHandle' })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Telemetry' })).toHaveCount(0)
   const row = page.getByRole('row').nth(1)
-  await expect(row.getByText("Can't be read")).toHaveCount(2)
 
   await row.click()
   const labels = page.getByText("Can't be read: this type has no serde support.")

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrpClient } from '@/brp/client'
+import type { Registry } from '@/schema/registry'
 import { longestIdChars, longestNameChars, NAME_COMPONENT, type QueryRow } from '@/brp/world'
 import type { Query } from '@/query/model'
 import { byName, listMatches, loadRows, type MatchList, nextPollDelay } from '@/query/run'
@@ -52,6 +53,7 @@ export function failedState(current: State, error: unknown, refreshing: boolean)
 
 type Options = {
   client: BrpClient
+  registry: Registry
   query?: Query
   page: number
   nameOrder: NameOrder
@@ -64,7 +66,7 @@ type Options = {
  * only after the last one finishes, so slow queries can't pile up. Changing page
  * reuses the match list, so it doesn't stall the app with another query.
  */
-export function useQueryResults({ client, query, page, nameOrder, intervalMs, run }: Options) {
+export function useQueryResults({ client, registry, query, page, nameOrder, intervalMs, run }: Options) {
   const [state, setState] = useState<State>({ loading: false })
   const cached = useRef<{ query: Query; run: number; list: MatchList }>(undefined)
 
@@ -80,11 +82,11 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
     async function refresh(reuse?: MatchList) {
       setState((current) => ({ ...current, loading: true }))
       try {
-        const list = reuse ?? (await listMatches(client, query!))
+        const list = reuse ?? (await listMatches(client, registry, query!))
         cached.current = { query: query!, run, list }
 
         const paged = paginate(byName(list.rows, nameOrder), page)
-        const rows = list.hasValues ? paged.rows : await loadRows(client, query!, paged.rows)
+        const rows = list.hasValues ? paged.rows : await loadRows(client, registry, query!, paged.rows)
         if (cancelled) {
           return
         }
@@ -127,7 +129,7 @@ export function useQueryResults({ client, query, page, nameOrder, intervalMs, ru
       cancelled = true
       clearTimeout(timer)
     }
-  }, [client, query, page, nameOrder, intervalMs, run])
+  }, [client, registry, query, page, nameOrder, intervalMs, run])
 
   return state
 }
