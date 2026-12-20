@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { QueryRow } from '@/brp/world'
-import { decodeQuery, EMPTY_QUERY, encodeQuery, matchesFilter, needsAllValues, type Operator, readField, sortRows } from './model'
+import { registry } from '@/schema/testSchema'
+import { columnsOf, decodeQuery, EMPTY_QUERY, encodeQuery, matchesFilter, needsAllValues, type Operator, readField, sortRows } from './model'
 
 const HEALTH = 'game::Health'
 const FACTION = 'game::Faction'
@@ -102,9 +103,24 @@ describe('sortRows', () => {
   })
 })
 
+describe('columnsOf', () => {
+  test('shows each component the query needs that has a value, in order', () => {
+    const marker = { typePath: 'Boss', shortPath: 'Boss', kind: 'Struct' }
+    const opaque = { typePath: 'Handle', shortPath: 'Handle', kind: 'Value' }
+    const withMore = { ...registry, Boss: marker, Handle: opaque }
+    const query = { ...EMPTY_QUERY, with: ['Stance', 'Boss', 'Handle', 'Name', 'bevy_ecs::name::Name'] }
+    // The test schema's Name stands for any readable tuple struct. Bevy's Name is on every row already.
+    expect(columnsOf(query, withMore)).toEqual(['Stance', 'Name'])
+  })
+
+  test('has no columns for what the query must not have', () => {
+    expect(columnsOf({ ...EMPTY_QUERY, without: ['Stance'] }, registry)).toEqual([])
+  })
+})
+
 describe('needsAllValues', () => {
   test('is false unless filtering or sorting on values', () => {
-    expect(needsAllValues({ ...EMPTY_QUERY, columns: [HEALTH], with: [HEALTH] })).toBe(false)
+    expect(needsAllValues({ ...EMPTY_QUERY, with: [HEALTH] })).toBe(false)
   })
 
   test('is true with a filter or sort', () => {
@@ -120,8 +136,7 @@ describe('needsAllValues', () => {
 describe('encoded queries', () => {
   const query = {
     ...EMPTY_QUERY,
-    columns: [HEALTH],
-    with: [FACTION],
+    with: [HEALTH, FACTION],
     filters: [{ component: HEALTH, path: 'current', operator: '<' as Operator, value: '20' }],
     sort: { component: HEALTH, path: 'current', descending: true },
   }

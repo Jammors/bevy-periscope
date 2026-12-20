@@ -8,22 +8,15 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('tab', { name: 'Query' }).click()
 })
 
-const ACTIONS: Record<string, string> = {
-  Columns: 'Show as a column',
-  With: 'Must have',
-  Without: 'Must not have',
-  Has: 'Show if it has it',
-}
-
 async function pick(page: Page, component: string) {
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
 }
 
-async function add(page: Page, list: string, component: string) {
+async function add(page: Page, list: 'With' | 'Without', component: string) {
   await pick(page, component)
-  await page.getByRole('button', { name: ACTIONS[list], exact: true }).click()
+  await page.getByRole('button', { name: list, exact: true }).click()
 }
 
 async function addFilter(page: Page, component: string, path: string, operator: string, value: string) {
@@ -39,32 +32,28 @@ async function run(page: Page) {
   await page.getByRole('button', { name: 'Run query' }).click()
 }
 
-test('filters on component presence', async ({ page }) => {
-  await add(page, 'Columns', 'Health')
+test('filters on component presence, with a column for each value but not for markers', async ({ page }) => {
+  await add(page, 'With', 'Health')
   await add(page, 'With', 'Boss')
   await run(page)
 
   await expect(page.getByText(/^2 matches/)).toBeVisible()
   await expect(page.getByRole('cell', { name: /^current 51 · max / })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Health' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Boss' })).toHaveCount(0)
 })
 
-test('excludes components and reports optional ones', async ({ page }) => {
+test('excludes components', async ({ page }) => {
   await add(page, 'With', 'Health')
   await add(page, 'Without', 'Boss')
-  await add(page, 'Has', 'Inventory')
   await run(page)
 
   await expect(page.getByText(/^98 matches/)).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Has Inventory' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'No', exact: true }).first()).toBeVisible()
-
-  // BRP groups rows by archetype, so entities with Inventory come later.
-  await page.getByRole('button', { name: 'Next' }).click()
-  await expect(page.getByRole('cell', { name: 'Yes' }).first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Boss' })).toHaveCount(0)
 })
 
 test('filters on values', async ({ page }) => {
-  await add(page, 'Columns', 'Name')
+  await add(page, 'With', 'Name')
   await addFilter(page, 'Health', 'current', '<', '10')
   await run(page)
 
@@ -72,7 +61,7 @@ test('filters on values', async ({ page }) => {
 })
 
 test('sorts on a value', async ({ page }) => {
-  await add(page, 'Columns', 'Health')
+  await add(page, 'With', 'Health')
   await pick(page, 'Health')
   await page.getByRole('button', { name: 'Sort by a field…' }).click()
   await page.getByLabel('Sort field').fill('current')
@@ -84,7 +73,6 @@ test('sorts on a value', async ({ page }) => {
 })
 
 test('pages through results and inspects a row', async ({ page }) => {
-  await add(page, 'Columns', 'Name')
   await add(page, 'With', 'Health')
   await run(page)
 
@@ -96,8 +84,26 @@ test('pages through results and inspects a row', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Position' }).or(page.getByText('Position', { exact: true }))).toBeVisible()
 })
 
+test('hides the inspector, and brings it back when a row is chosen', async ({ page }) => {
+  await add(page, 'With', 'Health')
+  await run(page)
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector).toBeVisible()
+
+  await page.getByRole('button', { name: 'Hide inspector' }).click()
+  await expect(inspector).toHaveCount(0)
+  // Remembered across a reload.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Show inspector' })).toBeVisible()
+  await expect(inspector).toHaveCount(0)
+
+  await page.getByRole('row', { name: /Unit \d+/ }).first().click()
+  await expect(inspector).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide inspector' })).toBeVisible()
+})
+
 test('live refresh updates values and pauses on other tabs', async ({ page }) => {
-  await add(page, 'Columns', 'Position')
+  await add(page, 'With', 'Position')
   await add(page, 'With', 'Boss')
   await run(page)
   await page.getByRole('button', { name: 'Live' }).click()
@@ -123,7 +129,7 @@ test('rejects an unknown component', async ({ page }) => {
   await pick(page, 'Nope')
 
   await expect(page.getByRole('alert')).toContainText('No component is called Nope.')
-  await expect(page.getByRole('button', { name: 'Must have' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'With', exact: true })).toHaveCount(0)
 })
 
 test('groups the picker by crate, with the app first', async ({ page }) => {
@@ -137,7 +143,7 @@ test('groups the picker by crate, with the app first', async ({ page }) => {
 test('picks a component from the list with the mouse', async ({ page }) => {
   await page.getByLabel('Add a component', { exact: true }).fill('Bos')
   await page.getByRole('option', { name: 'Boss', exact: true }).click()
-  await page.getByRole('button', { name: 'Must have' }).click()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
 
   await expect(page.getByRole('button', { name: 'Remove Boss from With' })).toBeVisible()
   await expect(page.getByLabel('Add a component', { exact: true })).toHaveValue('')
@@ -148,12 +154,12 @@ test('picks a component with the keyboard', async ({ page }) => {
   await input.fill('Inven')
   await input.press('ArrowDown')
   await input.press('Enter')
-  // The first choice has focus, and Show if it has it is the fourth.
-  await expect(page.getByRole('button', { name: 'Show as a column' })).toBeFocused()
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab')
+  // The first choice has focus, and Without is the second.
+  await expect(page.getByRole('button', { name: 'With', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
 
-  await expect(page.getByRole('button', { name: 'Remove Inventory from Has' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Inventory from Without' })).toBeVisible()
 })
 
 test('closes the picker with Escape', async ({ page }) => {
@@ -197,12 +203,12 @@ test('shows the picker above the results below it', async ({ page }) => {
   await page.getByLabel('Add a component', { exact: true }).focus()
 
   await page.getByRole('option', { name: 'Stance', exact: true }).click()
-  await page.getByRole('button', { name: 'Show as a column' }).click()
-  await expect(page.getByRole('button', { name: 'Remove Stance from Columns' })).toBeVisible()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove Stance from With' })).toBeVisible()
 })
 
 test('folds the builder into a summary after running', async ({ page }) => {
-  await add(page, 'Columns', 'Health')
+  await add(page, 'With', 'Health')
   await add(page, 'With', 'Boss')
   await run(page)
 
@@ -236,23 +242,20 @@ async function exportAs(page: Page, format: 'JSON' | 'CSV') {
 }
 
 test('exports every match, not just the page shown', async ({ page }) => {
-  await add(page, 'Columns', 'Health')
   await add(page, 'With', 'Health')
-  await add(page, 'Has', 'Boss')
   await run(page)
   await expect(page.getByText(/^100 matches/)).toBeVisible()
 
   const csv = await exportAs(page, 'CSV')
   expect(csv.name).toMatch(/^periscope-query-.*\.csv$/)
   const lines = csv.text.trimEnd().split('\r\n')
-  expect(lines[0]).toBe('Entity,Name,Health,Has Boss')
+  expect(lines[0]).toBe('Entity,Name,Health')
   expect(lines).toHaveLength(101)
   await expect(page.getByText('Exported 100 matches as CSV')).toBeVisible()
 
   const json = JSON.parse((await exportAs(page, 'JSON')).text)
   expect(json).toHaveLength(100)
   expect(json[0].components['periscope_fixture::Health']).toHaveProperty('current')
-  expect(json.filter((row: { has: Record<string, boolean> }) => row.has['periscope_fixture::Boss'])).toHaveLength(2)
 })
 
 test.describe('copying as Rust', () => {
@@ -261,7 +264,6 @@ test.describe('copying as Rust', () => {
   const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 
   test('copies the query as a Bevy Query type, from Query and from the palette', async ({ page }) => {
-    await add(page, 'Columns', 'Health')
     await add(page, 'With', 'Health')
     await add(page, 'Without', 'Boss')
     await addFilter(page, 'Health', 'current', '<', '50')
@@ -283,9 +285,8 @@ test.describe('copying as Rust', () => {
 })
 
 test('totals the columns over every match', async ({ page }) => {
-  await add(page, 'Columns', 'Health')
-  await add(page, 'Columns', 'Faction')
   await add(page, 'With', 'Health')
+  await add(page, 'With', 'Faction')
   await run(page)
   await expect(page.getByText(/^100 matches/)).toBeVisible()
 
@@ -302,14 +303,15 @@ test('totals the columns over every match', async ({ page }) => {
   await expect(dialog).toBeHidden()
 })
 
-test('asks for a column before it can total anything', async ({ page }) => {
-  await add(page, 'With', 'Health')
+test('has nothing to total without a column', async ({ page }) => {
+  // Boss is a marker, so it has no column.
+  await add(page, 'With', 'Boss')
   await run(page)
   await expect(page.getByRole('button', { name: 'Totals' })).toBeDisabled()
 })
 
 test('lights up rows whose values change, while Live is on', async ({ page }) => {
-  await add(page, 'Columns', 'Position')
+  await add(page, 'With', 'Position')
   await add(page, 'With', 'Boss')
   await run(page)
   const changed = page.locator('tbody tr').and(page.locator('.ps-changed, .ps-changed-again'))

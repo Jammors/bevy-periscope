@@ -108,7 +108,7 @@ test('groups entities into archetypes', async ({ page }) => {
   await expect(details.getByRole('list', { name: 'Yours' })).toContainText('Health')
   await expect(details).toContainText(/\d+ entit/)
 
-  // Query these opens Query with the archetype's components as Must have.
+  // Query these opens Query with the archetype's components in With.
   await details.getByRole('button', { name: 'Query these' }).click()
   await expect(page.getByRole('tab', { name: 'Query' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText(/^[1-9]\d* matches/)).toBeVisible()

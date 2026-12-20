@@ -67,7 +67,7 @@ test('filters a long component list and groups Bevy types', async ({ page }) => 
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('NativeHandle')
   await input.press('Enter')
-  await page.getByRole('button', { name: 'Must have' }).click()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
 
@@ -83,7 +83,7 @@ test('scrolls a long component list without squashing rows', async ({ page }) =>
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill('NativeHandle')
   await input.press('Enter')
-  await page.getByRole('button', { name: 'Must have' }).click()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
   await page.getByRole('button', { name: 'Expand all' }).click()

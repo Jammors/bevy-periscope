@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
-import { Bookmark, Code, Download, Sigma, X } from 'lucide-react'
+import { Bookmark, Code, Download, PanelRightClose, PanelRightOpen, Sigma, X } from 'lucide-react'
 import {
   despawnEntity,
   entityLabel,
@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { idColumnWidth, nameColumnWidth, totalWidth } from '@/lib/columnWidths'
 import type { NameOrder } from '@/lib/sortByName'
-import { decodeQuery, encodeQuery, type Query } from '@/query/model'
+import { columnsOf, decodeQuery, encodeQuery, type Query } from '@/query/model'
 import { despawnPrompt } from '@/lib/prompts'
 import { useRouteParam } from '@/lib/route'
 import { useSavedQueries } from '@/lib/savedQueries'
@@ -41,7 +41,7 @@ import { useWatchList } from '@/lib/watchList'
 import { ANY_TYPE, useNotifyWorldChange, useRefreshOnChange } from '@/lib/worldChanges'
 import { useQueryResults } from '@/query/useQueryResults'
 import { cn } from '@/lib/utils'
-import { canSerialize, shortName } from '@/schema/registry'
+import { shortName } from '@/schema/registry'
 import { formatJson } from '@/schema/tree'
 import { Inspector } from '@/views/Inspector'
 import { QueryBuilder } from '@/views/QueryBuilder'
@@ -106,6 +106,25 @@ function SaveQuery({ onSave }: { onSave: (name: string) => void }) {
   )
 }
 
+// Hiding the inspector gives the table the whole row. Remembered in this browser.
+const INSPECTOR_KEY = 'periscope-query-inspector-open'
+
+function loadInspectorOpen() {
+  try {
+    return localStorage.getItem(INSPECTOR_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+function saveInspectorOpen(open: boolean) {
+  try {
+    localStorage.setItem(INSPECTOR_KEY, String(open))
+  } catch {
+    // Without storage, the inspector shows again next time, which is harmless.
+  }
+}
+
 export function QueryView({ connection, active }: QueryViewProps) {
   const { client, registry } = connection
   // In the URL, so a reload, Back or a bookmark brings the query back.
@@ -120,6 +139,11 @@ export function QueryView({ connection, active }: QueryViewProps) {
   const setSelected = (id: EntityId | undefined) =>
     setSelectedLabel(id === undefined ? undefined : entityLabel(id), { replace: id === undefined })
   const [nameOrder, setNameOrder] = useState<NameOrder>('none')
+  const [inspectorOpen, setInspectorOpenState] = useState(loadInspectorOpen)
+  const setInspectorOpen = (open: boolean) => {
+    setInspectorOpenState(open)
+    saveInspectorOpen(open)
+  }
   // The builder folds into a summary once a query runs, until Edit opens it again.
   const [editing, setEditing] = useState(query === undefined)
   // The query the builder holds. One arriving another way, such as Back or a saved query,
@@ -150,11 +174,9 @@ export function QueryView({ connection, active }: QueryViewProps) {
     const run = ++totalsRun.current
     setTotalsState({ status: 'loading' })
     try {
-      const { rows } = await listMatches(client, query, true)
+      const { rows } = await listMatches(client, registry, query, true)
       if (run === totalsRun.current) {
-        // Name is on nearly every entity, and its values are all different, so it says nothing.
-        const totalled = { ...query, columns: query.columns.filter((typePath) => typePath !== NAME_COMPONENT) }
-        setTotalsState({ status: 'ready', matches: rows.length, totals: totals(rows, totalled, registry) })
+        setTotalsState({ status: 'ready', matches: rows.length, totals: totals(rows, query, registry) })
       }
     } catch (error) {
       if (run === totalsRun.current) {
@@ -170,8 +192,8 @@ export function QueryView({ connection, active }: QueryViewProps) {
     }
     setExporting(true)
     try {
-      const rows = byName((await listMatches(client, query, true)).rows, nameOrder)
-      const text = format === 'json' ? toJson(rows, query) : toCsv(rows, query, registry)
+      const rows = byName((await listMatches(client, registry, query, true)).rows, nameOrder)
+      const text = format === 'json' ? toJson(rows, query, registry) : toCsv(rows, query, registry)
       download(exportFileName(savedName, format), text, format)
       toast(`Exported ${rows.length} ${rows.length === 1 ? 'match' : 'matches'} as ${format.toUpperCase()}`)
     } catch (error) {
@@ -182,6 +204,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
   }
   const { results, error, loading } = useQueryResults({
     client,
+    registry,
     query,
     page: requestedPage,
     nameOrder,
@@ -202,7 +225,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
   // While Live is on, each refresh is compared with the last, to light up the rows whose
   // values changed. It reads nothing more, since a live query reads the page anyway.
   const rowValues = useMemo(
-    () => results && new Map(results.rows.map((row) => [String(row.entity), [row.components, row.has]])),
+    () => results && new Map(results.rows.map((row) => [String(row.entity), row.components])),
     [results],
   )
   // Page and sort don't change an entity's values, so only a different query starts again.
@@ -218,6 +241,13 @@ export function QueryView({ connection, active }: QueryViewProps) {
     return true
   }
 
+  // Choosing a row brings a hidden inspector back, since that's where it shows.
+  const choose = (entity: EntityId) => {
+    if (!inspectorOpen) {
+      setInspectorOpen(true)
+    }
+    setSelected(entity)
+  }
   const findRow = (key: string) => rows.find(({ entity }) => String(entity) === key)
   // The same keys as the Entities table.
   const { body: tableBody, focusRow, rowProps } = useRowNavigation({
@@ -228,10 +258,10 @@ export function QueryView({ connection, active }: QueryViewProps) {
       if (!row || action === 'collapse') {
         return
       }
-      if (row.entity === selected) {
+      if (row.entity === selected && inspectorOpen) {
         focusActiveRow(inspector.current)
       } else {
-        setSelected(row.entity)
+        choose(row.entity)
       }
     },
     onEdge: turnPage,
@@ -280,10 +310,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
     }
   }
 
-  // Every row has a Name column, so a Name picked as a column would repeat it.
-  const columns = query?.columns.filter((typePath) => typePath !== NAME_COMPONENT) ?? []
-  // A narrow table, like on Entities, gives the inspector the room. More values need the width.
-  const narrow = columns.length + (query?.has.length ?? 0) <= 1
+  const columns = query ? columnsOf(query, registry) : []
   const slowed = results?.pollDelayMs !== undefined && results.pollDelayMs > intervalMs
 
   return (
@@ -371,12 +398,14 @@ export function QueryView({ connection, active }: QueryViewProps) {
 
       {query && results && (
         <Console
-          wideAside={narrow}
-          // The Entity and Name columns, and room for a value if there's one.
+          // The table is as wide as its columns, up to half the row, and the inspector has
+          // the rest. Most queries have a column or two, which shouldn't squeeze the inspector.
+          // Hidden, the table has the whole row.
+          wideAside={inspectorOpen}
           listWidth={totalWidth(
             idColumnWidth(results.idChars),
             nameColumnWidth(results.nameChars),
-            columns.length + query.has.length > 0 ? '12rem' : '0rem',
+            ...columns.map(() => '12rem'),
           )}
           header={
             <>
@@ -425,17 +454,28 @@ export function QueryView({ connection, active }: QueryViewProps) {
                 </Button>
               </Hint>
               {/* Every match, like an export, so it stalls the app once while it runs. */}
-              <Hint text={columns.length > 0 ? `Total the columns over all ${results.total} matches` : 'Add a column to total its fields'}>
+              <Hint text={columns.length > 0 ? `Total the columns over all ${results.total} matches` : 'Add a component with fields to total them'}>
                 <Button variant="outline" size="sm" disabled={columns.length === 0} onClick={showTotals}>
                   <Sigma aria-hidden />
                   Totals
                 </Button>
               </Hint>
               <LiveToggle live={live} running={active} onChange={setLive} />
+              <Hint text={inspectorOpen ? 'Hide the inspector' : 'Show the inspector'}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+                  className="text-text-secondary"
+                  onClick={() => setInspectorOpen(!inspectorOpen)}
+                >
+                  {inspectorOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                </Button>
+              </Hint>
             </>
           }
           aside={
-            selected === undefined ? (
+            !inspectorOpen ? undefined : selected === undefined ? (
               <p className="p-5 text-sm text-text-secondary">Select a row to inspect it.</p>
             ) : (
               <div ref={inspector}>
@@ -488,11 +528,6 @@ export function QueryView({ connection, active }: QueryViewProps) {
                       {shortName(registry, typePath)}
                     </TableHead>
                   ))}
-                  {query.has.map((typePath) => (
-                    <TableHead key={typePath} title={typePath}>
-                      Has {shortName(registry, typePath)}
-                    </TableHead>
-                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody ref={tableBody}>
@@ -502,7 +537,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                     {...rowProps(String(row.entity))}
                     data-state={row.entity === selected ? 'selected' : undefined}
                     className={cn('cursor-pointer', changeClass(changes.get(String(row.entity)) ?? 0))}
-                    onClick={() => setSelected(row.entity)}
+                    onClick={() => choose(row.entity)}
                   >
                     <TableCell className="font-mono text-xs">{entityLabel(row.entity)}</TableCell>
                     <TableCell className="truncate" title={name(row)}>
@@ -514,10 +549,7 @@ export function QueryView({ connection, active }: QueryViewProps) {
                         // The whole value, laid out, for a cell too narrow to show it.
                         title={hoverText(row.components[typePath])}
                       >
-                        {row.components[typePath] === undefined &&
-                        !canSerialize(registry, typePath) ? (
-                          <span className="text-muted-foreground">Can't be read</span>
-                        ) : row.components[typePath] === undefined ? null : (
+                        {row.components[typePath] === undefined ? null : (
                           <ValuePreview
                             registry={registry}
                             typePath={typePath}
@@ -525,9 +557,6 @@ export function QueryView({ connection, active }: QueryViewProps) {
                           />
                         )}
                       </TableCell>
-                    ))}
-                    {query.has.map((typePath) => (
-                      <TableCell key={typePath}>{row.has?.[typePath] ? 'Yes' : 'No'}</TableCell>
                     ))}
                   </TableRow>
                 ))}

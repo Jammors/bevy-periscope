@@ -18,7 +18,7 @@ async function inspect(page: Page, component: string) {
   const input = page.getByLabel('Add a component', { exact: true })
   await input.fill(component)
   await input.press('Enter')
-  await page.getByRole('button', { name: 'Must have' }).click()
+  await page.getByRole('button', { name: 'With', exact: true }).click()
   await page.getByRole('button', { name: 'Run query' }).click()
   await page.getByRole('row').nth(1).click()
 }
@@ -139,7 +139,9 @@ test('hides what the app does not offer', async ({ page }) => {
 
   await inspect(page, 'Health')
   await page.getByRole('button', { name: 'Health details' }).filter({ visible: true }).click()
-  await expect(page.getByText('current').filter({ visible: true })).toBeVisible()
+  // In the inspector, since the Health column shows it too.
+  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  await expect(inspector.getByText('current')).toBeVisible()
   await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Edit Health' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Remove Health', exact: true })).toBeHidden()
