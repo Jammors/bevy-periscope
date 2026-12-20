@@ -91,6 +91,10 @@ test('saves a query, runs it from the palette, and forgets it', async ({ page })
   await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: /Search entities/ }).fill('bosses')
+  // Enter runs whichever option is selected, so wait for this one to be it.
+  const option = page.getByRole('dialog', { name: 'Search and commands' }).getByRole('option').first()
+  await expect(option).toHaveText(/^Bosses/)
+  await expect(option).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
 
   await expect(page.getByText(/^2 matches/)).toBeVisible()
