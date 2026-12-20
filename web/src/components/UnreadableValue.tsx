@@ -24,6 +24,13 @@ export function UnreadableValue({ registry, typePath, message }: UnreadableValue
       </p>
     )
   }
+  if (failure.kind === 'unregistered') {
+    return (
+      <p className="text-xs text-muted-foreground" title={message}>
+        Can't be read: the app hasn't registered this type for reflection, which BRP needs to read it.
+      </p>
+    )
+  }
   if (failure.kind === 'self') {
     return (
       <p className="text-xs text-muted-foreground" title={message}>
@@ -34,7 +41,7 @@ export function UnreadableValue({ registry, typePath, message }: UnreadableValue
   if (failure.kind === 'contains') {
     return (
       <p className="text-xs text-muted-foreground" title={message}>
-        Can't be read: it holds a <Code>{shortName(registry, failure.typePath)}</Code>, which has no serde
+        Can't be read: it holds a value of type <Code>{shortName(registry, failure.typePath)}</Code>, which has no serde
         support, {WHOLE}
       </p>
     )

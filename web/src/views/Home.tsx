@@ -214,7 +214,9 @@ export function Home({ connection, active, onSearch }: HomeProps) {
             {data?.resources === undefined ? (
               <p className="p-5 text-sm text-text-secondary">Reading…</p>
             ) : data.resources.length === 0 ? (
-              <p className="p-5 text-sm text-text-secondary">None of your own resources are in the world.</p>
+              <p className="p-5 text-sm text-text-secondary">
+                Resources from your own crates show here once they're in the world and registered for reflection.
+              </p>
             ) : (
               <ul className="flex flex-col p-2">
                 {data.resources.map((typePath) => (
