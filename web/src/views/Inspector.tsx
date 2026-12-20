@@ -410,7 +410,7 @@ export function Inspector(props: InspectorProps) {
       {unreadable.map(([typePath, error]) => (
         <Card key={typePath} size="sm" className={ROW_CLASS}>
           <CardHeader className="flex min-h-10 items-center gap-2 px-5 py-2">
-            <Tag alert>OPAQUE</Tag>
+            <Tag alert>{typePath in registry ? 'OPAQUE' : 'UNREGISTERED'}</Tag>
             <CardTitle title={typePath} className="text-[13px] font-medium">
               {shortName(registry, typePath)}
             </CardTitle>

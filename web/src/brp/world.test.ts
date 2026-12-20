@@ -402,6 +402,11 @@ describe('readFailure', () => {
     expect(readFailure(registry, 'a::Mode', missing('a::Handle'))).toEqual({ kind: 'contains', typePath: 'a::Handle' })
   })
 
+  test("says a type the registry doesn't know isn't registered, whatever BRP's message", () => {
+    expect(readFailure(registry, 'a::Unknown', 'Unknown component type: `a::Unknown`')).toEqual({ kind: 'unregistered' })
+    expect(readFailure(registry, 'a::Unknown')).toEqual({ kind: 'unregistered' })
+  })
+
   test('leaves other messages alone', () => {
     expect(readFailure(registry, 'a::Telemetry', 'Component `a::B` not present')).toEqual({
       kind: 'other',

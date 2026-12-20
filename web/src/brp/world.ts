@@ -450,12 +450,17 @@ const UNSERIALIZED_TYPE = /type `([^`]+)` did not register/
  * whole value, so this names the fields at fault, from the registry or else BRP's message.
  */
 export type ReadFailure =
+  | { kind: 'unregistered' }
   | { kind: 'self' }
   | { kind: 'fields'; parts: UnreadablePart[] }
   | { kind: 'contains'; typePath: string }
   | { kind: 'other'; message: string }
 
 export function readFailure(registry: Registry, typePath: string, message?: string): ReadFailure {
+  // BRP lists such a component on its entity, but needs reflection to read it.
+  if (!(typePath in registry)) {
+    return { kind: 'unregistered' }
+  }
   if (message !== undefined && !NOT_SERIALIZABLE.test(message)) {
     return { kind: 'other', message }
   }
