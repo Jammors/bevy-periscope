@@ -38,9 +38,12 @@ test('fits the inspector header in a narrow panel', async ({ page }) => {
   await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toBeVisible()
 
   const header = page.locator('.sticky').filter({ visible: true }).filter({ hasText: 'Inspector' })
-  const panel = await header.boundingBox()
-  const refresh = await header.getByRole('button', { name: 'Refresh' }).boundingBox()
-  expect((refresh?.x ?? 0) + (refresh?.width ?? 0)).toBeLessThanOrEqual((panel?.x ?? 0) + (panel?.width ?? 0))
+  // Measured until the header has laid out, since its contents arrive as the entity loads.
+  await expect(async () => {
+    const panel = await header.boundingBox()
+    const refresh = await header.getByRole('button', { name: 'Refresh' }).boundingBox()
+    expect((refresh?.x ?? 0) + (refresh?.width ?? 0)).toBeLessThanOrEqual((panel?.x ?? 0) + (panel?.width ?? 0))
+  }).toPass()
 })
 
 test('keeps a draft while the value changes underneath it', async ({ page }) => {

@@ -417,8 +417,13 @@ test('moves points while the app runs, without shifting the view', async ({ page
   const canvas = page.getByRole('img', { name: /Top-down map/ })
   const scale = page.getByText(/^[\d.]+ units$/)
 
-  await page.waitForTimeout(400)
-  const framing = await scale.textContent()
+  // Wait for the first framing to settle, however long that takes on a slow machine.
+  let framing: string | null = null
+  await expect(async () => {
+    framing = await scale.textContent()
+    await page.waitForTimeout(300)
+    expect(await scale.textContent()).toBe(framing)
+  }).toPass()
   const before = await canvas.screenshot()
   await expect(async () => {
     expect((await canvas.screenshot()).equals(before)).toBe(false)

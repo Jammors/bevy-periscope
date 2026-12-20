@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ComponentProps, useEffect, useState } from 'react'
 import { Keyboard, Search, WifiOff } from 'lucide-react'
 import type { Connection } from '@/brp/world'
 import { CommandPalette } from '@/components/CommandPalette'
@@ -221,33 +221,33 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
           </div>
           {/* Never kept mounted, unlike the others: it reads the world afresh on each visit anyway,
               and reads nothing while hidden. */}
-          <TabsContent value="home">
+          <Panel value="home">
             <Home connection={connection} active={isActive('home')} onSearch={() => setShowPalette(true)} />
-          </TabsContent>
-          <TabsContent value="entities" keepMounted={keep('entities')}>
+          </Panel>
+          <Panel value="entities" keepMounted={keep('entities')}>
             <Entities connection={connection} active={isActive('entities')} />
-          </TabsContent>
-          <TabsContent value="resources" keepMounted={keep('resources')}>
+          </Panel>
+          <Panel value="resources" keepMounted={keep('resources')}>
             <Resources connection={connection} active={isActive('resources')} />
-          </TabsContent>
-          <TabsContent value="systems" keepMounted={keep('systems')}>
+          </Panel>
+          <Panel value="systems" keepMounted={keep('systems')}>
             <SystemsView connection={connection} active={isActive('systems')} />
-          </TabsContent>
-          <TabsContent value="query" keepMounted={keep('query')}>
+          </Panel>
+          <Panel value="query" keepMounted={keep('query')}>
             <QueryView connection={connection} active={isActive('query')} />
-          </TabsContent>
-          <TabsContent value="visualize" keepMounted={keep('visualize')}>
+          </Panel>
+          <Panel value="visualize" keepMounted={keep('visualize')}>
             <VisualizeView connection={connection} active={isActive('visualize')} />
-          </TabsContent>
-          <TabsContent value="events" keepMounted={keep('events')}>
+          </Panel>
+          <Panel value="events" keepMounted={keep('events')}>
             <EventsView connection={connection} active={isActive('events')} />
-          </TabsContent>
-          <TabsContent value="messages" keepMounted={keep('messages')}>
+          </Panel>
+          <Panel value="messages" keepMounted={keep('messages')}>
             <MessagesView connection={connection} active={isActive('messages')} />
-          </TabsContent>
-          <TabsContent value="types" keepMounted={keep('types')}>
+          </Panel>
+          <Panel value="types" keepMounted={keep('types')}>
             <TypesView connection={connection} active={isActive('types')} />
-          </TabsContent>
+          </Panel>
         </main>
         <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
         <CommandPalette
@@ -260,4 +260,12 @@ function WorkspacePage({ connection, onReconnected, onDisconnect }: WorkspacePro
       </Tabs>
     </div>
   )
+}
+
+/**
+ * A tab's panel, hidden as soon as another tab is chosen. Base UI keeps the old panel showing
+ * until its exit animation ends, which with none is a frame later, so both tabs showed at once.
+ */
+function Panel({ className, ...props }: ComponentProps<typeof TabsContent>) {
+  return <TabsContent className={cn('data-ending-style:hidden', className)} {...props} />
 }

@@ -170,7 +170,8 @@ test('searches resources by name', async ({ page }) => {
 
 test('opens a resource in the inspector', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  // Scoped to the tab, since Entities' inspector can still be showing for a moment after the switch.
+  const inspector = page.getByRole('tabpanel', { name: 'Resources' }).getByRole('complementary', { name: 'Inspector' })
   await expect(inspector).toContainText('Select a resource to inspect it.')
 
   const row = page.getByRole('row', { name: /^GameClock/ })
@@ -427,6 +428,7 @@ test('moves through entities with arrow and Vim keys', async ({ page }) => {
 
   // G goes to the last row on the page, and moving past it turns the page.
   await page.keyboard.press('G')
+  await expect(units.last()).toBeFocused()
   await page.keyboard.press('j')
   await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible()
   await expect(units.first()).toBeFocused()
@@ -519,6 +521,7 @@ test("lists your entities apart from Bevy's own", async ({ page }) => {
   // Esc clears the search, then leaves it, so b reaches the page.
   await search.press('Escape')
   await search.press('Escape')
+  await expect(search).not.toBeFocused()
   // b switches to Bevy's: resource holders, then systems and observers BRP can't see into.
   await page.keyboard.press('b')
   await expect(owner.getByRole('button', { name: /^Bevy/ })).toHaveAttribute('aria-pressed', 'true')
