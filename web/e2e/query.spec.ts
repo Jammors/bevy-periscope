@@ -228,8 +228,11 @@ test('shows and sorts by entity name', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Sort by name' }).click()
   await expect(page.getByRole('columnheader', { name: 'Sort by name' })).toHaveAttribute('aria-sort', 'ascending')
-  const ascending = await names()
-  expect(ascending).toEqual(ascending.toSorted(collator.compare))
+  // The header changes before the sorted rows arrive, so wait for the rows.
+  await expect(async () => {
+    const ascending = await names()
+    expect(ascending).toEqual(ascending.toSorted(collator.compare))
+  }).toPass()
 })
 
 /** Clicks an export button, and returns the downloaded file's name and text. */
