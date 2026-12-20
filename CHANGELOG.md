@@ -2,10 +2,11 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
-## 0.3.0 (2026-12-19)
+## 0.3.0 (2026-12-20)
 
 Tested against Bevy 0.20.
 
+- **A simpler query builder:** **With** and **Without**, as in Bevy, plus value filters. Each component in **With** shows as a column, unless it's a marker or has no serde support, and a button hides the inspector so the table gets the full width. Optional columns and Has are gone, and queries saved before this won't load.
 - **Copy a query as Rust:** Query's **Rust** button, or **Copy the query as Rust** in the search, copies the Bevy `Query` type that matches the same entities.
 - **Export the event log:** Events can save the events shown as JSON.
 - **Totals on Query:** the minimum, maximum and average of each number in the columns, and how often each value of an enum, a yes or no, or text appears, over every match.
