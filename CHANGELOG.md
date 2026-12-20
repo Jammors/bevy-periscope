@@ -2,6 +2,10 @@
 
 Changes to Periscope that you'd notice as a user, newest first. Each version lists the Bevy version it's tested against. The GitHub [releases](https://github.com/Jammors/bevy-periscope/releases) have the same notes.
 
+## Unreleased
+
+- Components your app hasn't registered for reflection are marked **UNREGISTERED** in the inspector, with why they can't be read, instead of BRP's error. Home explains why your own resources might not show, as it already did for components.
+
 ## 0.3.0 (2026-12-20)
 
 Tested against Bevy 0.20.
