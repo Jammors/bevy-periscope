@@ -170,7 +170,8 @@ test('searches resources by name', async ({ page }) => {
 
 test('opens a resource in the inspector', async ({ page }) => {
   await page.getByRole('tab', { name: 'Resources' }).click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' }).filter({ visible: true })
+  // Scoped to the tab, since Entities' inspector can still be showing for a moment after the switch.
+  const inspector = page.getByRole('tabpanel', { name: 'Resources' }).getByRole('complementary', { name: 'Inspector' })
   await expect(inspector).toContainText('Select a resource to inspect it.')
 
   const row = page.getByRole('row', { name: /^GameClock/ })
