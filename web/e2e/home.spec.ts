@@ -38,6 +38,13 @@ test('counts your components, and opens the entities with one', async ({ page })
   await expect(page.getByText(/^100 matches/)).toBeVisible()
 })
 
+test("names your types that systems use but aren't registered", async ({ page }) => {
+  // The fixture's Patrol resource derives only Resource, and a system moves the scout with it.
+  const note = page.getByRole('region', { name: 'Your components' }).getByText(/registered for reflection, so BRP/)
+  await expect(note).toHaveText(/^1 of your types isn't registered for reflection, so BRP can't see it: Patrol\.$/)
+  await expect(note.getByText('Patrol', { exact: true })).toHaveAttribute('title', 'periscope_fixture::Patrol')
+})
+
 test('lists your resources, and opens one', async ({ page }) => {
   const resources = page.getByRole('region', { name: 'Your resources' })
   await expect(resources.getByRole('button', { name: /^NativeContext/ })).toContainText('OPAQUE')

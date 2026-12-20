@@ -27,6 +27,8 @@ The tabs are grouped by what they're about: **World** for what's in your app (En
 
 Home shows your app at a glance: how many entities have each of your components, which of your resources exist, and how many matches each saved query has. Click a row to open it.
 
+If your systems use any of your own components or resources that aren't registered for reflection, Home names them, since Periscope can't see them otherwise. It finds them in your schedules, so a type no system uses isn't named.
+
 ## Entities and resources
 
 Browse, search and sort entities and resources. Your own entities are listed separately from the ones Bevy uses for resources, systems and observers.

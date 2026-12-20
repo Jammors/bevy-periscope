@@ -5,6 +5,7 @@ Changes to Periscope that you'd notice as a user, newest first. Each version lis
 ## Unreleased
 
 - Components your app hasn't registered for reflection are marked **UNREGISTERED** in the inspector, with why they can't be read, instead of BRP's error. Home explains why your own resources might not show, as it already did for components.
+- Home names your own components and resources that your systems use but that aren't registered for reflection, so you can see why they're missing.
 
 ## 0.3.0 (2026-12-20)
 
